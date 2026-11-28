@@ -1,12 +1,15 @@
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalCupertinoLocalizations, GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
 
-/// Root application widget with Monet dynamic color theming and edge-to-edge
-/// system bar contrast handling (both gesture and 3-button Android navigation).
+/// Root application widget with Monet dynamic color theming, system-driven
+/// EN/ES localization, and edge-to-edge system bar contrast handling.
 class NudgeApp extends StatelessWidget {
   const NudgeApp({super.key});
 
@@ -18,6 +21,21 @@ class NudgeApp extends StatelessWidget {
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,
           themeMode: ThemeMode.system,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          localeResolutionCallback:
+              (Locale? deviceLocale, Iterable<Locale> supported) {
+                final resolved = AppLocalizations.resolveSupportedLocale(
+                  deviceLocale,
+                );
+                AppLocalizations.setActiveLocale(resolved);
+                return resolved;
+              },
           theme: AppTheme.buildTheme(
             brightness: Brightness.light,
             dynamicScheme: lightDynamic,

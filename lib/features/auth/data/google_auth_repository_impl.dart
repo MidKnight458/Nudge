@@ -5,6 +5,7 @@ import 'package:googleapis/calendar/v3.dart' as calendar;
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/firebase/firebase_bootstrap.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
 
 /// Google Sign-In backed by Firebase Auth and Calendar/Drive authorization.
@@ -64,9 +65,7 @@ class GoogleAuthRepositoryImpl implements AuthRepository {
   Future<AuthUser?> signIn() async {
     final auth = _firebaseAuth;
     if (auth == null) {
-      throw StateError(
-        'Firebase no está configurado en esta compilación (falta google-services.json).',
-      );
+      throw StateError(AppLocalizations.current.firebaseNotConfiguredError);
     }
 
     final account = await _googleSignIn.signIn();
@@ -85,10 +84,7 @@ class GoogleAuthRepositoryImpl implements AuthRepository {
     final googleAuth = await account.authentication;
     if (googleAuth.idToken == null && googleAuth.accessToken == null) {
       await _googleSignIn.signOut();
-      throw StateError(
-        'No se pudieron obtener tokens de Google para Firebase Auth. '
-        'Verifica el SHA-1 y google-services.json en Firebase Console.',
-      );
+      throw StateError(AppLocalizations.current.googleTokensUnavailableError);
     }
 
     final credential = GoogleAuthProvider.credential(

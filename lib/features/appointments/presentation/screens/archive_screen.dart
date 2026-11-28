@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/domain/archive_filter.dart';
@@ -50,9 +51,13 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     });
   }
 
-  String _formatPeriodTitle(ArchivePeriodMode mode, DateTime anchor) {
+  String _formatPeriodTitle(
+    AppLocalizations l10n,
+    ArchivePeriodMode mode,
+    DateTime anchor,
+  ) {
     return switch (mode) {
-      ArchivePeriodMode.allCurrentYear => 'Año ${DateTime.now().year}',
+      ArchivePeriodMode.allCurrentYear => l10n.yearHeading(DateTime.now().year),
       ArchivePeriodMode.week =>
         '${DateFormatters.formatShortDate(ArchiveFilter.startOfWeek(anchor))} - '
             '${DateFormatters.formatShortDate(ArchiveFilter.endOfWeekInclusive(anchor))}',
@@ -65,21 +70,20 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     BuildContext context,
     AppointmentEntity appointment,
   ) async {
+    final l10n = AppLocalizations.of(context);
     final template = ref.read(responseTemplateBodyProvider);
     final launched = await ref
         .read(appointmentsControllerProvider.notifier)
         .sendWhatsAppReminder(appointment: appointment, templateBody: template);
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No se pudo abrir WhatsApp en este dispositivo.'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.whatsappOpenError)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final now = DateTime.now();
@@ -103,7 +107,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Archivo'),
+        title: Text(l10n.archiveTitle),
         actions: [
           if (appointmentsAsync.hasValue)
             Padding(
@@ -119,9 +123,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                     borderRadius: PixelShapes.pillBorderRadius,
                   ),
                   child: Text(
-                    filtered.length == 1
-                        ? '1 cita'
-                        : '${filtered.length} citas',
+                    l10n.appointmentsCount(filtered.length),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: colorScheme.onPrimaryContainer,
                       fontWeight: FontWeight.w700,
@@ -142,11 +144,11 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                 setState(() => _searchQuery = value);
               },
               decoration: InputDecoration(
-                hintText: 'Buscar en archivo...',
+                hintText: l10n.searchArchiveHint,
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
-                        tooltip: 'Limpiar búsqueda',
+                        tooltip: l10n.clearSearchTooltip,
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
@@ -163,26 +165,26 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             child: Row(
               children: <Widget>[
                 ChoiceChip(
-                  label: Text('Todas (${now.year})'),
+                  label: Text(l10n.allCurrentYearFilter(now.year)),
                   selected: _mode == ArchivePeriodMode.allCurrentYear,
                   onSelected: (_) =>
                       _selectMode(ArchivePeriodMode.allCurrentYear),
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('Semana'),
+                  label: Text(l10n.weekFilter),
                   selected: _mode == ArchivePeriodMode.week,
                   onSelected: (_) => _selectMode(ArchivePeriodMode.week),
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('Mes'),
+                  label: Text(l10n.monthFilter),
                   selected: _mode == ArchivePeriodMode.month,
                   onSelected: (_) => _selectMode(ArchivePeriodMode.month),
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('Año'),
+                  label: Text(l10n.yearFilter),
                   selected: _mode == ArchivePeriodMode.year,
                   onSelected: (_) => _selectMode(ArchivePeriodMode.year),
                 ),
@@ -204,13 +206,13 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Periodo anterior',
+                    tooltip: l10n.previousPeriodTooltip,
                     onPressed: () => _stepPeriod(-1),
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
                   Expanded(
                     child: Text(
-                      _formatPeriodTitle(_mode, _anchorDate),
+                      _formatPeriodTitle(l10n, _mode, _anchorDate),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
@@ -218,7 +220,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Periodo siguiente',
+                    tooltip: l10n.nextPeriodTooltip,
                     onPressed: canGoForward ? () => _stepPeriod(1) : null,
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),
@@ -230,9 +232,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           Expanded(
             child: appointmentsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, __) => const Center(
-                child: Text('No se pudo cargar el archivo de citas.'),
-              ),
+              error: (_, __) => Center(child: Text(l10n.archiveLoadError)),
               data: (_) {
                 if (sections.isEmpty) {
                   return Center(
@@ -249,13 +249,13 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                           ),
                           const SizedBox(height: 14),
                           Text(
-                            'Sin citas pasadas en este periodo',
+                            l10n.noPastAppointmentsTitle,
                             style: theme.textTheme.titleMedium,
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Las citas concluidas aparecerán aquí ordenadas del más reciente al más antiguo.',
+                            l10n.noPastAppointmentsSubtitle,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -296,9 +296,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                                   ),
                                 ),
                                 Text(
-                                  section.appointments.length == 1
-                                      ? '1 cita'
-                                      : '${section.appointments.length} citas',
+                                  l10n.appointmentsCount(
+                                    section.appointments.length,
+                                  ),
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
                                   ),
@@ -318,6 +318,13 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                               ),
                               onWhatsAppTap: () =>
                                   _sendConfirmation(context, appt),
+                              onUnconfirmTap: appt.reminderSent
+                                  ? () => AppointmentCard.unconfirmWithUndo(
+                                      context,
+                                      ref,
+                                      appt,
+                                    )
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                           ],

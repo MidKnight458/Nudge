@@ -4,6 +4,7 @@ import 'package:animations/animations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
@@ -16,6 +17,7 @@ import 'package:nudge/features/appointments/presentation/widgets/date_selector_s
 import 'package:nudge/features/appointments/presentation/widgets/tomorrow_reminders_sheet.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
+import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
 
@@ -65,6 +67,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -100,7 +103,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
         ),
         actions: [
           IconButton(
-            tooltip: 'Plantilla de Respuesta',
+            tooltip: l10n.responseTemplateTooltip,
             onPressed: () {
               HapticFeedback.lightImpact();
               TemplateEditorSheet.show(context);
@@ -108,7 +111,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
             icon: const Icon(Icons.sms_outlined),
           ),
           IconButton(
-            tooltip: 'Sincronizar',
+            tooltip: l10n.syncTooltip,
             onPressed: syncState.isSyncing
                 ? null
                 : () => _triggerManualSync(context),
@@ -127,7 +130,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: IconButton(
-              tooltip: 'Cuenta de Google',
+              tooltip: l10n.googleAccountTitle,
               onPressed: () {
                 HapticFeedback.lightImpact();
                 _showAccountSheet(context);
@@ -184,7 +187,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                 ),
                 dayAppointmentsAsync.maybeWhen(
                   data: (List<AppointmentEntity> list) => Text(
-                    list.length == 1 ? '1 cita' : '${list.length} citas',
+                    l10n.appointmentsCount(list.length),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: colorScheme.primary,
                     ),
@@ -219,12 +222,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                     error: (_, __) => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(24),
-                      children: const [
-                        Center(
-                          child: Text(
-                            'Ocurrió un error al cargar las citas locales.',
-                          ),
-                        ),
+                      children: [
+                        Center(child: Text(l10n.localAppointmentsLoadError)),
                       ],
                     ),
                     data: (List<AppointmentEntity> appointments) {
@@ -259,6 +258,12 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                               ),
                           onWhatsAppUpcomingTap: (AppointmentEntity appt) =>
                               _sendCardReminder(context, appt),
+                          onUnconfirmUpcomingTap: (AppointmentEntity appt) =>
+                              AppointmentCard.unconfirmWithUndo(
+                                context,
+                                ref,
+                                appt,
+                              ),
                         );
                       }
 
@@ -278,6 +283,13 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                             ),
                             onWhatsAppTap: () =>
                                 _sendCardReminder(context, appointment),
+                            onUnconfirmTap: appointment.reminderSent
+                                ? () => AppointmentCard.unconfirmWithUndo(
+                                    context,
+                                    ref,
+                                    appointment,
+                                  )
+                                : null,
                           );
                         },
                       );
@@ -295,13 +307,19 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
           AppointmentFormSheet.show(context, initialDate: selectedDate);
         },
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Nueva cita'),
+        label: Text(l10n.newAppointmentButton),
       ),
     );
   }
 
   Future<void> _triggerManualSync(BuildContext screenContext) async {
-    HapticFeedback.lightImpact();
+    final l10n = AppLocalizations.of(screenContext);
+    await HapticFeedback.lightImpact();
+    unawaited(
+      ref
+          .read(contactsControllerProvider.notifier)
+          .refreshContacts(requestPermissionIfDenied: false),
+    );
     final result = await ref
         .read(syncControllerProvider.notifier)
         .syncNow(silent: false);
@@ -316,45 +334,36 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
       ScaffoldMessenger.of(screenContext)
           .showSnackBar(SnackBar(content: Text(result.skippedReason!)));
     } else {
-      ScaffoldMessenger.of(
-        screenContext,
-      ).showSnackBar(SnackBar(content: Text(_buildSyncSummaryMessage(result))));
+      ScaffoldMessenger.of(screenContext).showSnackBar(
+        SnackBar(content: Text(_buildSyncSummaryMessage(l10n, result))),
+      );
     }
   }
 
-  String _buildSyncSummaryMessage(SyncResult result) {
+  String _buildSyncSummaryMessage(AppLocalizations l10n, SyncResult result) {
     final pushed =
         result.pushedCreated + result.pushedUpdated + result.pushedDeleted;
     final pulled = result.pulledUpserted + result.pulledDeleted;
-    if (pushed == 0 && pulled == 0 && result.calendarBackfilled == 0) {
-      return 'Agenda al día.';
-    }
-    if (pushed == 0 && pulled == 0 && result.calendarBackfilled > 0) {
-      return result.calendarBackfilled == 1
-          ? '1 cita restaurada en Google Calendar.'
-          : '${result.calendarBackfilled} citas restauradas en Google Calendar.';
-    }
-    final calendarNote = result.calendarBackfilled > 0
-        ? ' (${result.calendarBackfilled} en calendario)'
-        : '';
-    return 'Sincronizado: $pushed enviadas, $pulled actualizadas$calendarNote.';
+    return l10n.syncSummaryMessage(
+      pushed: pushed,
+      pulled: pulled,
+      calendarBackfilled: result.calendarBackfilled,
+    );
   }
 
   Future<void> _sendCardReminder(
     BuildContext screenContext,
     AppointmentEntity appointment,
   ) async {
+    final l10n = AppLocalizations.of(screenContext);
     final template = ref.read(responseTemplateBodyProvider);
 
     final launched = await ref
         .read(appointmentsControllerProvider.notifier)
         .sendWhatsAppReminder(appointment: appointment, templateBody: template);
     if (!launched && screenContext.mounted) {
-      ScaffoldMessenger.of(screenContext).showSnackBar(
-        const SnackBar(
-          content: Text('No se pudo abrir WhatsApp en este dispositivo.'),
-        ),
-      );
+      ScaffoldMessenger.of(screenContext)
+          .showSnackBar(SnackBar(content: Text(l10n.whatsappOpenError)));
     }
   }
 
@@ -365,6 +374,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
       builder: (BuildContext sheetContext) {
         return Consumer(
           builder: (BuildContext context, WidgetRef sheetRef, _) {
+            final l10n = context.l10n;
             final theme = Theme.of(context);
             final colorScheme = theme.colorScheme;
             final auth = sheetRef.watch(authControllerProvider);
@@ -380,7 +390,10 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Cuenta de Google', style: theme.textTheme.titleLarge),
+                    Text(
+                      l10n.googleAccountTitle,
+                      style: theme.textTheme.titleLarge,
+                    ),
                     const SizedBox(height: 12),
                     Card(
                       child: ListTile(
@@ -391,14 +404,14 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                         title: Text(
                           auth.isSignedIn
                               ? (auth.user?.displayName ?? auth.user!.email)
-                              : 'Sin cuenta vinculada',
+                              : l10n.noAccountLinked,
                         ),
                         subtitle: Text(
                           auth.isSignedIn
                               ? '${auth.user!.email}\n'
-                                    '${sync.lastSyncAt != null ? 'Última sincronización: ${DateFormatters.formatCompactDateTime(sync.lastSyncAt!)}' : 'Sincronización activa'}'
-                                    '${pending > 0 ? ' · $pending pendientes' : ''}'
-                              : 'Conecta tu cuenta de Google para respaldar y sincronizar tus datos.',
+                                    '${sync.lastSyncAt != null ? l10n.lastSyncLabel(DateFormatters.formatCompactDateTime(sync.lastSyncAt!)) : l10n.syncActive}'
+                                    '${pending > 0 ? l10n.pendingSuffix(pending) : ''}'
+                              : l10n.connectAccountSubtitle,
                         ),
                       ),
                     ),
@@ -430,7 +443,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                                 await _triggerManualSync(screenContext);
                               },
                         icon: const Icon(Icons.sync_rounded),
-                        label: const Text('Sincronizar ahora'),
+                        label: Text(l10n.syncNow),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
@@ -446,7 +459,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                                 }
                               },
                         icon: const Icon(Icons.switch_account_outlined),
-                        label: const Text('Cambiar cuenta'),
+                        label: Text(l10n.switchAccount),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
@@ -465,7 +478,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                           foregroundColor: colorScheme.error,
                         ),
                         icon: const Icon(Icons.logout_rounded),
-                        label: const Text('Desconectar cuenta'),
+                        label: Text(l10n.disconnectAccount),
                       ),
                     ] else
                       FilledButton.icon(
@@ -489,7 +502,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                                 ),
                               )
                             : const Icon(Icons.login_rounded),
-                        label: const Text('Conectar con Google'),
+                        label: Text(l10n.connectWithGoogle),
                       ),
                   ],
                 ),
@@ -515,6 +528,7 @@ class _OfflineOrPendingBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -540,9 +554,8 @@ class _OfflineOrPendingBanner extends StatelessWidget {
           Expanded(
             child: Text(
               isOnline
-                  ? '$pendingCount cambios pendientes por sincronizar'
-                  : 'Sin conexión · Los cambios se guardan localmente'
-                        '${pendingCount > 0 ? ' ($pendingCount)' : ''}',
+                  ? l10n.pendingChangesBanner(pendingCount)
+                  : l10n.offlineBanner(pendingCount),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: isOnline
                     ? colorScheme.onSecondaryContainer
@@ -551,7 +564,7 @@ class _OfflineOrPendingBanner extends StatelessWidget {
             ),
           ),
           if (onSyncTap != null)
-            TextButton(onPressed: onSyncTap, child: const Text('Subir')),
+            TextButton(onPressed: onSyncTap, child: Text(l10n.uploadAction)),
         ],
       ),
     );
@@ -566,6 +579,7 @@ class _SyncErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -596,7 +610,7 @@ class _SyncErrorBanner extends StatelessWidget {
             TextButton(
               onPressed: onRetryTap,
               child: Text(
-                'Reintentar',
+                l10n.retry,
                 style: TextStyle(color: colorScheme.onErrorContainer),
               ),
             ),
@@ -619,6 +633,7 @@ class _TomorrowRemindersBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final hasAppointments = totalCount > 0;
@@ -656,7 +671,7 @@ class _TomorrowRemindersBanner extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Confirmaciones de mañana ($totalCount)',
+                        l10n.tomorrowConfirmationsTitle(totalCount),
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: hasAppointments
                               ? colorScheme.onTertiaryContainer
@@ -667,9 +682,11 @@ class _TomorrowRemindersBanner extends StatelessWidget {
                       Text(
                         hasAppointments
                             ? (pendingCount > 0
-                                  ? '$pendingCount por confirmar por WhatsApp con un toque'
-                                  : 'Todas las confirmaciones de mañana fueron enviadas')
-                            : 'No hay citas programadas para mañana',
+                                  ? l10n.tomorrowConfirmationsPending(
+                                      pendingCount,
+                                    )
+                                  : l10n.tomorrowConfirmationsAllSent)
+                            : l10n.tomorrowConfirmationsEmpty,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: hasAppointments
                               ? colorScheme.onTertiaryContainer.withValues(
@@ -752,6 +769,7 @@ class _EmptyDayView extends StatelessWidget {
     this.onJumpToUpcomingDate,
     this.onEditUpcomingTap,
     this.onWhatsAppUpcomingTap,
+    this.onUnconfirmUpcomingTap,
   });
 
   final DateTime selectedDate;
@@ -761,9 +779,11 @@ class _EmptyDayView extends StatelessWidget {
   final VoidCallback? onJumpToUpcomingDate;
   final ValueChanged<AppointmentEntity>? onEditUpcomingTap;
   final ValueChanged<AppointmentEntity>? onWhatsAppUpcomingTap;
+  final ValueChanged<AppointmentEntity>? onUnconfirmUpcomingTap;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -783,11 +803,12 @@ class _EmptyDayView extends StatelessWidget {
                   child: const Icon(Icons.event_note_rounded, size: 28),
                 ),
                 const SizedBox(height: 14),
-                Text('Día libre', style: theme.textTheme.titleLarge),
+                Text(l10n.freeDayTitle, style: theme.textTheme.titleLarge),
                 const SizedBox(height: 6),
                 Text(
-                  'No tienes citas agendadas para el '
-                  '${DateFormatters.formatShortDate(selectedDate)}.',
+                  l10n.freeDaySubtitle(
+                    DateFormatters.formatShortDate(selectedDate),
+                  ),
                   style: theme.textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
@@ -795,7 +816,7 @@ class _EmptyDayView extends StatelessWidget {
                 FilledButton.tonalIcon(
                   onPressed: onCreateTap,
                   icon: const Icon(Icons.add_rounded),
-                  label: const Text('Agendar primera cita'),
+                  label: Text(l10n.scheduleFirstAppointment),
                 ),
               ],
             ),
@@ -809,7 +830,7 @@ class _EmptyDayView extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Próximas Citas',
+                    l10n.upcomingAppointments,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -829,6 +850,9 @@ class _EmptyDayView extends StatelessWidget {
               appointment: appointment,
               onTap: () => onEditUpcomingTap?.call(appointment),
               onWhatsAppTap: () => onWhatsAppUpcomingTap?.call(appointment),
+              onUnconfirmTap: appointment.reminderSent
+                  ? () => onUnconfirmUpcomingTap?.call(appointment)
+                  : null,
             ),
             const SizedBox(height: 10),
           ],

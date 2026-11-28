@@ -1,4 +1,5 @@
 import 'package:nudge/core/utils/date_formatters.dart';
+import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 
 /// Period filtering modes supported by [ArchiveScreen].
@@ -42,7 +43,7 @@ abstract final class ArchiveFilter {
   }) {
     final localNow = now.toLocal();
     final normalizedAnchor = DateFormatters.startOfDay(anchorDate);
-    final query = searchQuery.trim().toLowerCase();
+    final query = TextNormalizer.normalizeForSearch(searchQuery);
 
     DateTime? weekStart;
     DateTime? weekEndExclusive;
@@ -84,10 +85,14 @@ abstract final class ArchiveFilter {
           if (query.isEmpty) {
             return true;
           }
-          final inClient = appt.clientName.toLowerCase().contains(query);
-          final inTitle = appt.title.toLowerCase().contains(query);
+          final inClient = TextNormalizer.containsNormalized(
+            appt.clientName,
+            query,
+          );
+          final inTitle = TextNormalizer.containsNormalized(appt.title, query);
           final inNotes =
-              appt.notes != null && appt.notes!.toLowerCase().contains(query);
+              appt.notes != null &&
+              TextNormalizer.containsNormalized(appt.notes!, query);
           return inClient || inTitle || inNotes;
         })
         .toList(growable: false);

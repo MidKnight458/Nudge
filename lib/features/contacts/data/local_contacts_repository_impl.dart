@@ -1,5 +1,6 @@
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/contacts/domain/contacts_repository.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
@@ -28,7 +29,14 @@ class LocalContactsRepositoryImpl implements ContactsRepository {
       withAccounts: true,
     );
 
-    final callerCountry = PhoneSanitizer.deviceCallerCountry();
+    final rawNumbers = <String>[
+      for (final contact in contacts)
+        for (final phone in contact.phones) phone.number,
+    ];
+    final callerCountry = PhoneSanitizer.inferDominantCountry(
+      rawNumbers,
+      fallback: PhoneSanitizer.deviceCallerCountry(),
+    );
     final mapped = <ContactEntity>[];
 
     for (final contact in contacts) {
@@ -112,7 +120,7 @@ class LocalContactsRepositoryImpl implements ContactsRepository {
     final granted = await FlutterContacts.requestPermission(readonly: false);
     if (!granted) {
       throw StateError(
-        'Concede permiso de contactos para guardar en tu agenda de Google.',
+        AppLocalizations.current.contactsWritePermissionRequired,
       );
     }
 

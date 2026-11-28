@@ -1316,5 +1316,57 @@ void main() {
       expect(syncResult.errorMessage, contains('HTTP 403'));
       expect(syncResult.calendarBackfilled, 0);
     });
+
+    test('markReminderSent(sent: false) unconfirms an appointment in Drift and Firestore across devices', () async {
+      final dbB = AppDatabase(NativeDatabase.memory());
+      final localB = LocalAppointmentsDatasource(dbB);
+      final repoB = AppointmentsRepositoryImpl(
+        localDatasource: localB,
+        remoteDatasource: calendarMirror,
+        firestoreDatasource: firestore,
+        connectivityService: connectivityA,
+        authRepository: authA,
+        nowProvider: () => DateTime(2026, 11, 28, 9, 0),
+      );
+      final subB = firestore
+          .watchAppointments(testUser.id)
+          .listen((docs) => unawaited(repoB.applyCloudSnapshot(docs)));
+
+      try {
+        final created = await repoA.createAppointment(
+          AppointmentInput(
+            clientName: 'Mario Silva',
+            clientRawPhone: '4611112233',
+            clientPhoneE164: '524611112233',
+            title: 'Seguimiento',
+            startTime: DateTime(2026, 12, 10, 11, 0),
+            endTime: DateTime(2026, 12, 10, 12, 0),
+          ),
+        );
+        await repoA.markReminderSent(created.id, sent: true);
+        await pumpEventQueue();
+        expect(
+          (await localA.getAppointmentById(created.id))?.reminderSent,
+          isTrue,
+        );
+
+        // User tapped unconfirm after accidental confirmation.
+        await repoA.markReminderSent(created.id, sent: false);
+        await pumpEventQueue();
+
+        final reloadedA = await localA.getAppointmentById(created.id);
+        expect(reloadedA?.reminderSent, isFalse);
+
+        final cloudDoc = (await firestore.fetchAppointments(testUser.id))
+            .single;
+        expect(cloudDoc.reminderSent, isFalse);
+
+        final listB = await localB.getAllActiveAppointments();
+        expect(listB.single.reminderSent, isFalse);
+      } finally {
+        await subB.cancel();
+        await dbB.close();
+      }
+    });
   });
 }

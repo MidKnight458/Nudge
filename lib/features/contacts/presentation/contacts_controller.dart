@@ -1,43 +1,55 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/utils/phone_sanitizer.dart';
+import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/contacts/data/local_contacts_repository_impl.dart';
 import 'package:nudge/features/contacts/domain/contacts_repository.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 
 /// Provides the [ContactsRepository] implementation.
 final contactsRepositoryProvider = Provider<ContactsRepository>((Ref ref) {
   return const LocalContactsRepositoryImpl();
 });
 
-/// Reactive UI state for the contacts picker.
+/// Reactive UI state for the contacts picker and inferred phone defaults.
 class ContactsState {
   const ContactsState({
     this.permissionState = ContactsPermissionState.denied,
     this.allContacts = const <ContactEntity>[],
     this.deviceGoogleAccounts = const <String>[],
+    this.inferredDefaultCountry = PhoneSanitizer.defaultFallbackCountry,
     this.searchQuery = '',
     this.isLoading = false,
+    this.isRefreshing = false,
+    this.hasLoadedOnce = false,
     this.errorMessage,
   });
 
   final ContactsPermissionState permissionState;
   final List<ContactEntity> allContacts;
   final List<String> deviceGoogleAccounts;
+  final IsoCode inferredDefaultCountry;
   final String searchQuery;
   final bool isLoading;
+  final bool isRefreshing;
+  final bool hasLoadedOnce;
   final String? errorMessage;
 
   List<ContactEntity> get filteredContacts {
-    final query = searchQuery.trim().toLowerCase();
-    if (query.isEmpty) {
+    final normalizedQuery = TextNormalizer.normalizeForSearch(searchQuery);
+    if (normalizedQuery.isEmpty) {
       return allContacts;
     }
-    final digitsQuery = query.replaceAll(RegExp(r'[^0-9]'), '');
+    final digitsQuery = normalizedQuery.replaceAll(RegExp(r'[^0-9]'), '');
     return allContacts
         .where((ContactEntity contact) {
-          final matchesName = contact.displayName.toLowerCase().contains(query);
-          final matchesRawPhone = contact.rawPhone.toLowerCase().contains(
-            query,
-          );
+          final matchesName = TextNormalizer.normalizeForSearch(
+            contact.displayName,
+          ).contains(normalizedQuery);
+          final matchesRawPhone = TextNormalizer.normalizeForSearch(
+            contact.rawPhone,
+          ).contains(normalizedQuery);
           final matchesDigits =
               digitsQuery.isNotEmpty && contact.phoneE164.contains(digitsQuery);
           return matchesName || matchesRawPhone || matchesDigits;
@@ -49,8 +61,11 @@ class ContactsState {
     ContactsPermissionState? permissionState,
     List<ContactEntity>? allContacts,
     List<String>? deviceGoogleAccounts,
+    IsoCode? inferredDefaultCountry,
     String? searchQuery,
     bool? isLoading,
+    bool? isRefreshing,
+    bool? hasLoadedOnce,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -58,35 +73,80 @@ class ContactsState {
       permissionState: permissionState ?? this.permissionState,
       allContacts: allContacts ?? this.allContacts,
       deviceGoogleAccounts: deviceGoogleAccounts ?? this.deviceGoogleAccounts,
+      inferredDefaultCountry:
+          inferredDefaultCountry ?? this.inferredDefaultCountry,
       searchQuery: searchQuery ?? this.searchQuery,
       isLoading: isLoading ?? this.isLoading,
+      isRefreshing: isRefreshing ?? this.isRefreshing,
+      hasLoadedOnce: hasLoadedOnce ?? this.hasLoadedOnce,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
 
-/// Manages contact permissions, loading, Google account discovery, and search.
-class ContactsController extends AutoDisposeNotifier<ContactsState> {
+/// Manages contact permissions, loading/refreshing, dominant country inference,
+/// Google account discovery, and normalized search.
+class ContactsController extends Notifier<ContactsState> {
+  Future<void>? _inFlightLoad;
+
   @override
   ContactsState build() {
-    Future<void>.microtask(loadContacts);
-    return const ContactsState(isLoading: true);
+    Future<void>.microtask(
+      () => loadContacts(requestPermissionIfDenied: false),
+    );
+    return ContactsState(
+      inferredDefaultCountry: PhoneSanitizer.deviceCallerCountry(),
+      isLoading: true,
+    );
   }
 
   ContactsRepository get _repository => ref.read(contactsRepositoryProvider);
 
-  Future<void> loadContacts() async {
-    state = state.copyWith(isLoading: true, clearError: true);
+  Future<void> loadContacts({bool requestPermissionIfDenied = true}) {
+    final existing = _inFlightLoad;
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _performLoad(
+      requestPermissionIfDenied: requestPermissionIfDenied,
+    );
+    _inFlightLoad = future;
+    future.whenComplete(() {
+      if (identical(_inFlightLoad, future)) {
+        _inFlightLoad = null;
+      }
+    });
+    return future;
+  }
+
+  /// Refreshes device contacts without blocking visible results if already loaded.
+  Future<void> refreshContacts({bool requestPermissionIfDenied = false}) {
+    return loadContacts(requestPermissionIfDenied: requestPermissionIfDenied);
+  }
+
+  Future<void> _performLoad({required bool requestPermissionIfDenied}) async {
+    final showFullSpinner = !state.hasLoadedOnce;
+    state = state.copyWith(
+      isLoading: showFullSpinner,
+      isRefreshing: !showFullSpinner,
+      clearError: true,
+    );
+
     try {
       var permission = await _repository.checkPermission();
-      if (permission == ContactsPermissionState.denied) {
+      if (permission == ContactsPermissionState.denied &&
+          requestPermissionIfDenied) {
         permission = await _repository.requestPermission();
       }
       if (permission != ContactsPermissionState.granted) {
         state = state.copyWith(
           permissionState: permission,
           allContacts: const <ContactEntity>[],
+          inferredDefaultCountry: PhoneSanitizer.deviceCallerCountry(),
           isLoading: false,
+          isRefreshing: false,
+          hasLoadedOnce: true,
         );
         return;
       }
@@ -102,16 +162,26 @@ class ContactsController extends AutoDisposeNotifier<ContactsState> {
               .toList(growable: false)
             ..sort();
 
+      final dominantCountry = PhoneSanitizer.inferDominantCountry(
+        contacts.map((ContactEntity c) => c.rawPhone),
+        fallback: PhoneSanitizer.deviceCallerCountry(),
+      );
+
       state = state.copyWith(
         permissionState: ContactsPermissionState.granted,
         allContacts: contacts,
         deviceGoogleAccounts: accounts,
+        inferredDefaultCountry: dominantCountry,
         isLoading: false,
+        isRefreshing: false,
+        hasLoadedOnce: true,
       );
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'No se pudieron leer los contactos del dispositivo.',
+        isRefreshing: false,
+        hasLoadedOnce: true,
+        errorMessage: AppLocalizations.current.contactsLoadError,
       );
     }
   }
@@ -120,9 +190,13 @@ class ContactsController extends AutoDisposeNotifier<ContactsState> {
     state = state.copyWith(isLoading: true, clearError: true);
     final permission = await _repository.requestPermission();
     if (permission == ContactsPermissionState.granted) {
-      await loadContacts();
+      await _performLoad(requestPermissionIfDenied: false);
     } else {
-      state = state.copyWith(permissionState: permission, isLoading: false);
+      state = state.copyWith(
+        permissionState: permission,
+        isLoading: false,
+        isRefreshing: false,
+      );
     }
   }
 
@@ -167,6 +241,4 @@ class ContactsController extends AutoDisposeNotifier<ContactsState> {
 }
 
 final contactsControllerProvider =
-    AutoDisposeNotifierProvider<ContactsController, ContactsState>(
-      ContactsController.new,
-    );
+    NotifierProvider<ContactsController, ContactsState>(ContactsController.new);

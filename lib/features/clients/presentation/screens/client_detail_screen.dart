@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
@@ -15,6 +16,8 @@ import 'package:nudge/features/clients/data/clients_repository.dart';
 import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 import 'package:nudge/features/clients/domain/entities/client_entity.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
+import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
+import 'package:nudge/features/contacts/presentation/widgets/country_code_picker_sheet.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:open_filex/open_filex.dart';
@@ -61,6 +64,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
   }
 
   Future<void> _saveNotes(ClientEntity client) async {
+    final l10n = context.l10n;
     setState(() => _isSavingNotes = true);
     try {
       await ref
@@ -68,9 +72,8 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
           .updateGeneralNotes(client.id, _notesController.text);
       await HapticFeedback.lightImpact();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Notas generales guardadas.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.notesSavedMessage)));
       }
     } finally {
       if (mounted) {
@@ -83,69 +86,132 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     ClientEntity client,
     String singularLabel,
   ) async {
+    final l10n = context.l10n;
     final nameController = TextEditingController(text: client.name);
-    final phoneController = TextEditingController(
-      text: client.rawPhone.isNotEmpty
-          ? client.rawPhone
-          : (client.phoneE164.isNotEmpty ? '+${client.phoneE164}' : ''),
-    );
+    final initialPhone = client.rawPhone.isNotEmpty
+        ? client.rawPhone
+        : (client.phoneE164.isNotEmpty ? '+${client.phoneE164}' : '');
+    final phoneController = TextEditingController(text: initialPhone);
     final formKey = GlobalKey<FormState>();
+
+    final fallbackCountry = ref
+        .read(contactsControllerProvider)
+        .inferredDefaultCountry;
+    var selectedCountry =
+        PhoneSanitizer.detectCountryFromInput(
+          client.phoneE164.isNotEmpty ? '+${client.phoneE164}' : initialPhone,
+          currentCountry: fallbackCountry,
+        ) ??
+        fallbackCountry;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: Text('Editar $singularLabel'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: nameController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Nombre'),
-                  validator: (String? v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return 'Ingresa el nombre.';
-                    }
-                    return null;
-                  },
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            final dialCode = PhoneSanitizer.dialCodeFor(selectedCountry);
+            final flag = PhoneSanitizer.flagEmojiFor(selectedCountry);
+
+            return AlertDialog(
+              title: Text(l10n.editEntityTitle(singularLabel)),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameController,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        labelText: l10n.nameFieldLabel,
+                      ),
+                      validator: (String? v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return l10n.enterNameError;
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () async {
+                            final picked = await CountryCodePickerSheet.show(
+                              dialogContext,
+                              selectedCountry: selectedCountry,
+                            );
+                            if (picked != null) {
+                              setDialogState(() => selectedCountry = picked);
+                            }
+                          },
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 52),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: PixelShapes.inputBorderRadius,
+                            ),
+                          ),
+                          child: Text('$flag $dialCode'),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextFormField(
+                            controller: phoneController,
+                            keyboardType: TextInputType.phone,
+                            onChanged: (String value) {
+                              final detected =
+                                  PhoneSanitizer.detectCountryFromInput(
+                                    value,
+                                    currentCountry: selectedCountry,
+                                  );
+                              if (detected != null &&
+                                  detected != selectedCountry) {
+                                setDialogState(
+                                  () => selectedCountry = detected,
+                                );
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: l10n.whatsappPhoneFieldLabel,
+                            ),
+                            validator: (String? v) {
+                              if (v == null || v.trim().isEmpty) {
+                                return null;
+                              }
+                              if (PhoneSanitizer.sanitizeToE164Digits(
+                                    v,
+                                    callerCountry: selectedCountry,
+                                  ) ==
+                                  null) {
+                                return l10n.invalidPhoneError;
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Teléfono WhatsApp',
-                  ),
-                  validator: (String? v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return null;
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (formKey.currentState?.validate() ?? false) {
+                      Navigator.of(dialogContext).pop(true);
                     }
-                    if (PhoneSanitizer.sanitizeToE164Digits(v) == null) {
-                      return 'Número telefónico no válido.';
-                    }
-                    return null;
                   },
+                  child: Text(l10n.save),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState?.validate() ?? false) {
-                  Navigator.of(dialogContext).pop(true);
-                }
-              },
-              child: const Text('Guardar'),
-            ),
-          ],
+            );
+          },
         );
       },
     );
@@ -161,7 +227,11 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
 
     final e164 = newRawPhone.isEmpty
         ? ''
-        : (PhoneSanitizer.sanitizeToE164Digits(newRawPhone) ?? '');
+        : (PhoneSanitizer.sanitizeToE164Digits(
+                newRawPhone,
+                callerCountry: selectedCountry,
+              ) ??
+              '');
     await HapticFeedback.lightImpact();
     await ref
         .read(clientsRepositoryProvider)
@@ -178,18 +248,17 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     ClientEntity client,
     String singularLabel,
   ) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: Text('Eliminar $singularLabel'),
-          content: Text(
-            '¿Deseas eliminar a ${client.name}, sus notas, archivos adjuntos y citas asociadas?',
-          ),
+          title: Text(l10n.deleteEntityTitle(singularLabel)),
+          content: Text(l10n.deleteEntityConfirmMessage(client.name)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -197,7 +266,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                 backgroundColor: Theme.of(dialogContext).colorScheme.error,
                 foregroundColor: Theme.of(dialogContext).colorScheme.onError,
               ),
-              child: const Text('Eliminar'),
+              child: Text(l10n.delete),
             ),
           ],
         );
@@ -215,7 +284,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
   }
 
   Future<void> _attachImage(ClientEntity client, ImageSource source) async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     final picked = await _imagePicker.pickImage(
       source: source,
       imageQuality: 88,
@@ -236,7 +305,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
   }
 
   Future<void> _attachDocument(ClientEntity client) async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: const <String>['pdf', 'jpg', 'jpeg', 'png', 'webp'],
@@ -269,6 +338,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     required String fileName,
     required String mimeType,
   }) async {
+    final l10n = context.l10n;
     setState(() => _isUploadingAttachment = true);
     try {
       final result = await ref
@@ -286,17 +356,14 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
         SnackBar(
           content: Text(
             result.warning ??
-                'Archivo "${result.attachment.fileName}" guardado y respaldado en Drive.',
+                l10n.attachmentSavedMessage(result.attachment.fileName),
           ),
         ),
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No se pudo adjuntar el archivo seleccionado.'),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.attachmentAttachError)));
       }
     } finally {
       if (mounted) {
@@ -306,7 +373,8 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
   }
 
   Future<void> _openAttachment(ClientAttachmentEntity attachment) async {
-    HapticFeedback.lightImpact();
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
     try {
       final file = await ref
           .read(clientsRepositoryProvider)
@@ -341,7 +409,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
         );
         if (result.type != ResultType.done && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('No se pudo abrir: ${result.message}')),
+            SnackBar(content: Text(l10n.cannotOpenFileMessage(result.message))),
           );
         }
       }
@@ -352,24 +420,24 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo abrir el archivo adjunto.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.attachmentOpenError)));
       }
     }
   }
 
   Future<void> _deleteAttachment(ClientAttachmentEntity attachment) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Eliminar archivo'),
-          content: Text('¿Deseas eliminar "${attachment.fileName}"?'),
+          title: Text(l10n.deleteFileTitle),
+          content: Text(l10n.deleteFileConfirmMessage(attachment.fileName)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -377,7 +445,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                 backgroundColor: Theme.of(dialogContext).colorScheme.error,
                 foregroundColor: Theme.of(dialogContext).colorScheme.onError,
               ),
-              child: const Text('Eliminar'),
+              child: Text(l10n.delete),
             ),
           ],
         );
@@ -405,11 +473,13 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final prefs = ref.watch(appPreferencesProvider).valueOrNull;
     final singularLabel =
         prefs?.clientLabelSingular ?? AppConstants.defaultClientLabelSingular;
+    final singularLower = singularLabel.toLowerCase();
     final clientAsync = ref.watch(clientDetailProvider(widget.clientId));
     final appointmentsAsync = ref.watch(
       clientAppointmentsProvider(widget.clientId),
@@ -420,17 +490,17 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Perfil del ${singularLabel.toLowerCase()}'),
+        title: Text(l10n.clientProfileTitle(singularLower)),
         actions: [
           if (clientAsync.valueOrNull != null) ...[
             IconButton(
-              tooltip: 'Editar',
+              tooltip: l10n.edit,
               onPressed: () =>
                   _editClientDialog(clientAsync.valueOrNull!, singularLabel),
               icon: const Icon(Icons.edit_outlined),
             ),
             IconButton(
-              tooltip: 'Eliminar',
+              tooltip: l10n.delete,
               onPressed: () =>
                   _confirmDeleteClient(clientAsync.valueOrNull!, singularLabel),
               icon: Icon(
@@ -443,11 +513,10 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
       ),
       body: clientAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) =>
-            const Center(child: Text('Error al cargar el perfil.')),
+        error: (_, __) => Center(child: Text(l10n.profileLoadError)),
         data: (ClientEntity? client) {
           if (client == null) {
-            return const Center(child: Text('Contacto no encontrado.'));
+            return Center(child: Text(l10n.contactNotFound));
           }
           _syncNotesController(client);
 
@@ -500,7 +569,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                                       ? PhoneSanitizer.formatForDisplay(
                                           client.phoneE164,
                                         )
-                                      : 'Sin teléfono registrado',
+                                      : l10n.noPhoneRegistered,
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
                                   ),
@@ -534,7 +603,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               );
                             },
                             icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Agendar cita'),
+                            label: Text(l10n.scheduleAppointmentAction),
                           ),
                           if (client.hasValidWhatsAppPhone)
                             OutlinedButton.icon(
@@ -544,11 +613,13 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                                     .read(whatsappLauncherServiceProvider)
                                     .launchMessage(
                                       phoneE164Digits: client.phoneE164,
-                                      message: 'Hola ${client.name},',
+                                      message: l10n.whatsappGreeting(
+                                        client.name,
+                                      ),
                                     );
                               },
                               icon: const Icon(Icons.chat_outlined, size: 18),
-                              label: const Text('WhatsApp'),
+                              label: Text(l10n.whatsappAction),
                             ),
                         ],
                       ),
@@ -564,7 +635,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Notas generales',
+                        l10n.generalNotesTitle,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -576,8 +647,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                         minLines: 3,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
-                          hintText:
-                              'Antecedentes, preferencias o detalles del ${singularLabel.toLowerCase()}...',
+                          hintText: l10n.notesPlaceholder(singularLower),
                           alignLabelWithHint: true,
                         ),
                       ),
@@ -589,7 +659,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               ? null
                               : () => _saveNotes(client),
                           icon: const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('Guardar notas'),
+                          label: Text(l10n.saveNotesButton),
                         ),
                       ),
                     ],
@@ -607,7 +677,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Archivos adjuntos (${attachments.length})',
+                              l10n.attachedFilesTitle(attachments.length),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
@@ -623,7 +693,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Fotos o PDFs guardados en el dispositivo y respaldados en tu Google Drive.',
+                        l10n.attachedFilesSubtitle,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -642,7 +712,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               Icons.photo_camera_outlined,
                               size: 18,
                             ),
-                            label: const Text('Cámara'),
+                            label: Text(l10n.cameraButton),
                           ),
                           FilledButton.tonalIcon(
                             onPressed: _isUploadingAttachment
@@ -653,7 +723,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               Icons.photo_library_outlined,
                               size: 18,
                             ),
-                            label: const Text('Galería'),
+                            label: Text(l10n.galleryButton),
                           ),
                           FilledButton.tonalIcon(
                             onPressed: _isUploadingAttachment
@@ -663,7 +733,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               Icons.picture_as_pdf_outlined,
                               size: 18,
                             ),
-                            label: const Text('PDF / Archivo'),
+                            label: Text(l10n.pdfFileButton),
                           ),
                         ],
                       ),
@@ -677,7 +747,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                             borderRadius: PixelShapes.inputBorderRadius,
                           ),
                           child: Text(
-                            'Sin archivos adjuntos todavía.',
+                            l10n.noAttachmentsYet,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -694,9 +764,9 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                                     att.createdAt,
                                   ),
                                   if (att.isSyncedToDrive)
-                                    'En Drive'
+                                    l10n.inDriveBadge
                                   else
-                                    'Pendiente Drive',
+                                    l10n.pendingDriveBadge,
                                 ];
                                 return ListTile(
                                   contentPadding: EdgeInsets.zero,
@@ -724,7 +794,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                                   subtitle: Text(subtitleParts.join(' · ')),
                                   onTap: () => _openAttachment(att),
                                   trailing: IconButton(
-                                    tooltip: 'Eliminar archivo',
+                                    tooltip: l10n.deleteFileTooltip,
                                     onPressed: () => _deleteAttachment(att),
                                     icon: Icon(
                                       Icons.delete_outline_rounded,
@@ -747,7 +817,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Historial de citas (${appointments.length})',
+                        l10n.appointmentHistoryTitle(appointments.length),
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -755,7 +825,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                       const SizedBox(height: 8),
                       if (appointments.isEmpty)
                         Text(
-                          'Aún no hay citas registradas.',
+                          l10n.noAppointmentsRecordedYet,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),

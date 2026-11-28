@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/database/app_database.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/network/connectivity_service.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
 import 'package:nudge/features/appointments/data/local_appointments_datasource.dart';
@@ -408,7 +409,7 @@ class ClientsRepository {
     final syncId = generateAppointmentSyncId();
     final targetPath = p.join(attachmentsDir.path, '${syncId}_$safeName');
     if (!p.isWithin(attachmentsDir.path, targetPath)) {
-      throw ArgumentError('Nombre de archivo inválido.');
+      throw ArgumentError(AppLocalizations.current.invalidFileNameError);
     }
 
     final copiedFile = await sourceFile.copy(targetPath);
@@ -475,8 +476,7 @@ class ClientsRepository {
       } on DriveSyncUnavailableException catch (error) {
         warning = error.message;
       } catch (_) {
-        warning =
-            'Archivo guardado en el dispositivo; se subirá al sincronizar.';
+        warning = AppLocalizations.current.attachmentSavedLocallyPendingSync;
       }
     }
 
@@ -500,8 +500,8 @@ class ClientsRepository {
 
     final driveId = attachment.driveFileId;
     if (driveId == null || driveId.isEmpty) {
-      throw const DriveSyncUnavailableException(
-        'Este archivo aún no se ha subido a Google Drive desde el otro dispositivo.',
+      throw DriveSyncUnavailableException(
+        AppLocalizations.current.attachmentNotUploadedYet,
       );
     }
 
@@ -511,7 +511,7 @@ class ClientsRepository {
       '${attachment.syncId}_$safeName',
     );
     if (!p.isWithin(attachmentsDir.path, destinationPath)) {
-      throw ArgumentError('Ruta de destino inválida.');
+      throw ArgumentError(AppLocalizations.current.invalidDestinationPathError);
     }
 
     final downloaded = await _drive.downloadFile(

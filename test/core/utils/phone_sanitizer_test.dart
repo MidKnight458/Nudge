@@ -1,7 +1,9 @@
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
+import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
+import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 
 void main() {
@@ -122,6 +124,135 @@ void main() {
         'Carlos Google',
         'Ana Local',
       ]);
+    });
+  });
+
+  group('TextNormalizer & accent-insensitive ContactsState search', () {
+    test(
+      'normalizes uppercase, lowercase, accents, ñ, ü, and NFD combining marks',
+      () {
+        expect(
+          TextNormalizer.normalizeForSearch('  José LÓPEZ  '),
+          'jose lopez',
+        );
+        expect(
+          TextNormalizer.normalizeForSearch('Gabriela Núñez'),
+          'gabriela nunez',
+        );
+        expect(
+          TextNormalizer.normalizeForSearch('Mónica Agüero'),
+          'monica aguero',
+        );
+        expect(
+          TextNormalizer.normalizeForSearch('Mari\u0301a Jose\u0301'),
+          'maria jose',
+        );
+        expect(
+          TextNormalizer.containsNormalized('Sofía Ramí­rez', 'sofia'),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'ContactsState.filteredContacts matches ignoring case and accents',
+      () {
+        const state = ContactsState(
+          allContacts: <ContactEntity>[
+            ContactEntity(
+              id: '1',
+              displayName: 'José López',
+              rawPhone: '+52 461 123 4567',
+              phoneE164: '524611234567',
+              isGoogleAccount: true,
+            ),
+            ContactEntity(
+              id: '2',
+              displayName: 'Gabriela Núñez',
+              rawPhone: '+52 55 9876 5432',
+              phoneE164: '525598765432',
+              isGoogleAccount: true,
+            ),
+            ContactEntity(
+              id: '3',
+              displayName: 'Mónica Peña',
+              rawPhone: '+34 612 345 678',
+              phoneE164: '34612345678',
+              isGoogleAccount: false,
+            ),
+          ],
+          searchQuery: 'jose',
+        );
+
+        expect(
+          state.filteredContacts
+              .map((ContactEntity c) => c.displayName)
+              .toList(),
+          <String>['José López'],
+        );
+        expect(
+          state
+              .copyWith(searchQuery: 'NUNEZ')
+              .filteredContacts
+              .single
+              .displayName,
+          'Gabriela Núñez',
+        );
+        expect(
+          state
+              .copyWith(searchQuery: 'MONICA')
+              .filteredContacts
+              .single
+              .displayName,
+          'Mónica Peña',
+        );
+        expect(
+          state
+              .copyWith(searchQuery: 'pena')
+              .filteredContacts
+              .single
+              .displayName,
+          'Mónica Peña',
+        );
+      },
+    );
+  });
+
+  group('PhoneSanitizer smart country inference and detection', () {
+    test('inferDominantCountry detects predominant international country instead of defaulting to +1', () {
+      final inferred = PhoneSanitizer.inferDominantCountry(const <String>[
+        '+52 461 111 2233',
+        '+52 55 4444 5555',
+        '+1 650 555 0100',
+        '4619998877',
+      ], fallback: IsoCode.US);
+      expect(inferred, IsoCode.MX);
+      expect(PhoneSanitizer.dialCodeFor(inferred), '+52');
+      expect(PhoneSanitizer.flagEmojiFor(IsoCode.MX), '🇲🇽');
+    });
+
+    test('detectCountryFromInput and sanitizeToE164Digits detect explicit or 11-15 digit international codes', () {
+      expect(
+        PhoneSanitizer.detectCountryFromInput(
+          '+34 612 34 56 78',
+          currentCountry: IsoCode.MX,
+        ),
+        IsoCode.ES,
+      );
+      expect(
+        PhoneSanitizer.detectCountryFromInput(
+          '524611234567',
+          currentCountry: IsoCode.US,
+        ),
+        IsoCode.MX,
+      );
+      expect(
+        PhoneSanitizer.sanitizeToE164Digits(
+          '524611234567',
+          callerCountry: IsoCode.US,
+        ),
+        '524611234567',
+      );
     });
   });
 }

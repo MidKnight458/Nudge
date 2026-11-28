@@ -1,0 +1,834 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/utils/date_formatters.dart';
+
+/// Bilingual (`es` & `en`) UI localizations driven by the device locale.
+/// User-customized domain fields (labels, services, schedules, notes, saved
+/// templates) are never translated or altered.
+class AppLocalizations {
+  const AppLocalizations(this.locale);
+
+  final Locale locale;
+
+  bool get isEnglish => locale.languageCode == 'en';
+  bool get isSpanish => !isEnglish;
+
+  static const Locale esLocale = Locale('es');
+  static const Locale enLocale = Locale('en');
+
+  static const AppLocalizations es = AppLocalizations(esLocale);
+  static const AppLocalizations en = AppLocalizations(enLocale);
+
+  static const List<Locale> supportedLocales = <Locale>[esLocale, enLocale];
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  static AppLocalizations _current = es;
+
+  /// Active instance for non-BuildContext layers (controllers & repositories).
+  /// Defaults to [es] until the running app resolves the system locale.
+  static AppLocalizations get current => _current;
+
+  /// Resolves [deviceLocale] to `'es'` or `'en'` (defaults to `'en'` for
+  /// non-Spanish system languages).
+  static Locale resolveSupportedLocale(Locale? deviceLocale) {
+    if (deviceLocale != null &&
+        deviceLocale.languageCode.toLowerCase().startsWith('es')) {
+      return esLocale;
+    }
+    return enLocale;
+  }
+
+  /// Updates [current] and [DateFormatters] to match [locale].
+  static void setActiveLocale(Locale locale) {
+    final resolved = resolveSupportedLocale(locale);
+    _current = resolved.languageCode == 'en' ? en : es;
+    DateFormatters.setLocale(resolved.languageCode);
+  }
+
+  static AppLocalizations forLocale(Locale locale) {
+    return locale.languageCode.toLowerCase().startsWith('en') ? en : es;
+  }
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations) ??
+        _current;
+  }
+
+  // Navigation & shell
+  String get navAgenda => 'Agenda';
+  String get navArchive => isEnglish ? 'Archive' : 'Archivo';
+  String get navSettings => isEnglish ? 'Settings' : 'Ajustes';
+
+  // Common actions & labels
+  String get cancel => isEnglish ? 'Cancel' : 'Cancelar';
+  String get delete => isEnglish ? 'Delete' : 'Eliminar';
+  String get save => isEnglish ? 'Save' : 'Guardar';
+  String get edit => isEnglish ? 'Edit' : 'Editar';
+  String get share => isEnglish ? 'Share' : 'Compartir';
+  String get undo => isEnglish ? 'Undo' : 'Deshacer';
+  String get retry => isEnglish ? 'Retry' : 'Reintentar';
+  String get clear => isEnglish ? 'Clear' : 'Limpiar';
+  String get add => isEnglish ? 'Add' : 'Agregar';
+  String get today => isEnglish ? 'Today' : 'Hoy';
+  String get pickDateTooltip => isEnglish ? 'Pick date' : 'Elegir fecha';
+  String get clearSearchTooltip =>
+      isEnglish ? 'Clear search' : 'Limpiar búsqueda';
+  String get readyLabel => isEnglish ? 'Ready' : 'Listo';
+  String get noPhone => isEnglish ? 'No phone' : 'Sin teléfono';
+  String get noValidPhone =>
+      isEnglish ? 'No valid phone number' : 'Sin teléfono válido';
+
+  String appointmentsCount(int count) {
+    if (isEnglish) {
+      return count == 1 ? '1 appointment' : '$count appointments';
+    }
+    return count == 1 ? '1 cita' : '$count citas';
+  }
+
+  String attachmentsCount(int count) {
+    if (isEnglish) {
+      return count == 1 ? '1 file' : '$count files';
+    }
+    return count == 1 ? '1 archivo' : '$count archivos';
+  }
+
+  // Agenda screen & cards
+  String get responseTemplateTooltip =>
+      isEnglish ? 'Response Template' : 'Plantilla de Respuesta';
+  String get syncTooltip => isEnglish ? 'Sync' : 'Sincronizar';
+  String get googleAccountTitle =>
+      isEnglish ? 'Google Account' : 'Cuenta de Google';
+  String get localAppointmentsLoadError => isEnglish
+      ? 'Could not load local appointments.'
+      : 'Ocurrió un error al cargar las citas locales.';
+  String get newAppointmentButton => isEnglish ? 'New event' : 'Nueva cita';
+  String get whatsappOpenError => isEnglish
+      ? 'Could not open WhatsApp on this device.'
+      : 'No se pudo abrir WhatsApp en este dispositivo.';
+
+  String syncSummaryMessage({
+    required int pushed,
+    required int pulled,
+    required int calendarBackfilled,
+  }) {
+    if (pushed == 0 && pulled == 0 && calendarBackfilled == 0) {
+      return isEnglish ? 'Agenda up to date.' : 'Agenda al día.';
+    }
+    if (pushed == 0 && pulled == 0 && calendarBackfilled > 0) {
+      if (isEnglish) {
+        return calendarBackfilled == 1
+            ? '1 appointment restored to Google Calendar.'
+            : '$calendarBackfilled appointments restored to Google Calendar.';
+      }
+      return calendarBackfilled == 1
+          ? '1 cita restaurada en Google Calendar.'
+          : '$calendarBackfilled citas restauradas en Google Calendar.';
+    }
+    if (isEnglish) {
+      final calendarNote = calendarBackfilled > 0
+          ? ' ($calendarBackfilled in calendar)'
+          : '';
+      return 'Synced: $pushed sent, $pulled updated$calendarNote.';
+    }
+    final calendarNote = calendarBackfilled > 0
+        ? ' ($calendarBackfilled en calendario)'
+        : '';
+    return 'Sincronizado: $pushed enviadas, $pulled actualizadas$calendarNote.';
+  }
+
+  String get pendingSyncTooltip =>
+      isEnglish ? 'Pending sync' : 'Pendiente de sincronizar';
+  String get confirmedBadge => isEnglish ? 'Confirmed' : 'Confirmado';
+  String get markAsUnconfirmed =>
+      isEnglish ? 'Mark as unconfirmed' : 'Marcar como no confirmada';
+  String get markedAsUnconfirmedMessage => isEnglish
+      ? 'Appointment marked as unconfirmed.'
+      : 'Cita marcada como no confirmada.';
+  String get sendWhatsAppTooltip => isEnglish
+      ? 'Send WhatsApp confirmation'
+      : 'Enviar confirmación por WhatsApp';
+  String get addPhoneForWhatsAppTooltip => isEnglish
+      ? 'Add a phone number to send WhatsApp'
+      : 'Agrega un teléfono para enviar WhatsApp';
+
+  // Account & sync banners
+  String get noAccountLinked =>
+      isEnglish ? 'No account linked' : 'Sin cuenta vinculada';
+  String lastSyncLabel(String formatted) =>
+      isEnglish ? 'Last sync: $formatted' : 'Última sincronización: $formatted';
+  String get syncActive => isEnglish ? 'Sync active' : 'Sincronización activa';
+  String pendingSuffix(int count) =>
+      isEnglish ? ' · $count pending' : ' · $count pendientes';
+  String get connectAccountSubtitle => isEnglish
+      ? 'Connect your Google account to back up and sync your data.'
+      : 'Conecta tu cuenta de Google para respaldar y sincronizar tus datos.';
+  String get syncNow => isEnglish ? 'Sync now' : 'Sincronizar ahora';
+  String get switchAccount => isEnglish ? 'Switch account' : 'Cambiar cuenta';
+  String get disconnectAccount =>
+      isEnglish ? 'Disconnect account' : 'Desconectar cuenta';
+  String get connectWithGoogle =>
+      isEnglish ? 'Connect with Google' : 'Conectar con Google';
+
+  String pendingChangesBanner(int count) {
+    if (isEnglish) {
+      return count == 1
+          ? '1 pending change to sync'
+          : '$count pending changes to sync';
+    }
+    return count == 1
+        ? '1 cambio pendiente por sincronizar'
+        : '$count cambios pendientes por sincronizar';
+  }
+
+  String offlineBanner(int pending) {
+    final suffix = pending > 0 ? ' ($pending)' : '';
+    return isEnglish
+        ? 'Offline · Changes are saved locally$suffix'
+        : 'Sin conexión · Los cambios se guardan localmente$suffix';
+  }
+
+  String get uploadAction => isEnglish ? 'Upload' : 'Subir';
+
+  String tomorrowConfirmationsTitle(int total) => isEnglish
+      ? "Tomorrow's confirmations ($total)"
+      : 'Confirmaciones de mañana ($total)';
+  String tomorrowConfirmationsPending(int pending) => isEnglish
+      ? '$pending awaiting WhatsApp confirmation in one tap'
+      : '$pending por confirmar por WhatsApp con un toque';
+  String get tomorrowConfirmationsAllSent => isEnglish
+      ? "All tomorrow's confirmations have been sent"
+      : 'Todas las confirmaciones de mañana fueron enviadas';
+  String get tomorrowConfirmationsEmpty => isEnglish
+      ? 'No appointments scheduled for tomorrow'
+      : 'No hay citas programadas para mañana';
+
+  String get freeDayTitle => isEnglish ? 'Free day' : 'Día libre';
+  String freeDaySubtitle(String date) => isEnglish
+      ? 'You have no appointments scheduled for $date.'
+      : 'No tienes citas agendadas para el $date.';
+  String get scheduleFirstAppointment =>
+      isEnglish ? 'Schedule first appointment' : 'Agendar primera cita';
+  String get upcomingAppointments =>
+      isEnglish ? 'Upcoming Appointments' : 'Próximas Citas';
+
+  // Appointment form sheet
+  String get editAppointmentTitle =>
+      isEnglish ? 'Edit appointment' : 'Editar cita';
+  String get newAppointmentTitle =>
+      isEnglish ? 'New appointment' : 'Nueva cita';
+  String get deleteAppointmentTooltip =>
+      isEnglish ? 'Delete appointment' : 'Eliminar cita';
+  String get deleteAppointmentTitle =>
+      isEnglish ? 'Delete appointment' : 'Eliminar cita';
+  String deleteAppointmentConfirmMessage(String title, String clientName) =>
+      isEnglish
+      ? 'Do you want to delete "$title" with $clientName? It will also be removed from Google Calendar on next sync.'
+      : '¿Deseas eliminar "$title" con $clientName? También se eliminará de Google Calendar al sincronizar.';
+  String selectContactPrompt(String singularLower) => isEnglish
+      ? 'Select a $singularLower before saving the appointment.'
+      : 'Selecciona un $singularLower antes de guardar la cita.';
+  String get endAfterStartError => isEnglish
+      ? 'End time must be after start time.'
+      : 'La hora de fin debe ser posterior a la de inicio.';
+  String selectEntityLabel(String singularLower) =>
+      isEnglish ? 'Select $singularLower' : 'Seleccionar $singularLower';
+  String get pickOrCreateContactHint => isEnglish
+      ? 'Choose a contact or create one manually'
+      : 'Elige un contacto o crea uno manual';
+  String get noWhatsAppPhoneHint => isEnglish
+      ? 'No WhatsApp phone (tap to add)'
+      : 'Sin teléfono WhatsApp (toca para agregar)';
+  String get servicesOrReasons =>
+      isEnglish ? 'Services or reasons' : 'Servicios o motivos';
+  String get customizeServicesOrReasons => isEnglish
+      ? 'Customize services or reasons'
+      : 'Personalizar servicios o motivos';
+  String get serviceOrReasonLabel => isEnglish
+      ? 'Service or appointment reason'
+      : 'Servicio o motivo de la cita';
+  String get serviceOrReasonHint => isEnglish
+      ? 'E.g. Haircut, consultation, session...'
+      : 'Ej. Corte, consulta, sesión...';
+  String get serviceOrReasonRequired => isEnglish
+      ? 'Enter the service or appointment reason.'
+      : 'Ingresa el servicio o motivo de la cita.';
+  String get customTimeChip =>
+      isEnglish ? 'Custom time' : 'Horario personalizado';
+  String get configureSchedulesChip =>
+      isEnglish ? 'Set schedules' : 'Configurar horarios';
+  String get availableTimeSlots =>
+      isEnglish ? 'Available time slots' : 'Horarios disponibles';
+  String occupiedSlotsSuffix(int count) =>
+      isEnglish ? '($count booked)' : '($count ocupados)';
+  String get allConfiguredSlotsBooked => isEnglish
+      ? 'All configured time slots are already booked for this day.'
+      : 'Todos los horarios configurados ya están ocupados este día.';
+  String get chooseCustomTime =>
+      isEnglish ? 'Choose custom time' : 'Elegir horario personalizado';
+  String selectedTimeRangeLabel(String range) =>
+      isEnglish ? 'Selected time: $range' : 'Horario seleccionado: $range';
+  String startTimeChip(String time) =>
+      isEnglish ? 'Start: $time' : 'Inicio: $time';
+  String endTimeChip(String time) => isEnglish ? 'End: $time' : 'Fin: $time';
+  String get appointmentNotesOptional => isEnglish
+      ? 'Appointment notes (optional)'
+      : 'Notas de la cita (opcional)';
+  String get appointmentConfirmedLabel =>
+      isEnglish ? 'Appointment confirmed' : 'Cita confirmada';
+  String get confirmedStatusSubtitle => isEnglish
+      ? 'Confirmation is marked as sent. Turn off if marked by mistake.'
+      : 'Confirmación marcada como enviada. Desactívala si se marcó por error.';
+  String get unconfirmedStatusSubtitle => isEnglish
+      ? 'Pending client confirmation.'
+      : 'Pendiente de confirmar con el cliente.';
+  String get sendWhatsAppConfirmationButton => isEnglish
+      ? 'Send confirmation via WhatsApp'
+      : 'Enviar confirmación por WhatsApp';
+  String get saveChangesButton =>
+      isEnglish ? 'Save changes' : 'Guardar cambios';
+  String get scheduleAppointmentButton =>
+      isEnglish ? 'Schedule appointment' : 'Agendar cita';
+
+  // Tomorrow confirmations sheet
+  String get tomorrowSheetTitle =>
+      isEnglish ? "Tomorrow's confirmations" : 'Confirmaciones de mañana';
+  String get editResponseTemplateTooltip =>
+      isEnglish ? 'Edit response template' : 'Editar plantilla de respuesta';
+  String get tomorrowLoadError => isEnglish
+      ? "Could not load tomorrow's appointments."
+      : 'No se pudieron cargar las citas de mañana.';
+  String get noAppointmentsTomorrowTitle =>
+      isEnglish ? 'No appointments for tomorrow' : 'Sin citas para mañana';
+  String get noAppointmentsTomorrowBody => isEnglish
+      ? 'When you schedule appointments for tomorrow, they will appear here ready to send confirmation.'
+      : 'Cuando agendes citas para mañana aparecerán aquí listas para enviar su confirmación.';
+  String confirmationsProgress(int sent, int total) => isEnglish
+      ? '$sent of $total confirmations sent'
+      : '$sent de $total confirmaciones enviadas';
+  String get sentButton => isEnglish ? 'Sent' : 'Enviado';
+  String get sendButton => isEnglish ? 'Send' : 'Enviar';
+
+  // Archive screen
+  String get archiveTitle => isEnglish ? 'Archive' : 'Archivo';
+  String get searchArchiveHint =>
+      isEnglish ? 'Search archive...' : 'Buscar en archivo...';
+  String allCurrentYearFilter(int year) =>
+      isEnglish ? 'All ($year)' : 'Todas ($year)';
+  String get weekFilter => isEnglish ? 'Week' : 'Semana';
+  String get monthFilter => isEnglish ? 'Month' : 'Mes';
+  String get yearFilter => isEnglish ? 'Year' : 'Año';
+  String yearHeading(int year) => isEnglish ? 'Year $year' : 'Año $year';
+  String get previousPeriodTooltip =>
+      isEnglish ? 'Previous period' : 'Periodo anterior';
+  String get nextPeriodTooltip =>
+      isEnglish ? 'Next period' : 'Periodo siguiente';
+  String get archiveLoadError => isEnglish
+      ? 'Could not load the appointments archive.'
+      : 'No se pudo cargar el archivo de citas.';
+  String get noPastAppointmentsTitle => isEnglish
+      ? 'No past appointments in this period'
+      : 'Sin citas pasadas en este periodo';
+  String get noPastAppointmentsSubtitle => isEnglish
+      ? 'Completed appointments will appear here sorted from newest to oldest.'
+      : 'Las citas concluidas aparecerán aquí ordenadas del más reciente al más antiguo.';
+
+  // Contacts picker & manual entry
+  String newEntityTitle(String singularLower) =>
+      isEnglish ? 'New $singularLower' : 'Nuevo $singularLower';
+  String selectEntityTitle(String singularLower) =>
+      isEnglish ? 'Select $singularLower' : 'Seleccionar $singularLower';
+  String get manualContactSubtitle => isEnglish
+      ? 'Save directly to Google or use only here'
+      : 'Guárdalo directo en Google o úsalo solo aquí';
+  String get syncContactsTooltip =>
+      isEnglish ? 'Sync contacts' : 'Sincronizar contactos';
+  String get contactsButton => isEnglish ? 'Contacts' : 'Contactos';
+  String get manualButton => isEnglish ? 'Manual' : 'Manual';
+  String get searchContactsHint => isEnglish
+      ? 'Search by name or phone...'
+      : 'Buscar por nombre o teléfono...';
+  String contactNameFieldLabel(String singularLower) =>
+      isEnglish ? 'Name ($singularLower)' : 'Nombre del $singularLower';
+  String contactNameRequired(String singularLower) => isEnglish
+      ? 'Enter the $singularLower name.'
+      : 'Ingresa el nombre del $singularLower.';
+  String get whatsappPhoneFieldLabel =>
+      isEnglish ? 'Phone / WhatsApp' : 'Teléfono / WhatsApp';
+  String get phoneRequiredError =>
+      isEnglish ? 'Enter a phone number.' : 'Ingresa un número telefónico.';
+  String get invalidPhoneWithCodeError => isEnglish
+      ? 'Enter a valid phone number with area or country code.'
+      : 'Ingresa un número telefónico válido con lada o código de país.';
+  String get countryCodeTooltip =>
+      isEnglish ? 'Select country code' : 'Elegir código de país';
+  String get selectCountryTitle =>
+      isEnglish ? 'Country code' : 'Código de país';
+  String get searchCountryHint => isEnglish
+      ? 'Search country or code (+52, US...)'
+      : 'Buscar país o código (+52, MX...)';
+  String get noCountriesFound =>
+      isEnglish ? 'No countries matched.' : 'No se encontraron países.';
+  String get saveToGoogleContactsTitle =>
+      isEnglish ? 'Save to Google Contacts' : 'Guardar en Contactos de Google';
+  String saveToGoogleAccountSubtitle(String email) =>
+      isEnglish ? 'Will be saved to $email' : 'Se guardará en $email';
+  String get saveToDeviceContactsSubtitle => isEnglish
+      ? 'Will be saved to your contacts list'
+      : 'Se guardará en tu agenda de contactos';
+  String get saveOnlyInNudgeSubtitle => isEnglish
+      ? 'Will only be saved inside Nudge'
+      : 'Solo se guardará dentro de Nudge';
+  String get googleAccountLabel =>
+      isEnglish ? 'Google account' : 'Cuenta de Google';
+  String saveAndUseButton(String singularLower) => isEnglish
+      ? 'Save and use $singularLower'
+      : 'Guardar y usar $singularLower';
+  String useThisButton(String singularLower) =>
+      isEnglish ? 'Use this $singularLower' : 'Usar este $singularLower';
+  String get fallbackSaveToNudgeWarning => isEnglish
+      ? 'Will be used in Nudge; could not save to Google Contacts.'
+      : 'Se usará en Nudge; no se pudo guardar en Contactos de Google.';
+  String get contactsPermissionTitle => isEnglish
+      ? 'Contacts permission required'
+      : 'Permiso de contactos requerido';
+  String get contactsPermissionBody => isEnglish
+      ? 'Grant access to read your device contacts and prepare their numbers for WhatsApp.'
+      : 'Autoriza el acceso para leer tus contactos y preparar sus números automáticamente para WhatsApp.';
+  String get openSettings => isEnglish ? 'Open settings' : 'Abrir ajustes';
+  String get grantPermission =>
+      isEnglish ? 'Grant permission' : 'Conceder permiso';
+  String enterEntityManually(String singularLower) => isEnglish
+      ? 'Enter $singularLower manually'
+      : 'Ingresar $singularLower manualmente';
+  String get noValidContactsFound => isEnglish
+      ? 'No contacts with a valid phone number were found.'
+      : 'No se encontraron contactos con teléfono válido.';
+  String createManualEntity(String singularLower) => isEnglish
+      ? 'Create manual $singularLower'
+      : 'Crear $singularLower manual';
+  String get contactsLoadError => isEnglish
+      ? 'Could not read device contacts.'
+      : 'No se pudieron leer los contactos del dispositivo.';
+  String get contactsWritePermissionRequired => isEnglish
+      ? 'Grant contacts permission to save to your Google contacts.'
+      : 'Concede permiso de contactos para guardar en tu agenda de Google.';
+
+  // Clients screen & detail
+  String searchEntityHint(String pluralLower) =>
+      isEnglish ? 'Search $pluralLower...' : 'Buscar $pluralLower...';
+  String clientsLoadError(String pluralLower) => isEnglish
+      ? 'Could not load $pluralLower list.'
+      : 'No se pudo cargar el listado de $pluralLower.';
+  String noRegisteredEntities(String pluralLower) =>
+      isEnglish ? 'No $pluralLower registered' : 'Sin $pluralLower registrados';
+  String noSearchResultsFor(String query) => isEnglish
+      ? 'No results for "$query"'
+      : 'Sin resultados para "$_cleanSearch(query)"';
+  String addEntityPrompt(String singularLower) => isEnglish
+      ? 'Add a $singularLower to keep general notes and file attachments.'
+      : 'Agrega un $singularLower para guardar sus notas generales y archivos adjuntos.';
+  String get syncDirectoryTooltip =>
+      isEnglish ? 'Sync contacts and cloud' : 'Sincronizar contactos y nube';
+  String clientProfileTitle(String singularLower) => isEnglish
+      ? '${_capitalize(singularLower)} profile'
+      : 'Perfil del $singularLower';
+  String get profileLoadError =>
+      isEnglish ? 'Error loading profile.' : 'Error al cargar el perfil.';
+  String get contactNotFound =>
+      isEnglish ? 'Contact not found.' : 'Contacto no encontrado.';
+  String get notesSavedMessage =>
+      isEnglish ? 'General notes saved.' : 'Notas generales guardadas.';
+  String editEntityTitle(String singular) =>
+      isEnglish ? 'Edit $singular' : 'Editar $singular';
+  String get nameFieldLabel => isEnglish ? 'Name' : 'Nombre';
+  String get enterNameError =>
+      isEnglish ? 'Enter a name.' : 'Ingresa el nombre.';
+  String get invalidPhoneError =>
+      isEnglish ? 'Invalid phone number.' : 'Número telefónico no válido.';
+  String deleteEntityTitle(String singular) =>
+      isEnglish ? 'Delete $singular' : 'Eliminar $singular';
+  String deleteEntityConfirmMessage(String name) => isEnglish
+      ? 'Do you want to delete $name, along with their notes, attachments, and associated appointments?'
+      : '¿Deseas eliminar a $name, sus notas, archivos adjuntos y citas asociadas?';
+  String attachmentSavedMessage(String fileName) => isEnglish
+      ? 'File "$fileName" saved and backed up to Drive.'
+      : 'Archivo "$fileName" guardado y respaldado en Drive.';
+  String get attachmentAttachError => isEnglish
+      ? 'Could not attach the selected file.'
+      : 'No se pudo adjuntar el archivo seleccionado.';
+  String cannotOpenFileMessage(String detail) =>
+      isEnglish ? 'Could not open: $detail' : 'No se pudo abrir: $detail';
+  String get attachmentOpenError => isEnglish
+      ? 'Could not open the attached file.'
+      : 'No se pudo abrir el archivo adjunto.';
+  String get deleteFileTitle => isEnglish ? 'Delete file' : 'Eliminar archivo';
+  String deleteFileConfirmMessage(String fileName) => isEnglish
+      ? 'Do you want to delete "$fileName"?'
+      : '¿Deseas eliminar "$fileName"?';
+  String get noPhoneRegistered =>
+      isEnglish ? 'No phone registered' : 'Sin teléfono registrado';
+  String get scheduleAppointmentAction =>
+      isEnglish ? 'Schedule appointment' : 'Agendar cita';
+  String get whatsappAction => 'WhatsApp';
+  String whatsappGreeting(String name) =>
+      isEnglish ? 'Hi $name,' : 'Hola $name,';
+  String get generalNotesTitle =>
+      isEnglish ? 'General notes' : 'Notas generales';
+  String notesPlaceholder(String singularLower) => isEnglish
+      ? 'History, preferences, or details for this $singularLower...'
+      : 'Antecedentes, preferencias o detalles del $singularLower...';
+  String get saveNotesButton => isEnglish ? 'Save notes' : 'Guardar notas';
+  String attachedFilesTitle(int count) =>
+      isEnglish ? 'Attached files ($count)' : 'Archivos adjuntos ($count)';
+  String get attachedFilesSubtitle => isEnglish
+      ? 'Photos or PDFs stored on this device and backed up to your Google Drive.'
+      : 'Fotos o PDFs guardados en el dispositivo y respaldados en tu Google Drive.';
+  String get cameraButton => isEnglish ? 'Camera' : 'Cámara';
+  String get galleryButton => isEnglish ? 'Gallery' : 'Galería';
+  String get pdfFileButton => isEnglish ? 'PDF / File' : 'PDF / Archivo';
+  String get noAttachmentsYet =>
+      isEnglish ? 'No files attached yet.' : 'Sin archivos adjuntos todavía.';
+  String get inDriveBadge => isEnglish ? 'In Drive' : 'En Drive';
+  String get pendingDriveBadge =>
+      isEnglish ? 'Drive pending' : 'Pendiente Drive';
+  String get deleteFileTooltip =>
+      isEnglish ? 'Delete file' : 'Eliminar archivo';
+  String appointmentHistoryTitle(int count) => isEnglish
+      ? 'Appointment history ($count)'
+      : 'Historial de citas ($count)';
+  String get noAppointmentsRecordedYet => isEnglish
+      ? 'No appointments recorded yet.'
+      : 'Aún no hay citas registradas.';
+
+  // Response template editor
+  String get responseTemplateTitle =>
+      isEnglish ? 'Response Template' : 'Plantilla de Respuesta';
+  String get confirmationChip => isEnglish ? 'Confirmation' : 'Confirmación';
+  String get responseTemplateSubtitle => isEnglish
+      ? 'Customize the confirmation message that will be sent via WhatsApp.'
+      : 'Personaliza el mensaje de confirmación que se enviará por WhatsApp.';
+  String get confirmationMessageLabel =>
+      isEnglish ? 'Confirmation message' : 'Mensaje de confirmación';
+  String get previewLabel => isEnglish ? 'Preview' : 'Vista previa';
+  String get restoreButton => isEnglish ? 'Restore' : 'Restaurar';
+  String get writeTemplateError => isEnglish
+      ? 'Write a message for the template.'
+      : 'Escribe un mensaje para la plantilla.';
+  String get templateSavedMessage => isEnglish
+      ? 'Response template saved.'
+      : 'Plantilla de Respuesta guardada.';
+  String get defaultTomorrowReminderBody => isEnglish
+      ? 'Hi {cliente}, this is a reminder for your {servicio} appointment tomorrow at {hora}. Please let us know if you can attend.'
+      : 'Hola {cliente}, te recordamos tu cita de {servicio} mañana a las {hora}. Por favor confírmanos si podrás asistir.';
+
+  // Settings screen
+  String get settingsTitle => isEnglish ? 'Settings' : 'Ajustes';
+  String get contactTypeSectionTitle =>
+      isEnglish ? 'Contact terminology' : 'Tipo de contactos';
+  String get contactTypeSectionSubtitle => isEnglish
+      ? 'Adapt the directory name to your business (e.g. Patients, Clients, Students).'
+      : 'Adapta el nombre del apartado según tu negocio (ej. Pacientes, Clientes, Alumnos).';
+  List<(String, String)> get clientLabelPresets => isEnglish
+      ? const <(String, String)>[
+          ('Clients', 'Client'),
+          ('Patients', 'Patient'),
+          ('Students', 'Student'),
+          ('Members', 'Member'),
+          ('Guests', 'Guest'),
+        ]
+      : const <(String, String)>[
+          ('Clientes', 'Cliente'),
+          ('Pacientes', 'Paciente'),
+          ('Alumnos', 'Alumno'),
+          ('Estudiantes', 'Estudiante'),
+          ('Socios', 'Socio'),
+        ];
+  String get customOption => isEnglish ? 'Custom' : 'Personalizado';
+  String get pluralFieldLabel => isEnglish ? 'Plural' : 'Plural';
+  String get singularFieldLabel => isEnglish ? 'Singular' : 'Singular';
+  String get pluralFieldHint =>
+      isEnglish ? 'Clients / Patients' : 'Clientes / Pacientes';
+  String get singularFieldHint =>
+      isEnglish ? 'Client / Patient' : 'Cliente / Paciente';
+  String get saveNameButton => isEnglish ? 'Save name' : 'Guardar nombre';
+  String get enterSingularAndPluralError => isEnglish
+      ? 'Enter both singular and plural names.'
+      : 'Ingresa el nombre en singular y en plural.';
+  String sectionUpdatedMessage(String plural) => isEnglish
+      ? 'Section updated to "$plural".'
+      : 'Apartado actualizado a "$plural".';
+
+  String get servicesSectionTitle =>
+      isEnglish ? 'Services or reasons' : 'Servicios o motivos';
+  String get servicesSectionSubtitle => isEnglish
+      ? 'Create quick presets with default durations to fill appointments in one tap.'
+      : 'Crea accesos rápidos con duración predefinida para llenar tus citas con un toque.';
+  String get noServicesAddedMessage => isEnglish
+      ? 'You have not added any custom services or reasons yet.'
+      : 'Aún no has agregado servicios o motivos personalizados.';
+  String get newServiceDialogTitle =>
+      isEnglish ? 'New service or reason' : 'Nuevo servicio o motivo';
+  String get editServiceDialogTitle =>
+      isEnglish ? 'Edit service' : 'Editar servicio';
+  String get serviceNameFieldLabel =>
+      isEnglish ? 'Service or reason name' : 'Nombre del servicio o motivo';
+  String get serviceNameFieldHint => isEnglish
+      ? 'E.g. Consultation, Haircut, Therapy...'
+      : 'Ej. Consulta, Corte, Terapia...';
+  String get estimatedDurationLabel =>
+      isEnglish ? 'Estimated duration' : 'Duración estimada';
+  String get schedulesSectionTitle =>
+      isEnglish ? 'Custom schedules' : 'Horarios personalizados';
+  String get schedulesSectionSubtitle => isEnglish
+      ? 'Configure available slots (e.g. 16:30, 17:00, 17:30). Booked slots disappear automatically.'
+      : 'Configura los bloques disponibles (ej. 16:30, 17:00, 17:30). Al ocupar uno, desaparece de los disponibles.';
+  String get quickGeneratorTitle =>
+      isEnglish ? 'Quick generator' : 'Generador rápido';
+  String fromTimeChip(String time) => isEnglish ? 'From $time' : 'Desde $time';
+  String toTimeChip(String time) => isEnglish ? 'To $time' : 'Hasta $time';
+  String get endTimeAfterOrEqualError => isEnglish
+      ? 'End time must be the same as or after start time.'
+      : 'La hora de fin debe ser igual o posterior al inicio.';
+  String get slotDurationLabel => isEnglish
+      ? 'Interval / duration per appointment'
+      : 'Lapso / duración por cita';
+  String applyRangeButton(int count) =>
+      isEnglish ? 'Apply range ($count)' : 'Aplicar rango ($count)';
+  String get addToCurrentButton =>
+      isEnglish ? 'Add to current' : 'Sumar al actual';
+  String configuredHoursTitle(int count) =>
+      isEnglish ? 'Configured hours ($count)' : 'Horas configuradas ($count)';
+  String get addSingleSlotButton => isEnglish ? 'Single time' : 'Hora puntual';
+  String get noFixedSlotsMessage => isEnglish
+      ? 'No fixed slots yet. You can book any time freely or generate a range above.'
+      : 'Sin horarios fijos. Puedes agendar cualquier hora libremente o generar un rango arriba.';
+  String get nudgeCalendarSectionTitle =>
+      isEnglish ? '"Nudge" Calendar' : 'Calendario "Nudge"';
+  String get nudgeCalendarSectionSubtitle => isEnglish
+      ? 'Appointments are saved to a dedicated "Nudge" calendar. Share it with your personal account to use its Google Calendar widget.'
+      : 'Tus citas se guardan en un calendario dedicado llamado "Nudge". Compártelo con tu cuenta personal para verlo en el widget de Google Calendar.';
+  String get shareWithAnotherAccountButton =>
+      isEnglish ? 'Share with another account' : 'Compartir con otra cuenta';
+  String get verifyCalendarButton =>
+      isEnglish ? 'Verify calendar' : 'Verificar calendario';
+  String get responseTemplateCardSubtitle => isEnglish
+      ? 'Edit the confirmation message sent via WhatsApp.'
+      : 'Edita el mensaje de confirmación que se enviará por WhatsApp.';
+
+  String get connectAccountToVerifyCalendar => isEnglish
+      ? 'Connect your Google account in Agenda to verify the calendar.'
+      : 'Conecta tu cuenta de Google en Agenda para verificar el calendario.';
+  String calendarVerifiedBackfilled(int count) {
+    if (isEnglish) {
+      return count == 1
+          ? '"Nudge" calendar verified: 1 appointment restored.'
+          : '"Nudge" calendar verified: $count appointments restored.';
+    }
+    return count == 1
+        ? 'Calendario "Nudge" verificado: 1 cita restaurada.'
+        : 'Calendario "Nudge" verificado: $count citas restauradas.';
+  }
+
+  String get calendarVerifiedAllUpToDate => isEnglish
+      ? '"Nudge" calendar verified and all your appointments are up to date.'
+      : 'Calendario "Nudge" verificado y todas tus citas están al día.';
+  String get calendarPermissionNeededToVerify => isEnglish
+      ? 'Grant Google Calendar access to create or verify the calendar.'
+      : 'Concede acceso a Google Calendar para crear o verificar el calendario.';
+  String calendarVerifyHttpError(int? status) => isEnglish
+      ? 'Could not verify the calendar (HTTP $status).'
+      : 'No se pudo verificar el calendario (HTTP $status).';
+  String get calendarVerifyError => isEnglish
+      ? 'Could not verify the "Nudge" calendar.'
+      : 'No se pudo verificar el calendario "Nudge".';
+  String get connectAccountToShareCalendar => isEnglish
+      ? 'Connect your Google account in Agenda to share the calendar.'
+      : 'Conecta tu cuenta de Google en Agenda para compartir el calendario.';
+  String get shareCalendarDialogTitle =>
+      isEnglish ? 'Share "Nudge" calendar' : 'Compartir calendario "Nudge"';
+  String get shareCalendarDialogBody => isEnglish
+      ? 'A read-only invitation will be sent to your personal account so you can add it and use its Google Calendar widget.'
+      : 'Se enviará una invitación de solo lectura a tu cuenta personal para que puedas agregarlo y usar su widget en Google Calendar.';
+  String get recipientEmailLabel =>
+      isEnglish ? 'Recipient Google email' : 'Correo de Google receptor';
+  String get recipientEmailHint =>
+      isEnglish ? 'youraccount@gmail.com' : 'tucuenta@gmail.com';
+  String get invalidEmailError => isEnglish
+      ? 'Enter a valid email address.'
+      : 'Ingresa un correo electrónico válido.';
+  String calendarSharedSuccess(String email) => isEnglish
+      ? '"Nudge" calendar shared with $email. Check that inbox to add it in Google Calendar.'
+      : 'Calendario "Nudge" compartido con $email. Revisa tu correo para agregarlo a Google Calendar.';
+  String get calendarPermissionNeededToShare => isEnglish
+      ? 'Google Calendar permission is required to share the calendar.'
+      : 'Permiso de Google Calendar requerido para compartir el calendario.';
+  String get calendarSharingForbiddenError => isEnglish
+      ? 'Your account or workspace administrator does not allow sharing this calendar.'
+      : 'Tu cuenta o administrador no permite compartir este calendario.';
+  String calendarShareHttpError(int? status) => isEnglish
+      ? 'Could not share calendar (HTTP $status).'
+      : 'No se pudo compartir el calendario (HTTP $status).';
+  String get calendarShareGenericError => isEnglish
+      ? 'Could not share the "Nudge" calendar.'
+      : 'No se pudo compartir el calendario "Nudge".';
+
+  // Sync / Repository / Auth / Drive messages
+  String get offlineSyncSkipped =>
+      isEnglish ? 'No internet connection.' : 'Sin conexión a internet.';
+  String get signInToSyncSkipped => isEnglish
+      ? 'Sign in with Google to synchronize.'
+      : 'Inicia sesión con Google para sincronizar.';
+  String get cloudSyncFailed => isEnglish
+      ? 'Could not complete cloud synchronization.'
+      : 'No se pudo completar la sincronización con la nube.';
+  String get calendarAuthMissingWarning => isEnglish
+      ? 'Firestore synced, but Google Calendar permission is missing.'
+      : 'Firestore sincronizado, pero falta permiso de Google Calendar.';
+  String get calendarApiDisabledWarning => isEnglish
+      ? 'Firestore synced; Google Calendar API missing permissions (HTTP 403).'
+      : 'Firestore sincronizado; Google Calendar API sin permisos (HTTP 403).';
+  String get calendarSessionExpiredWarning => isEnglish
+      ? 'Firestore synced; Google Calendar session expired (HTTP 401).'
+      : 'Firestore sincronizado; sesión de Google Calendar expirada (HTTP 401).';
+  String calendarVerifyStatusWarning(int? status) => isEnglish
+      ? 'Firestore synced, but could not verify Google Calendar (HTTP $status).'
+      : 'Firestore sincronizado, pero no se pudo verificar Google Calendar (HTTP $status).';
+  String get calendarVerifyGenericWarning => isEnglish
+      ? 'Firestore synced, but could not verify Google Calendar.'
+      : 'Firestore sincronizado, pero no se pudo verificar Google Calendar.';
+  String calendarDeleteStatusWarning(int? status) => isEnglish
+      ? 'Firestore synced; Google Calendar permission error (HTTP $status).'
+      : 'Firestore sincronizado; error de permisos en Google Calendar (HTTP $status).';
+
+  String get firebaseNotConfiguredError => isEnglish
+      ? 'Firebase is not configured in this build (missing google-services.json).'
+      : 'Firebase no está configurado en esta compilación (falta google-services.json).';
+  String get googleTokensUnavailableError => isEnglish
+      ? 'Could not obtain Google tokens for Firebase Auth. Check SHA-1 and google-services.json in Firebase Console.'
+      : 'No se pudieron obtener tokens de Google para Firebase Auth. Verifica el SHA-1 y google-services.json en Firebase Console.';
+  String get authNetworkFailed => isEnglish
+      ? 'No connection to Firebase Auth. Check your internet.'
+      : 'Sin conexión con Firebase Auth. Verifica tu internet.';
+  String get authInvalidCredential => isEnglish
+      ? 'Google credentials were not accepted by Firebase Auth. Check OAuth configuration and SHA-1 in Firebase Console.'
+      : 'Las credenciales de Google no fueron aceptadas por Firebase Auth. Verifica la configuración OAuth y el SHA-1 en Firebase Console.';
+  String get authAccountExistsWithDifferentCredential => isEnglish
+      ? 'This account already exists with another sign-in method.'
+      : 'Esta cuenta ya existe con otro método de acceso.';
+  String get authUserDisabled => isEnglish
+      ? 'This account is disabled in Firebase Auth.'
+      : 'Esta cuenta está deshabilitada en Firebase Auth.';
+  String get authOperationNotAllowed => isEnglish
+      ? 'Google sign-in is not enabled in Firebase Authentication.'
+      : 'El acceso con Google no está habilitado en Firebase Authentication.';
+  String get authAppNotAuthorized => isEnglish
+      ? 'This build is not authorized in Firebase Console. Check SHA-1 and google-services.json.'
+      : 'Esta compilación no está autorizada en Firebase Console. Verifica el SHA-1 y google-services.json.';
+  String authFirebaseGeneric(String code) => code.isEmpty
+      ? (isEnglish
+            ? 'Could not authenticate with Firebase.'
+            : 'No fue posible autenticar con Firebase.')
+      : (isEnglish
+            ? 'Could not authenticate with Firebase ($code).'
+            : 'No fue posible autenticar con Firebase ($code).');
+  String authAndroidOAuthCode10(String packageId) => isEnglish
+      ? 'Android OAuth client ($packageId and SHA-1 fingerprint) is missing in Google Cloud Console (code 10).'
+      : 'Falta configurar el cliente OAuth Android ($packageId y huella SHA-1) en Google Cloud Console (código 10).';
+  String get authOAuthConsent12500 => isEnglish
+      ? 'Configure the OAuth consent screen and add your account as a test user in Google Cloud (code 12500).'
+      : 'Configura la pantalla de consentimiento OAuth y agrega tu cuenta como usuario de prueba en Google Cloud (código 12500).';
+  String get authSignInCanceled =>
+      isEnglish ? 'Sign-in canceled.' : 'Inicio de sesión cancelado.';
+  String get authNetworkError => isEnglish
+      ? 'No connection to Google services. Check your internet.'
+      : 'Sin conexión con los servicios de Google. Verifica tu internet.';
+  String authPlatformGeneric(String code) => isEnglish
+      ? 'Could not sign in with Google ($code).'
+      : 'No fue posible iniciar sesión con Google ($code).';
+  String get authGenericFailed => isEnglish
+      ? 'Could not sign in with Google.'
+      : 'No fue posible iniciar sesión con Google.';
+  String get signInMissingCalendarPermission => isEnglish
+      ? 'Sign-in canceled or missing Calendar permissions.'
+      : 'Inicio de sesión cancelado o sin permisos de Calendar.';
+  String get signOutFailed =>
+      isEnglish ? 'Could not sign out.' : 'No se pudo cerrar la sesión.';
+
+  String get driveFolderCreateError => isEnglish
+      ? 'Could not create the Nudge folder in Google Drive.'
+      : 'No se pudo crear la carpeta Nudge en Google Drive.';
+  String get drivePermissionUnavailable => isEnglish
+      ? 'Google Drive permission unavailable.'
+      : 'Permiso de Google Drive no disponible.';
+  String get driveMissingFileIdError => isEnglish
+      ? 'Google Drive did not return a file ID.'
+      : 'Google Drive no devolvió el identificador del archivo.';
+  String get driveApiDisabled403 => isEnglish
+      ? 'Enable Google Drive API in Google Cloud Console (HTTP 403).'
+      : 'Habilita Google Drive API en Google Cloud Console (HTTP 403).';
+  String get driveSessionExpired401 => isEnglish
+      ? 'Google Drive session expired (HTTP 401).'
+      : 'Sesión de Google Drive expirada (HTTP 401).';
+  String driveUploadHttpError(int? status) => isEnglish
+      ? 'Error uploading file to Google Drive (HTTP $status).'
+      : 'Error al subir archivo a Google Drive (HTTP $status).';
+  String get driveConnectToDownload => isEnglish
+      ? 'Connect your Google account to download files from Drive.'
+      : 'Conecta tu cuenta de Google para descargar archivos desde Drive.';
+  String get driveMissingContentError => isEnglish
+      ? 'Google Drive did not return the file contents.'
+      : 'Google Drive no devolvió el contenido del archivo.';
+  String get driveFileNotFound404 => isEnglish
+      ? 'The file no longer exists in Google Drive.'
+      : 'El archivo ya no existe en Google Drive.';
+  String driveDownloadHttpError(int? status) => isEnglish
+      ? 'Error downloading from Google Drive (HTTP $status).'
+      : 'Error al descargar desde Google Drive (HTTP $status).';
+  String get invalidFileNameError =>
+      isEnglish ? 'Invalid file name.' : 'Nombre de archivo inválido.';
+  String get invalidDestinationPathError =>
+      isEnglish ? 'Invalid destination path.' : 'Ruta de destino inválida.';
+  String get attachmentNotUploadedYet => isEnglish
+      ? 'This file has not been uploaded to Google Drive from the other device yet.'
+      : 'Este archivo aún no se ha subido a Google Drive desde el otro dispositivo.';
+  String get attachmentSavedLocallyPendingSync => isEnglish
+      ? 'File saved on this device; will upload on next sync.'
+      : 'Archivo guardado en el dispositivo; se subirá al sincronizar.';
+
+  static String _capitalize(String value) {
+    if (value.isEmpty) {
+      return value;
+    }
+    return value[0].toUpperCase() + value.substring(1);
+  }
+
+  static String _cleanSearch(String query) => query.trim();
+}
+
+extension AppLocalizationsX on BuildContext {
+  AppLocalizations get l10n => AppLocalizations.of(this);
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    AppLocalizations.setActiveLocale(locale);
+    return SynchronousFuture<AppLocalizations>(
+      AppLocalizations.forLocale(
+        AppLocalizations.resolveSupportedLocale(locale),
+      ),
+    );
+  }
+
+  @override
+  bool shouldReload(covariant LocalizationsDelegate<AppLocalizations> old) =>
+      false;
+}

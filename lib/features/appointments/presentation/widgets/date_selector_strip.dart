@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 
@@ -18,6 +19,7 @@ class DateSelectorStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final today = DateFormatters.startOfDay(DateTime.now());
@@ -56,7 +58,7 @@ class DateSelectorStrip extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(right: 4),
                   child: ActionChip(
-                    label: const Text('Hoy'),
+                    label: Text(l10n.today),
                     avatar: const Icon(Icons.today_rounded, size: 16),
                     onPressed: () {
                       HapticFeedback.lightImpact();
@@ -65,7 +67,7 @@ class DateSelectorStrip extends StatelessWidget {
                   ),
                 ),
               IconButton(
-                tooltip: 'Elegir fecha',
+                tooltip: l10n.pickDateTooltip,
                 onPressed: () => _pickDate(context, selectedStart),
                 icon: const Icon(Icons.calendar_month_rounded),
               ),

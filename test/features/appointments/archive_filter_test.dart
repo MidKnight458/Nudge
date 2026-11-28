@@ -189,6 +189,15 @@ void main() {
         searchQuery: 'mensual',
       );
       expect(byTitle.map((e) => e.id).toList(), <int>[2]);
+
+      final accentClient = ArchiveFilter.filterPast(
+        allAppointments: sampleAppointments,
+        mode: ArchivePeriodMode.allCurrentYear,
+        anchorDate: now,
+        now: now,
+        searchQuery: 'gomez',
+      );
+      expect(accentClient.map((e) => e.id).toList(), <int>[3]);
     });
   });
 }

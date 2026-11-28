@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:googleapis/calendar/v3.dart' as calendar;
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/appointments/data/google_calendar_datasource.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
@@ -16,7 +17,8 @@ import 'package:nudge/features/settings/domain/app_preferences.dart';
 enum SettingsSection { clientLabel, services, schedule }
 
 /// Pixel Material 3 Expressive settings screen for terminology, services,
-/// available appointment time slots, and WhatsApp response template.
+/// available appointment time slots, dedicated calendar sharing, and WhatsApp
+/// response template.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key, this.initialSection});
 
@@ -38,14 +40,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  static const List<(String, String)> _clientLabelPresets = <(String, String)>[
-    ('Clientes', 'Cliente'),
-    ('Pacientes', 'Paciente'),
-    ('Alumnos', 'Alumno'),
-    ('Estudiantes', 'Estudiante'),
-    ('Socios', 'Socio'),
-  ];
-
   final GlobalKey _servicesKey = GlobalKey();
   final GlobalKey _scheduleKey = GlobalKey();
   final FocusNode _pluralFocusNode = FocusNode();
@@ -96,14 +90,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  void _syncLabels(AppPreferencesEntity prefs) {
+  void _syncLabels(AppPreferencesEntity prefs, AppLocalizations l10n) {
     if (_labelsInitialized) {
       return;
     }
     _pluralController.text = prefs.clientLabelPlural;
     _singularController.text = prefs.clientLabelSingular;
     _intervalMinutes = prefs.schedule.defaultSlotDurationMinutes;
-    final matchesPreset = _clientLabelPresets.any(
+    final matchesPreset = l10n.clientLabelPresets.any(
       ((String, String) preset) =>
           preset.$1.toLowerCase() == prefs.clientLabelPlural.toLowerCase() &&
           preset.$2.toLowerCase() == prefs.clientLabelSingular.toLowerCase(),
@@ -113,14 +107,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _saveLabels() async {
+    final l10n = context.l10n;
     final plural = _pluralController.text.trim();
     final singular = _singularController.text.trim();
     if (plural.isEmpty || singular.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Ingresa el nombre en singular y en plural.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.enterSingularAndPluralError)));
       return;
     }
     setState(() => _isSavingLabels = true);
@@ -131,7 +124,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await HapticFeedback.lightImpact();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Apartado actualizado a "$plural".')),
+          SnackBar(content: Text(l10n.sectionUpdatedMessage(plural))),
         );
       }
     } finally {
@@ -142,7 +135,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _applyLabelPreset(String plural, String singular) async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     setState(() => _customLabelMode = false);
     _pluralController.text = plural;
     _singularController.text = singular;
@@ -153,6 +146,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AppPreferencesEntity prefs, {
     CustomServiceItem? existing,
   }) async {
+    final l10n = context.l10n;
     final nameController = TextEditingController(text: existing?.name ?? '');
     var duration =
         existing?.durationMinutes ?? prefs.schedule.defaultSlotDurationMinutes;
@@ -165,8 +159,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             return AlertDialog(
               title: Text(
                 existing == null
-                    ? 'Nuevo servicio o motivo'
-                    : 'Editar servicio',
+                    ? l10n.newServiceDialogTitle
+                    : l10n.editServiceDialogTitle,
               ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -176,14 +170,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     controller: nameController,
                     autofocus: true,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Nombre del servicio o motivo',
-                      hintText: 'Ej. Consulta, Corte, Terapia...',
+                    decoration: InputDecoration(
+                      labelText: l10n.serviceNameFieldLabel,
+                      hintText: l10n.serviceNameFieldHint,
                     ),
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Duración estimada',
+                    l10n.estimatedDurationLabel,
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const SizedBox(height: 8),
@@ -207,7 +201,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Cancelar'),
+                  child: Text(l10n.cancel),
                 ),
                 FilledButton(
                   onPressed: () {
@@ -223,7 +217,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     );
                   },
-                  child: const Text('Guardar'),
+                  child: Text(l10n.save),
                 ),
               ],
             );
@@ -250,7 +244,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AppPreferencesEntity prefs,
     CustomServiceItem item,
   ) async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     final updated = prefs.services
         .where((CustomServiceItem s) => s.id != item.id)
         .toList(growable: false);
@@ -261,14 +255,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AppPreferencesEntity prefs, {
     required bool mergeWithExisting,
   }) async {
+    final l10n = context.l10n;
     final startMin = _rangeStart.hour * 60 + _rangeStart.minute;
     final endMin = _rangeEnd.hour * 60 + _rangeEnd.minute;
     if (endMin < startMin) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('La hora de fin debe ser igual o posterior al inicio.'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.endTimeAfterOrEqualError)));
       return;
     }
 
@@ -296,7 +288,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _addSingleSlot(AppPreferencesEntity prefs) async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
+    if (!mounted) {
+      return;
+    }
     final picked = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 16, minute: 30),
@@ -318,7 +313,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _removeSlot(AppPreferencesEntity prefs, int slotMinutes) async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     final updated = prefs.schedule.slotMinutesFromMidnight
         .where((int m) => m != slotMinutes)
         .toList(growable: false);
@@ -330,7 +325,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _clearAllSlots(AppPreferencesEntity prefs) async {
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     await ref
         .read(settingsRepositoryProvider)
         .saveSchedule(
@@ -340,6 +335,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final prefsAsync = ref.watch(appPreferencesProvider);
@@ -348,7 +344,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         AppPreferencesEntity(
           updatedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
         );
-    _syncLabels(prefs);
+    _syncLabels(prefs, l10n);
 
     final previewCount = ScheduleConfig.generateSlots(
       startMinutes: _rangeStart.hour * 60 + _rangeStart.minute,
@@ -357,7 +353,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ).length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ajustes')),
+      appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -368,8 +364,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         children: [
           _SectionCard(
             icon: Icons.badge_outlined,
-            title: 'Tipo de contactos',
-            subtitle: 'Adapta el nombre del apartado según tu negocio (ej. Pacientes, Clientes, Alumnos).',
+            title: l10n.contactTypeSectionTitle,
+            subtitle: l10n.contactTypeSectionSubtitle,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -377,7 +373,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: <Widget>[
-                    for (final preset in _clientLabelPresets)
+                    for (final preset in l10n.clientLabelPresets)
                       ChoiceChip(
                         label: Text(preset.$1),
                         selected:
@@ -389,7 +385,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ChoiceChip(
                       avatar: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text('Personalizado'),
+                      label: Text(l10n.customOption),
                       selected: _customLabelMode,
                       onSelected: (_) {
                         HapticFeedback.lightImpact();
@@ -408,9 +404,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           controller: _pluralController,
                           focusNode: _pluralFocusNode,
                           textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Plural',
-                            hintText: 'Clientes / Pacientes',
+                          decoration: InputDecoration(
+                            labelText: l10n.pluralFieldLabel,
+                            hintText: l10n.pluralFieldHint,
                           ),
                         ),
                       ),
@@ -419,9 +415,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: TextField(
                           controller: _singularController,
                           textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Singular',
-                            hintText: 'Cliente / Paciente',
+                          decoration: InputDecoration(
+                            labelText: l10n.singularFieldLabel,
+                            hintText: l10n.singularFieldHint,
                           ),
                         ),
                       ),
@@ -433,7 +429,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: FilledButton.tonalIcon(
                       onPressed: _isSavingLabels ? null : _saveLabels,
                       icon: const Icon(Icons.check_rounded),
-                      label: const Text('Guardar nombre'),
+                      label: Text(l10n.saveNameButton),
                     ),
                   ),
                 ],
@@ -444,12 +440,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _SectionCard(
             key: _servicesKey,
             icon: Icons.medical_services_outlined,
-            title: 'Servicios o motivos',
-            subtitle: 'Crea accesos rápidos con duración predefinida para llenar tus citas con un toque.',
+            title: l10n.servicesSectionTitle,
+            subtitle: l10n.servicesSectionSubtitle,
             trailing: FilledButton.tonalIcon(
               onPressed: () => _openServiceDialog(prefs),
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Agregar'),
+              label: Text(l10n.add),
             ),
             child: prefs.services.isEmpty
                 ? Container(
@@ -461,7 +457,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       borderRadius: PixelShapes.inputBorderRadius,
                     ),
                     child: Text(
-                      'Aún no has agregado servicios o motivos personalizados.',
+                      l10n.noServicesAddedMessage,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -478,13 +474,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  tooltip: 'Editar',
+                                  tooltip: l10n.edit,
                                   onPressed: () =>
                                       _openServiceDialog(prefs, existing: item),
                                   icon: const Icon(Icons.edit_outlined),
                                 ),
                                 IconButton(
-                                  tooltip: 'Eliminar',
+                                  tooltip: l10n.delete,
                                   onPressed: () => _deleteService(prefs, item),
                                   icon: Icon(
                                     Icons.delete_outline_rounded,
@@ -502,12 +498,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _SectionCard(
             key: _scheduleKey,
             icon: Icons.schedule_rounded,
-            title: 'Horarios personalizados',
-            subtitle: 'Configura los bloques disponibles (ej. 16:30, 17:00, 17:30). Al ocupar uno, desaparece de los disponibles.',
+            title: l10n.schedulesSectionTitle,
+            subtitle: l10n.schedulesSectionSubtitle,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Generador rápido', style: theme.textTheme.titleSmall),
+                Text(
+                  l10n.quickGeneratorTitle,
+                  style: theme.textTheme.titleSmall,
+                ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -515,7 +514,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     ActionChip(
                       avatar: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: Text('Desde ${_rangeStart.format(context)}'),
+                      label: Text(
+                        l10n.fromTimeChip(_rangeStart.format(context)),
+                      ),
                       onPressed: () async {
                         final picked = await showTimePicker(
                           context: context,
@@ -528,7 +529,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.stop_rounded, size: 18),
-                      label: Text('Hasta ${_rangeEnd.format(context)}'),
+                      label: Text(l10n.toTimeChip(_rangeEnd.format(context))),
                       onPressed: () async {
                         final picked = await showTimePicker(
                           context: context,
@@ -543,7 +544,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Lapso / duración por cita',
+                  l10n.slotDurationLabel,
                   style: theme.textTheme.labelMedium,
                 ),
                 const SizedBox(height: 6),
@@ -575,7 +576,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             )
                           : null,
                       icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-                      label: Text('Aplicar rango ($previewCount)'),
+                      label: Text(l10n.applyRangeButton(previewCount)),
                     ),
                     OutlinedButton.icon(
                       onPressed: previewCount > 0
@@ -585,7 +586,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             )
                           : null,
                       icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                      label: const Text('Sumar al actual'),
+                      label: Text(l10n.addToCurrentButton),
                     ),
                   ],
                 ),
@@ -594,26 +595,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Horas configuradas (${prefs.schedule.slotMinutesFromMidnight.length})',
+                        l10n.configuredHoursTitle(
+                          prefs.schedule.slotMinutesFromMidnight.length,
+                        ),
                         style: theme.textTheme.titleSmall,
                       ),
                     ),
                     TextButton.icon(
                       onPressed: () => _addSingleSlot(prefs),
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Hora puntual'),
+                      label: Text(l10n.addSingleSlotButton),
                     ),
                     if (prefs.schedule.slotMinutesFromMidnight.isNotEmpty)
                       TextButton(
                         onPressed: () => _clearAllSlots(prefs),
-                        child: const Text('Limpiar'),
+                        child: Text(l10n.clear),
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 if (prefs.schedule.slotMinutesFromMidnight.isEmpty)
                   Text(
-                    'Sin horarios fijos. Puedes agendar cualquier hora libremente o generar un rango arriba.',
+                    l10n.noFixedSlotsMessage,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -639,8 +642,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 14),
           _SectionCard(
             icon: Icons.calendar_month_outlined,
-            title: 'Calendario "Nudge"',
-            subtitle: 'Tus citas se guardan en un calendario dedicado llamado "Nudge". Compártelo con tu cuenta personal para verlo en el widget de Google Calendar.',
+            title: l10n.nudgeCalendarSectionTitle,
+            subtitle: l10n.nudgeCalendarSectionSubtitle,
             child: Wrap(
               spacing: 10,
               runSpacing: 8,
@@ -648,12 +651,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 FilledButton.tonalIcon(
                   onPressed: _shareNudgeCalendar,
                   icon: const Icon(Icons.share_outlined, size: 18),
-                  label: const Text('Compartir con otra cuenta'),
+                  label: Text(l10n.shareWithAnotherAccountButton),
                 ),
                 OutlinedButton.icon(
                   onPressed: _verifyNudgeCalendar,
                   icon: const Icon(Icons.event_available_outlined, size: 18),
-                  label: const Text('Verificar calendario'),
+                  label: Text(l10n.verifyCalendarButton),
                 ),
               ],
             ),
@@ -667,10 +670,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 foregroundColor: colorScheme.onTertiaryContainer,
                 child: const Icon(Icons.chat_bubble_outline_rounded),
               ),
-              title: const Text('Plantilla de Respuesta'),
-              subtitle: const Text(
-                'Edita el mensaje de confirmación que se enviará por WhatsApp.',
-              ),
+              title: Text(l10n.responseTemplateTitle),
+              subtitle: Text(l10n.responseTemplateCardSubtitle),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () {
                 HapticFeedback.lightImpact();
@@ -684,14 +685,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _verifyNudgeCalendar() async {
-    HapticFeedback.lightImpact();
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    if (!mounted) {
+      return;
+    }
     if (!ref.read(authControllerProvider).isSignedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Conecta tu cuenta de Google en Agenda para verificar el calendario.',
-          ),
-        ),
+        SnackBar(content: Text(l10n.connectAccountToVerifyCalendar)),
       );
       return;
     }
@@ -706,53 +707,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         final message = result.hasError
             ? result.errorMessage!
             : (result.calendarBackfilled > 0
-                  ? (result.calendarBackfilled == 1
-                        ? 'Calendario "Nudge" verificado: 1 cita restaurada.'
-                        : 'Calendario "Nudge" verificado: ${result.calendarBackfilled} citas restauradas.')
-                  : 'Calendario "Nudge" verificado y todas tus citas están al día.');
+                  ? l10n.calendarVerifiedBackfilled(result.calendarBackfilled)
+                  : l10n.calendarVerifiedAllUpToDate);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
     } on CalendarAuthUnavailableException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Concede acceso a Google Calendar para crear o verificar el calendario.',
-            ),
-          ),
+          SnackBar(content: Text(l10n.calendarPermissionNeededToVerify)),
         );
       }
     } on calendar.DetailedApiRequestError catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'No se pudo verificar el calendario (HTTP ${error.status}).',
-            ),
-          ),
+          SnackBar(content: Text(l10n.calendarVerifyHttpError(error.status))),
         );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No se pudo verificar el calendario "Nudge".'),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.calendarVerifyError)));
       }
     }
   }
 
   Future<void> _shareNudgeCalendar() async {
-    HapticFeedback.lightImpact();
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    if (!mounted) {
+      return;
+    }
     if (!ref.read(authControllerProvider).isSignedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Conecta tu cuenta de Google en Agenda para compartir el calendario.',
-          ),
-        ),
+        SnackBar(content: Text(l10n.connectAccountToShareCalendar)),
       );
       return;
     }
@@ -764,7 +752,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Compartir calendario "Nudge"'),
+          title: Text(l10n.shareCalendarDialogTitle),
           content: Form(
             key: formKey,
             child: Column(
@@ -772,7 +760,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Se enviará una invitación de solo lectura a tu cuenta personal para que puedas agregarlo y usar su widget en Google Calendar.',
+                  l10n.shareCalendarDialogBody,
                   style: Theme.of(dialogContext).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 14),
@@ -780,15 +768,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   controller: emailController,
                   autofocus: true,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Correo de Google receptor',
-                    hintText: 'tucuenta@gmail.com',
-                    prefixIcon: Icon(Icons.alternate_email_rounded),
+                  decoration: InputDecoration(
+                    labelText: l10n.recipientEmailLabel,
+                    hintText: l10n.recipientEmailHint,
+                    prefixIcon: const Icon(Icons.alternate_email_rounded),
                   ),
                   validator: (String? value) {
                     if (value == null ||
                         !GoogleCalendarDatasourceImpl.isValidEmail(value)) {
-                      return 'Ingresa un correo electrónico válido.';
+                      return l10n.invalidEmailError;
                     }
                     return null;
                   },
@@ -799,7 +787,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancelar'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () {
@@ -807,7 +795,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Navigator.of(dialogContext).pop(emailController.text.trim());
                 }
               },
-              child: const Text('Compartir'),
+              child: Text(l10n.share),
             ),
           ],
         );
@@ -825,38 +813,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           .shareNudgeCalendarWithEmail(recipientEmail);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Calendario "Nudge" compartido con $recipientEmail. Revisa tu correo para agregarlo a Google Calendar.',
-            ),
-          ),
+          SnackBar(content: Text(l10n.calendarSharedSuccess(recipientEmail))),
         );
       }
     } on CalendarAuthUnavailableException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Permiso de Google Calendar requerido para compartir el calendario.',
-            ),
-          ),
+          SnackBar(content: Text(l10n.calendarPermissionNeededToShare)),
         );
       }
     } on calendar.DetailedApiRequestError catch (error) {
       if (mounted) {
         final msg = error.status == 403
-            ? 'Tu cuenta o administrador no permite compartir este calendario.'
-            : 'No se pudo compartir el calendario (HTTP ${error.status}).';
+            ? l10n.calendarSharingForbiddenError
+            : l10n.calendarShareHttpError(error.status);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No se pudo compartir el calendario "Nudge".'),
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.calendarShareGenericError)));
       }
     }
   }

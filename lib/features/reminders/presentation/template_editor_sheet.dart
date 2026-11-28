@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/domain/reminder_template.dart';
@@ -34,7 +35,7 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
   void initState() {
     super.initState();
     _controller = TextEditingController(
-      text: AppConstants.defaultTomorrowReminderBody,
+      text: AppLocalizations.current.defaultTomorrowReminderBody,
     );
   }
 
@@ -80,19 +81,18 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
     setState(() {});
   }
 
-  Future<void> _restoreDefault() async {
-    HapticFeedback.lightImpact();
+  Future<void> _restoreDefault(AppLocalizations l10n) async {
+    await HapticFeedback.lightImpact();
     setState(() {
-      _controller.text = AppConstants.defaultTomorrowReminderBody;
+      _controller.text = l10n.defaultTomorrowReminderBody;
     });
   }
 
-  Future<void> _save() async {
+  Future<void> _save(AppLocalizations l10n) async {
     final text = _controller.text.trim();
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Escribe un mensaje para la plantilla.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.writeTemplateError)));
       return;
     }
 
@@ -107,9 +107,8 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
       await HapticFeedback.lightImpact();
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Plantilla de Respuesta guardada.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.templateSavedMessage)));
       }
     } finally {
       if (mounted) {
@@ -120,6 +119,7 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final templatesAsync = ref.watch(reminderTemplatesProvider);
@@ -131,7 +131,7 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
       templateBody: _controller.text,
       clientName: 'Ana López',
       appointmentStart: DateTime(2026, 11, 28, 10, 30),
-      serviceTitle: 'Corte y diseño',
+      serviceTitle: l10n.isEnglish ? 'Haircut & styling' : 'Corte y diseño',
     );
 
     final viewInsets = MediaQuery.viewInsetsOf(context);
@@ -150,19 +150,22 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Plantilla de Respuesta',
+                      l10n.responseTemplateTitle,
                       style: theme.textTheme.titleLarge,
                     ),
                   ),
-                  const Chip(
-                    avatar: Icon(Icons.check_circle_outline_rounded, size: 16),
-                    label: Text('Confirmación'),
+                  Chip(
+                    avatar: const Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                    ),
+                    label: Text(l10n.confirmationChip),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
               Text(
-                'Personaliza el mensaje de confirmación que se enviará por WhatsApp.',
+                l10n.responseTemplateSubtitle,
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 16),
@@ -185,8 +188,8 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
                 maxLines: 4,
                 minLines: 3,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Mensaje de confirmación',
+                decoration: InputDecoration(
+                  labelText: l10n.confirmationMessageLabel,
                   alignLabelWithHint: true,
                 ),
               ),
@@ -209,7 +212,7 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Vista previa',
+                          l10n.previewLabel,
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: colorScheme.onSecondaryContainer,
                           ),
@@ -230,13 +233,13 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
               Row(
                 children: [
                   TextButton.icon(
-                    onPressed: _isSaving ? null : _restoreDefault,
+                    onPressed: _isSaving ? null : () => _restoreDefault(l10n),
                     icon: const Icon(Icons.restart_alt_rounded),
-                    label: const Text('Restaurar'),
+                    label: Text(l10n.restoreButton),
                   ),
                   const Spacer(),
                   FilledButton.icon(
-                    onPressed: _isSaving ? null : _save,
+                    onPressed: _isSaving ? null : () => _save(l10n),
                     icon: _isSaving
                         ? const SizedBox(
                             width: 16,
@@ -244,7 +247,7 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.save_outlined),
-                    label: const Text('Guardar'),
+                    label: Text(l10n.save),
                   ),
                 ],
               ),

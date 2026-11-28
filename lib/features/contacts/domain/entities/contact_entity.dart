@@ -1,3 +1,5 @@
+import 'package:nudge/core/utils/text_normalizer.dart';
+
 /// Domain representation of a selectable client contact.
 class ContactEntity {
   const ContactEntity({
@@ -17,7 +19,7 @@ class ContactEntity {
   final String? accountName;
 
   /// Returns a new list ordered with `com.google` contacts first, then
-  /// alphabetically by [displayName] (case-insensitive).
+  /// alphabetically by normalized [displayName] (case- and accent-insensitive).
   static List<ContactEntity> sortPrioritizingGoogle(
     List<ContactEntity> contacts,
   ) {
@@ -26,9 +28,8 @@ class ContactEntity {
       if (a.isGoogleAccount != b.isGoogleAccount) {
         return a.isGoogleAccount ? -1 : 1;
       }
-      final nameCompare = a.displayName.toLowerCase().compareTo(
-        b.displayName.toLowerCase(),
-      );
+      final nameCompare = TextNormalizer.normalizeForSearch(a.displayName)
+          .compareTo(TextNormalizer.normalizeForSearch(b.displayName));
       if (nameCompare != 0) {
         return nameCompare;
       }

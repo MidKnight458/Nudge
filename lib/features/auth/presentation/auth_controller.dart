@@ -4,33 +4,30 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/features/auth/data/google_auth_repository_impl.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
 
 /// Maps Google Sign-In exceptions into actionable, non-sensitive messages.
-String mapSignInErrorMessage(Object error) {
+String mapSignInErrorMessage(Object error, {AppLocalizations? l10n}) {
+  final loc = l10n ?? AppLocalizations.current;
   if (error is FirebaseAuthException) {
     switch (error.code) {
       case 'network-request-failed':
-        return 'Sin conexión con Firebase Auth. Verifica tu internet.';
+        return loc.authNetworkFailed;
       case 'invalid-credential':
-        return 'Las credenciales de Google no fueron aceptadas por Firebase Auth. '
-            'Verifica la configuración OAuth y el SHA-1 en Firebase Console.';
+        return loc.authInvalidCredential;
       case 'account-exists-with-different-credential':
-        return 'Esta cuenta ya existe con otro método de acceso.';
+        return loc.authAccountExistsWithDifferentCredential;
       case 'user-disabled':
-        return 'Esta cuenta está deshabilitada en Firebase Auth.';
+        return loc.authUserDisabled;
       case 'operation-not-allowed':
-        return 'El acceso con Google no está habilitado en Firebase Authentication.';
+        return loc.authOperationNotAllowed;
       case 'app-not-authorized':
       case 'invalid-api-key':
-        return 'Esta compilación no está autorizada en Firebase Console. '
-            'Verifica el SHA-1 y google-services.json.';
+        return loc.authAppNotAuthorized;
       default:
-        final code = error.code.trim();
-        return code.isEmpty
-            ? 'No fue posible autenticar con Firebase.'
-            : 'No fue posible autenticar con Firebase ($code).';
+        return loc.authFirebaseGeneric(error.code.trim());
     }
   }
   if (error is StateError &&
@@ -45,28 +42,26 @@ String mapSignInErrorMessage(Object error) {
     if (code == '10' ||
         code == 'developer_error' ||
         RegExp(r'ApiException:\s*10\b').hasMatch(message)) {
-      return 'Falta configurar el cliente OAuth Android (${AppConstants.packageId} y huella SHA-1) '
-          'en Google Cloud Console (código 10).';
+      return loc.authAndroidOAuthCode10(AppConstants.packageId);
     }
     if (code == '12500' ||
         code == '12502' ||
         RegExp(r'ApiException:\s*1250[02]\b').hasMatch(message)) {
-      return 'Configura la pantalla de consentimiento OAuth y agrega tu cuenta '
-          'como usuario de prueba en Google Cloud (código 12500).';
+      return loc.authOAuthConsent12500;
     }
     if (code == '12501' ||
         code == 'sign_in_canceled' ||
         RegExp(r'ApiException:\s*12501\b').hasMatch(message)) {
-      return 'Inicio de sesión cancelado.';
+      return loc.authSignInCanceled;
     }
     if (code == '7' ||
         code == 'network_error' ||
         RegExp(r'ApiException:\s*7\b').hasMatch(message)) {
-      return 'Sin conexión con los servicios de Google. Verifica tu internet.';
+      return loc.authNetworkError;
     }
-    return 'No fue posible iniciar sesión con Google (${error.code}).';
+    return loc.authPlatformGeneric(error.code);
   }
-  return 'No fue posible iniciar sesión con Google.';
+  return loc.authGenericFailed;
 }
 
 final authRepositoryProvider = Provider<AuthRepository>((Ref ref) {
@@ -140,7 +135,7 @@ class AuthController extends Notifier<AuthState> {
         state = state.copyWith(
           isLoading: false,
           errorMessage:
-              'Inicio de sesión cancelado o sin permisos de Calendar.',
+              AppLocalizations.current.signInMissingCalendarPermission,
         );
         return false;
       }
@@ -173,7 +168,7 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'No se pudo cerrar la sesión.',
+        errorMessage: AppLocalizations.current.signOutFailed,
       );
     }
   }

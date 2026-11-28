@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
@@ -15,7 +16,8 @@ import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
 
-/// Expressive modal bottom sheet for creating, editing, and deleting appointments.
+/// Expressive modal bottom sheet for creating, editing, confirming/unconfirming,
+/// and deleting appointments.
 class AppointmentFormSheet extends ConsumerStatefulWidget {
   const AppointmentFormSheet({
     super.key,
@@ -59,6 +61,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   late DateTime _selectedDate;
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
+  late bool _reminderSent;
   ContactEntity? _selectedContact;
   int _activeDurationMinutes = AppConstants.defaultSlotDurationMinutes;
   bool _timeTouched = false;
@@ -73,6 +76,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final existing = widget.existing;
     _titleController = TextEditingController(text: existing?.title ?? '');
     _notesController = TextEditingController(text: existing?.notes ?? '');
+    _reminderSent = existing?.reminderSent ?? false;
 
     if (existing != null) {
       final startLocal = existing.startTime.toLocal();
@@ -202,14 +206,23 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     }
   }
 
+  Future<void> _toggleConfirmation(bool confirmed) async {
+    final existing = widget.existing;
+    if (existing == null) {
+      return;
+    }
+    await HapticFeedback.lightImpact();
+    setState(() => _reminderSent = confirmed);
+    await ref
+        .read(appointmentsControllerProvider.notifier)
+        .markReminderSent(existing.id, sent: confirmed);
+  }
+
   Future<void> _save(String singularLower) async {
+    final l10n = context.l10n;
     if (_selectedContact == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Selecciona un $singularLower antes de guardar la cita.',
-          ),
-        ),
+        SnackBar(content: Text(l10n.selectContactPrompt(singularLower))),
       );
       return;
     }
@@ -221,11 +234,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final start = _combine(_selectedDate, _startTime);
     final end = _combine(_selectedDate, _endTime);
     if (!end.isAfter(start)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('La hora de fin debe ser posterior a la de inicio.'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.endAfterStartError)));
       return;
     }
 
@@ -263,25 +273,31 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   Future<void> _confirmDelete() async {
+    final l10n = context.l10n;
     final existing = widget.existing;
     if (existing == null) {
       return;
     }
 
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
+    if (!mounted) {
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Eliminar cita'),
+          title: Text(l10n.deleteAppointmentTitle),
           content: Text(
-            '¿Deseas eliminar "${existing.title}" con ${existing.clientName}? '
-            'También se eliminará de Google Calendar al sincronizar.',
+            l10n.deleteAppointmentConfirmMessage(
+              existing.title,
+              existing.clientName,
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -289,7 +305,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                 backgroundColor: Theme.of(dialogContext).colorScheme.error,
                 foregroundColor: Theme.of(dialogContext).colorScheme.onError,
               ),
-              child: const Text('Eliminar'),
+              child: Text(l10n.delete),
             ),
           ],
         );
@@ -317,27 +333,31 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   Future<void> _sendConfirmationWhatsApp() async {
+    final l10n = context.l10n;
     final existing = widget.existing;
     if (existing == null || !existing.hasValidWhatsAppPhone) {
       return;
     }
 
-    HapticFeedback.lightImpact();
+    await HapticFeedback.lightImpact();
     final template = ref.read(responseTemplateBodyProvider);
     final launched = await ref
         .read(appointmentsControllerProvider.notifier)
         .sendWhatsAppReminder(appointment: existing, templateBody: template);
-    if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No se pudo abrir WhatsApp en este dispositivo.'),
-        ),
-      );
+    if (!mounted) {
+      return;
+    }
+    if (launched) {
+      setState(() => _reminderSent = true);
+    } else {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.whatsappOpenError)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final viewInsets = MediaQuery.viewInsetsOf(context);
@@ -406,13 +426,15 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        _isEditing ? 'Editar cita' : 'Nueva cita',
+                        _isEditing
+                            ? l10n.editAppointmentTitle
+                            : l10n.newAppointmentTitle,
                         style: theme.textTheme.titleLarge,
                       ),
                     ),
                     if (_isEditing)
                       IconButton(
-                        tooltip: 'Eliminar cita',
+                        tooltip: l10n.deleteAppointmentTooltip,
                         onPressed: _isSubmitting ? null : _confirmDelete,
                         icon: Icon(
                           Icons.delete_outline_rounded,
@@ -441,14 +463,14 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     ),
                     title: Text(
                       _selectedContact?.displayName ??
-                          'Seleccionar $singularLower',
+                          l10n.selectEntityLabel(singularLower),
                       style: theme.textTheme.titleMedium,
                     ),
                     subtitle: Text(
                       _selectedContact == null
-                          ? 'Elige un contacto de Google o crea uno manual'
+                          ? l10n.pickOrCreateContactHint
                           : (_selectedContact!.phoneE164.isEmpty
-                                ? 'Sin teléfono WhatsApp (toca para agregar)'
+                                ? l10n.noWhatsAppPhoneHint
                                 : PhoneSanitizer.formatForDisplay(
                                     _selectedContact!.phoneE164,
                                   )),
@@ -464,7 +486,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Servicios o motivos',
+                          l10n.servicesOrReasons,
                           style: theme.textTheme.labelLarge,
                         ),
                       ),
@@ -477,7 +499,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                           );
                         },
                         icon: const Icon(Icons.tune_rounded, size: 16),
-                        label: const Text('Editar'),
+                        label: Text(l10n.edit),
                       ),
                     ],
                   ),
@@ -525,7 +547,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                         );
                       },
                       icon: const Icon(Icons.tune_rounded, size: 18),
-                      label: const Text('Personalizar servicios o motivos'),
+                      label: Text(l10n.customizeServicesOrReasons),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -534,14 +556,14 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   controller: _titleController,
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Servicio o motivo de la cita',
-                    hintText: 'Ej. Corte, consulta, sesión...',
-                    prefixIcon: Icon(Icons.work_outline_rounded),
+                  decoration: InputDecoration(
+                    labelText: l10n.serviceOrReasonLabel,
+                    hintText: l10n.serviceOrReasonHint,
+                    prefixIcon: const Icon(Icons.work_outline_rounded),
                   ),
                   validator: (String? value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'Ingresa el servicio o motivo de la cita.';
+                      return l10n.serviceOrReasonRequired;
                     }
                     return null;
                   },
@@ -566,7 +588,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                           Icons.edit_calendar_outlined,
                           size: 16,
                         ),
-                        label: const Text('Horario personalizado'),
+                        label: Text(l10n.customTimeChip),
                         selected: _customTimeMode,
                         onSelected: (bool selected) {
                           HapticFeedback.lightImpact();
@@ -583,7 +605,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                           );
                         },
                         icon: const Icon(Icons.schedule_rounded, size: 16),
-                        label: const Text('Configurar horarios'),
+                        label: Text(l10n.configureSchedulesChip),
                       ),
                   ],
                 ),
@@ -592,13 +614,13 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   Row(
                     children: [
                       Text(
-                        'Horarios disponibles',
+                        l10n.availableTimeSlots,
                         style: theme.textTheme.labelLarge,
                       ),
                       if (occupiedSlotsCount > 0) ...[
                         const SizedBox(width: 8),
                         Text(
-                          '($occupiedSlotsCount ocupados)',
+                          l10n.occupiedSlotsSuffix(occupiedSlotsCount),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -620,7 +642,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Todos los horarios configurados ya están ocupados este día.',
+                            l10n.allConfiguredSlotsBooked,
                             style: theme.textTheme.bodySmall,
                           ),
                           const SizedBox(height: 6),
@@ -631,7 +653,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                               Icons.access_time_rounded,
                               size: 16,
                             ),
-                            label: const Text('Elegir horario personalizado'),
+                            label: Text(l10n.chooseCustomTime),
                           ),
                         ],
                       ),
@@ -662,8 +684,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     ),
                   const SizedBox(height: 6),
                   Text(
-                    'Horario seleccionado: '
-                    '${DateFormatters.formatTimeRange(startDateTime, endDateTime)}',
+                    l10n.selectedTimeRangeLabel(
+                      DateFormatters.formatTimeRange(
+                        startDateTime,
+                        endDateTime,
+                      ),
+                    ),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -676,14 +702,18 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       ActionChip(
                         avatar: const Icon(Icons.schedule_rounded, size: 17),
                         label: Text(
-                          'Inicio: ${DateFormatters.formatTime(startDateTime)}',
+                          l10n.startTimeChip(
+                            DateFormatters.formatTime(startDateTime),
+                          ),
                         ),
                         onPressed: _isSubmitting ? null : _pickStartTime,
                       ),
                       ActionChip(
                         avatar: const Icon(Icons.timelapse_rounded, size: 17),
                         label: Text(
-                          'Fin: ${DateFormatters.formatTime(endDateTime)}',
+                          l10n.endTimeChip(
+                            DateFormatters.formatTime(endDateTime),
+                          ),
                         ),
                         onPressed: _isSubmitting ? null : _pickEndTime,
                       ),
@@ -695,19 +725,44 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   maxLines: 3,
                   minLines: 2,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Notas de la cita (opcional)',
+                  decoration: InputDecoration(
+                    labelText: l10n.appointmentNotesOptional,
                     alignLabelWithHint: true,
-                    prefixIcon: Icon(Icons.notes_rounded),
+                    prefixIcon: const Icon(Icons.notes_rounded),
                   ),
                 ),
-                if (_isEditing && widget.existing!.hasValidWhatsAppPhone) ...[
+                if (_isEditing) ...[
                   const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: _isSubmitting ? null : _sendConfirmationWhatsApp,
-                    icon: const Icon(Icons.chat_outlined),
-                    label: const Text('Enviar confirmación por WhatsApp'),
+                  Card(
+                    child: SwitchListTile(
+                      value: _reminderSent,
+                      onChanged: _isSubmitting ? null : _toggleConfirmation,
+                      secondary: Icon(
+                        _reminderSent
+                            ? Icons.done_all_rounded
+                            : Icons.schedule_rounded,
+                        color: _reminderSent
+                            ? colorScheme.tertiary
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                      title: Text(l10n.appointmentConfirmedLabel),
+                      subtitle: Text(
+                        _reminderSent
+                            ? l10n.confirmedStatusSubtitle
+                            : l10n.unconfirmedStatusSubtitle,
+                      ),
+                    ),
                   ),
+                  if (widget.existing!.hasValidWhatsAppPhone) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _isSubmitting
+                          ? null
+                          : _sendConfirmationWhatsApp,
+                      icon: const Icon(Icons.chat_outlined),
+                      label: Text(l10n.sendWhatsAppConfirmationButton),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 18),
                 FilledButton.icon(
@@ -719,7 +774,11 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.check_rounded),
-                  label: Text(_isEditing ? 'Guardar cambios' : 'Agendar cita'),
+                  label: Text(
+                    _isEditing
+                        ? l10n.saveChangesButton
+                        : l10n.scheduleAppointmentButton,
+                  ),
                 ),
               ],
             ),

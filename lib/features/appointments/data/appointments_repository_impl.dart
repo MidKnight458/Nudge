@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:googleapis/calendar/v3.dart' as calendar;
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/network/connectivity_service.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
 import 'package:nudge/features/appointments/data/google_calendar_datasource.dart';
@@ -234,15 +235,14 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
   }
 
   Future<SyncResult> _runSynchronize({required bool interactive}) async {
+    final l10n = AppLocalizations.current;
     if (!await _connectivity.isOnline) {
-      return const SyncResult(skippedReason: 'Sin conexión a internet.');
+      return SyncResult(skippedReason: l10n.offlineSyncSkipped);
     }
 
     final user = await _ensureSignedInUser();
     if (user == null) {
-      return const SyncResult(
-        skippedReason: 'Inicia sesión con Google para sincronizar.',
-      );
+      return SyncResult(skippedReason: l10n.signInToSyncSkipped);
     }
 
     var pushedCreated = 0;
@@ -410,9 +410,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
         errorMessage: calendarWarning,
       );
     } catch (_) {
-      return const SyncResult(
-        errorMessage: 'No se pudo completar la sincronización con la nube.',
-      );
+      return SyncResult(errorMessage: l10n.cloudSyncFailed);
     }
   }
 
@@ -716,36 +714,38 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
   }
 
   String _describeCalendarError(Object error) {
+    final l10n = AppLocalizations.current;
     if (error is CalendarAuthUnavailableException) {
-      return 'Firestore sincronizado, pero falta permiso de Google Calendar.';
+      return l10n.calendarAuthMissingWarning;
     }
     if (error is calendar.DetailedApiRequestError) {
       if (error.status == 403) {
-        return 'Firestore sincronizado; Google Calendar API sin permisos (HTTP 403).';
+        return l10n.calendarApiDisabledWarning;
       }
       if (error.status == 401) {
-        return 'Firestore sincronizado; sesión de Google Calendar expirada (HTTP 401).';
+        return l10n.calendarSessionExpiredWarning;
       }
-      return 'Firestore sincronizado, pero no se pudo verificar Google Calendar (HTTP ${error.status}).';
+      return l10n.calendarVerifyStatusWarning(error.status);
     }
-    return 'Firestore sincronizado, pero no se pudo verificar Google Calendar.';
+    return l10n.calendarVerifyGenericWarning;
   }
 
   Future<String?> _mirrorDeleteFromCalendar(String? eventId) async {
     if (eventId == null || eventId.isEmpty) {
       return null;
     }
+    final l10n = AppLocalizations.current;
     try {
       await _calendar.deleteEvent(eventId);
       return null;
     } on CalendarAuthUnavailableException {
-      return 'Firestore sincronizado, pero falta permiso de Google Calendar.';
+      return l10n.calendarAuthMissingWarning;
     } on calendar.DetailedApiRequestError catch (error) {
       if (error.status == 404 || error.status == 410) {
         return null;
       }
       if (error.status == 403 || error.status == 401) {
-        return 'Firestore sincronizado; error de permisos en Google Calendar (HTTP ${error.status}).';
+        return l10n.calendarDeleteStatusWarning(error.status);
       }
       return null;
     } catch (_) {

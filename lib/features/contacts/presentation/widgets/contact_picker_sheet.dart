@@ -1,18 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/contacts/domain/contacts_repository.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
+import 'package:nudge/features/contacts/presentation/widgets/country_code_picker_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 
-/// Expressive modal bottom sheet for picking a Google-prioritized contact
-/// or entering a client manually with optional Google Contacts saving.
+/// Expressive modal bottom sheet for picking a device contact or entering a
+/// client manually with automatic/selectable country calling code.
 class ContactPickerSheet extends ConsumerStatefulWidget {
   const ContactPickerSheet({super.key});
 
@@ -39,7 +44,23 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
   bool _saveToGoogleContacts = true;
   bool _isSavingManual = false;
   String? _selectedGoogleAccount;
+  IsoCode? _manualCountryOverride;
   String? _manualPhonePreview;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      unawaited(
+        ref
+            .read(contactsControllerProvider.notifier)
+            .refreshContacts(requestPermissionIfDenied: true),
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -49,10 +70,39 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
     super.dispose();
   }
 
-  void _updateManualPreview(String value) {
+  void _updateManualPreview(String value, IsoCode fallbackCountry) {
+    final currentCountry = _manualCountryOverride ?? fallbackCountry;
+    final detected = PhoneSanitizer.detectCountryFromInput(
+      value,
+      currentCountry: currentCountry,
+    );
+    final effectiveCountry = detected ?? currentCountry;
     setState(() {
-      _manualPhonePreview = PhoneSanitizer.sanitizeToE164Digits(value);
+      if (detected != null) {
+        _manualCountryOverride = detected;
+      }
+      _manualPhonePreview = PhoneSanitizer.sanitizeToE164Digits(
+        value,
+        callerCountry: effectiveCountry,
+      );
     });
+  }
+
+  Future<void> _pickCountryCode(IsoCode activeCountry) async {
+    HapticFeedback.lightImpact();
+    final picked = await CountryCodePickerSheet.show(
+      context,
+      selectedCountry: activeCountry,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _manualCountryOverride = picked;
+        _manualPhonePreview = PhoneSanitizer.sanitizeToE164Digits(
+          _manualPhoneController.text,
+          callerCountry: picked,
+        );
+      });
+    }
   }
 
   List<String> _resolveAvailableGoogleAccounts(ContactsState contactsState) {
@@ -64,13 +114,20 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
     return merged.toList(growable: false);
   }
 
-  Future<void> _submitManualContact(ContactsState contactsState) async {
+  Future<void> _submitManualContact(
+    ContactsState contactsState,
+    IsoCode activeCountry,
+  ) async {
+    final l10n = context.l10n;
     if (!(_manualFormKey.currentState?.validate() ?? false)) {
       return;
     }
     final displayName = _manualNameController.text.trim();
     final rawPhone = _manualPhoneController.text.trim();
-    final e164 = PhoneSanitizer.sanitizeToE164Digits(rawPhone);
+    final e164 = PhoneSanitizer.sanitizeToE164Digits(
+      rawPhone,
+      callerCountry: activeCountry,
+    );
     if (e164 == null) {
       return;
     }
@@ -107,11 +164,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
         } catch (_) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Se usará en Nudge; no se pudo guardar en Contactos de Google.',
-                ),
-              ),
+              SnackBar(content: Text(l10n.fallbackSaveToNudgeWarning)),
             );
           }
           result = ContactEntity(
@@ -143,6 +196,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final state = ref.watch(contactsControllerProvider);
@@ -151,6 +205,8 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
         prefs?.clientLabelSingular ?? AppConstants.defaultClientLabelSingular;
     final singularLower = singularLabel.toLowerCase();
     final filtered = state.filteredContacts;
+    final activeCountry =
+        _manualCountryOverride ?? state.inferredDefaultCountry;
     final viewInsets = MediaQuery.viewInsetsOf(context);
 
     return Padding(
@@ -166,7 +222,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
                   child: Row(
                     children: [
                       Expanded(
@@ -175,20 +231,43 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                           children: [
                             Text(
                               _manualMode
-                                  ? 'Nuevo $singularLower'
-                                  : 'Seleccionar $singularLower',
+                                  ? l10n.newEntityTitle(singularLower)
+                                  : l10n.selectEntityTitle(singularLower),
                               style: theme.textTheme.titleLarge,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _manualMode
-                                  ? 'Guárdalo directo en Google o úsalo solo aquí'
-                                  : 'Contactos de Google priorizados',
-                              style: theme.textTheme.bodyMedium,
-                            ),
+                            if (_manualMode) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                l10n.manualContactSubtitle,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ],
                           ],
                         ),
                       ),
+                      if (!_manualMode)
+                        IconButton(
+                          tooltip: l10n.syncContactsTooltip,
+                          onPressed: state.isLoading || state.isRefreshing
+                              ? null
+                              : () {
+                                  HapticFeedback.lightImpact();
+                                  ref
+                                      .read(contactsControllerProvider.notifier)
+                                      .refreshContacts(
+                                        requestPermissionIfDenied: true,
+                                      );
+                                },
+                          icon: state.isRefreshing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.sync_rounded),
+                        ),
                       TextButton.icon(
                         onPressed: _isSavingManual
                             ? null
@@ -211,7 +290,9 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                               ? Icons.contacts_outlined
                               : Icons.person_add_alt_1_rounded,
                         ),
-                        label: Text(_manualMode ? 'Contactos' : 'Manual'),
+                        label: Text(
+                          _manualMode ? l10n.contactsButton : l10n.manualButton,
+                        ),
                       ),
                     ],
                   ),
@@ -222,10 +303,12 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                       controller: scrollController,
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                       child: _buildManualForm(
-                        theme,
-                        colorScheme,
-                        state,
-                        singularLower,
+                        l10n: l10n,
+                        theme: theme,
+                        colorScheme: colorScheme,
+                        state: state,
+                        singularLower: singularLower,
+                        activeCountry: activeCountry,
                       ),
                     ),
                   )
@@ -241,11 +324,11 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                             .setSearchQuery(value);
                       },
                       decoration: InputDecoration(
-                        hintText: 'Buscar por nombre o teléfono...',
+                        hintText: l10n.searchContactsHint,
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: state.searchQuery.isNotEmpty
                             ? IconButton(
-                                tooltip: 'Limpiar búsqueda',
+                                tooltip: l10n.clearSearchTooltip,
                                 onPressed: () {
                                   _searchController.clear();
                                   ref
@@ -261,6 +344,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                   Expanded(
                     child: _buildContactsBody(
                       context: context,
+                      l10n: l10n,
                       theme: theme,
                       colorScheme: colorScheme,
                       state: state,
@@ -278,18 +362,22 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
     );
   }
 
-  Widget _buildManualForm(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    ContactsState state,
-    String singularLower,
-  ) {
+  Widget _buildManualForm({
+    required AppLocalizations l10n,
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required ContactsState state,
+    required String singularLower,
+    required IsoCode activeCountry,
+  }) {
     final googleAccounts = _resolveAvailableGoogleAccounts(state);
     final activeAccount =
         _selectedGoogleAccount != null &&
             googleAccounts.contains(_selectedGoogleAccount)
         ? _selectedGoogleAccount
         : (googleAccounts.isNotEmpty ? googleAccounts.first : null);
+    final dialCode = PhoneSanitizer.dialCodeFor(activeCountry);
+    final flag = PhoneSanitizer.flagEmojiFor(activeCountry);
 
     return Form(
       key: _manualFormKey,
@@ -300,35 +388,78 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
             controller: _manualNameController,
             textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(
-              labelText: 'Nombre del $singularLower',
+              labelText: l10n.contactNameFieldLabel(singularLower),
               prefixIcon: const Icon(Icons.person_outline_rounded),
             ),
             validator: (String? value) {
               if (value == null || value.trim().isEmpty) {
-                return 'Ingresa el nombre del $singularLower.';
+                return l10n.contactNameRequired(singularLower);
               }
               return null;
             },
           ),
           const SizedBox(height: 14),
-          TextFormField(
-            controller: _manualPhoneController,
-            keyboardType: TextInputType.phone,
-            onChanged: _updateManualPreview,
-            decoration: const InputDecoration(
-              labelText: 'Teléfono WhatsApp',
-              hintText: 'Ej. 461 123 4567 o +52 461 123 4567',
-              prefixIcon: Icon(Icons.phone_outlined),
-            ),
-            validator: (String? value) {
-              if (value == null || value.trim().isEmpty) {
-                return 'Ingresa un número telefónico.';
-              }
-              if (PhoneSanitizer.sanitizeToE164Digits(value) == null) {
-                return 'Ingresa un número telefónico válido con lada o código de país.';
-              }
-              return null;
-            },
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Tooltip(
+                message: l10n.countryCodeTooltip,
+                child: OutlinedButton(
+                  onPressed: _isSavingManual
+                      ? null
+                      : () => _pickCountryCode(activeCountry),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 56),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: PixelShapes.inputBorderRadius,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(flag, style: const TextStyle(fontSize: 18)),
+                      const SizedBox(width: 6),
+                      Text(
+                        dialCode,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(Icons.arrow_drop_down_rounded, size: 20),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  controller: _manualPhoneController,
+                  keyboardType: TextInputType.phone,
+                  onChanged: (String value) =>
+                      _updateManualPreview(value, state.inferredDefaultCountry),
+                  decoration: InputDecoration(
+                    labelText: l10n.whatsappPhoneFieldLabel,
+                    hintText: '461 123 4567',
+                    prefixIcon: const Icon(Icons.phone_outlined),
+                  ),
+                  validator: (String? value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return l10n.phoneRequiredError;
+                    }
+                    if (PhoneSanitizer.sanitizeToE164Digits(
+                          value,
+                          callerCountry: activeCountry,
+                        ) ==
+                        null) {
+                      return l10n.invalidPhoneWithCodeError;
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           AnimatedSwitcher(
@@ -357,7 +488,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Listo para WhatsApp · ${PhoneSanitizer.formatForDisplay(_manualPhonePreview!)}',
+                            '${l10n.readyLabel} · ${PhoneSanitizer.formatForDisplay(_manualPhonePreview!, callerCountry: activeCountry)}',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colorScheme.onPrimaryContainer,
                             ),
@@ -379,13 +510,13 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                           HapticFeedback.lightImpact();
                           setState(() => _saveToGoogleContacts = value);
                         },
-                  title: const Text('Guardar en Contactos de Google'),
+                  title: Text(l10n.saveToGoogleContactsTitle),
                   subtitle: Text(
                     _saveToGoogleContacts
                         ? (activeAccount != null
-                              ? 'Se guardará en $activeAccount'
-                              : 'Se guardará en tu agenda de contactos')
-                        : 'Solo se guardará dentro de Nudge',
+                              ? l10n.saveToGoogleAccountSubtitle(activeAccount)
+                              : l10n.saveToDeviceContactsSubtitle)
+                        : l10n.saveOnlyInNudgeSubtitle,
                   ),
                 ),
                 if (_saveToGoogleContacts && googleAccounts.length > 1)
@@ -393,9 +524,9 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: DropdownButtonFormField<String>(
                       initialValue: activeAccount,
-                      decoration: const InputDecoration(
-                        labelText: 'Cuenta de Google',
-                        prefixIcon: Icon(Icons.account_circle_outlined),
+                      decoration: InputDecoration(
+                        labelText: l10n.googleAccountLabel,
+                        prefixIcon: const Icon(Icons.account_circle_outlined),
                       ),
                       items: googleAccounts
                           .map(
@@ -422,7 +553,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
           FilledButton.icon(
             onPressed: _isSavingManual
                 ? null
-                : () => _submitManualContact(state),
+                : () => _submitManualContact(state, activeCountry),
             icon: _isSavingManual
                 ? const SizedBox(
                     width: 18,
@@ -432,8 +563,8 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                 : const Icon(Icons.check_rounded),
             label: Text(
               _saveToGoogleContacts
-                  ? 'Guardar y usar $singularLower'
-                  : 'Usar este $singularLower',
+                  ? l10n.saveAndUseButton(singularLower)
+                  : l10n.useThisButton(singularLower),
             ),
           ),
         ],
@@ -443,6 +574,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
 
   Widget _buildContactsBody({
     required BuildContext context,
+    required AppLocalizations l10n,
     required ThemeData theme,
     required ColorScheme colorScheme,
     required ContactsState state,
@@ -473,14 +605,13 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Permiso de contactos requerido',
+                    l10n.contactsPermissionTitle,
                     style: theme.textTheme.titleMedium,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Autoriza el acceso para priorizar tus contactos de Google '
-                    'y preparar sus números automáticamente para WhatsApp.',
+                    l10n.contactsPermissionBody,
                     style: theme.textTheme.bodyMedium,
                     textAlign: TextAlign.center,
                   ),
@@ -502,14 +633,14 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                           : Icons.verified_user_outlined,
                     ),
                     label: Text(
-                      isPermanent ? 'Abrir ajustes' : 'Conceder permiso',
+                      isPermanent ? l10n.openSettings : l10n.grantPermission,
                     ),
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: () => setState(() => _manualMode = true),
                     icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: Text('Ingresar $singularLower manualmente'),
+                    label: Text(l10n.enterEntityManually(singularLower)),
                   ),
                 ],
               ),
@@ -532,7 +663,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                 onPressed: () => ref
                     .read(contactsControllerProvider.notifier)
                     .loadContacts(),
-                child: const Text('Reintentar'),
+                child: Text(l10n.retry),
               ),
             ],
           ),
@@ -554,7 +685,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
               ),
               const SizedBox(height: 12),
               Text(
-                'No se encontraron contactos con teléfono válido.',
+                l10n.noValidContactsFound,
                 style: theme.textTheme.titleMedium,
                 textAlign: TextAlign.center,
               ),
@@ -562,7 +693,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
               FilledButton.tonalIcon(
                 onPressed: () => setState(() => _manualMode = true),
                 icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: Text('Crear $singularLower manual'),
+                label: Text(l10n.createManualEntity(singularLower)),
               ),
             ],
           ),

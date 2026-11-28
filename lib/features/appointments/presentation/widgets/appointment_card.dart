@@ -1,25 +1,60 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
+import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 
-/// Expressive 20dp card displaying a scheduled appointment and quick WhatsApp CTA.
+/// Expressive 20dp card displaying a scheduled appointment, confirmation status
+/// (with quick tap-to-unconfirm when needed), and WhatsApp CTA.
 class AppointmentCard extends StatelessWidget {
   const AppointmentCard({
     super.key,
     required this.appointment,
     required this.onTap,
     required this.onWhatsAppTap,
+    this.onUnconfirmTap,
   });
 
   final AppointmentEntity appointment;
   final VoidCallback onTap;
   final VoidCallback onWhatsAppTap;
+  final VoidCallback? onUnconfirmTap;
+
+  /// Marks [appointment] as unconfirmed and presents a reversible SnackBar.
+  static Future<void> unconfirmWithUndo(
+    BuildContext context,
+    WidgetRef ref,
+    AppointmentEntity appointment,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final controller = ref.read(appointmentsControllerProvider.notifier);
+    await HapticFeedback.lightImpact();
+    await controller.markReminderSent(appointment.id, sent: false);
+    if (!context.mounted) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(l10n.markedAsUnconfirmedMessage),
+        action: SnackBarAction(
+          label: l10n.undo,
+          onPressed: () {
+            controller.markReminderSent(appointment.id, sent: true);
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final hasPhone = appointment.hasValidWhatsAppPhone;
@@ -51,7 +86,10 @@ class AppointmentCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -73,47 +111,64 @@ class AppointmentCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         if (appointment.syncStatus.isPending)
                           Tooltip(
-                            message: 'Pendiente de sincronizar',
+                            message: l10n.pendingSyncTooltip,
                             child: Icon(
                               Icons.cloud_upload_outlined,
                               size: 16,
                               color: colorScheme.secondary,
                             ),
                           ),
-                        if (appointment.reminderSent) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
+                        if (appointment.reminderSent)
+                          Tooltip(
+                            message: onUnconfirmTap != null
+                                ? l10n.markAsUnconfirmed
+                                : l10n.confirmedBadge,
+                            child: Material(
                               color: colorScheme.tertiaryContainer,
                               borderRadius: PixelShapes.pillBorderRadius,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.done_all_rounded,
-                                  size: 13,
-                                  color: colorScheme.onTertiaryContainer,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'Confirmado',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colorScheme.onTertiaryContainer,
-                                    fontWeight: FontWeight.w700,
+                              child: InkWell(
+                                borderRadius: PixelShapes.pillBorderRadius,
+                                onTap: onUnconfirmTap,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.done_all_rounded,
+                                        size: 13,
+                                        color: colorScheme.onTertiaryContainer,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        l10n.confirmedBadge,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: colorScheme
+                                                  .onTertiaryContainer,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      if (onUnconfirmTap != null) ...[
+                                        const SizedBox(width: 3),
+                                        Icon(
+                                          Icons.close_rounded,
+                                          size: 13,
+                                          color:
+                                              colorScheme.onTertiaryContainer,
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -137,7 +192,7 @@ class AppointmentCard extends StatelessWidget {
                             hasPhone
                                 ? '${appointment.clientName} · '
                                       '${PhoneSanitizer.formatForDisplay(appointment.clientPhoneE164)}'
-                                : '${appointment.clientName} · Sin teléfono',
+                                : '${appointment.clientName} · ${l10n.noPhone}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium,
@@ -163,8 +218,8 @@ class AppointmentCard extends StatelessWidget {
               const SizedBox(width: 8),
               IconButton.filledTonal(
                 tooltip: hasPhone
-                    ? 'Enviar confirmación por WhatsApp'
-                    : 'Agrega un teléfono para enviar WhatsApp',
+                    ? l10n.sendWhatsAppTooltip
+                    : l10n.addPhoneForWhatsAppTooltip,
                 onPressed: hasPhone
                     ? () {
                         HapticFeedback.lightImpact();

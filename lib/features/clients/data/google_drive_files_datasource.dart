@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 
@@ -63,8 +64,8 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
     final created = await api.files.create(folder, $fields: 'id');
     final id = created.id;
     if (id == null || id.isEmpty) {
-      throw const DriveSyncUnavailableException(
-        'No se pudo crear la carpeta Nudge en Google Drive.',
+      throw DriveSyncUnavailableException(
+        AppLocalizations.current.driveFolderCreateError,
       );
     }
     return id;
@@ -81,8 +82,8 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
     if (handle == null) {
-      throw const DriveSyncUnavailableException(
-        'Permiso de Google Drive no disponible.',
+      throw DriveSyncUnavailableException(
+        AppLocalizations.current.drivePermissionUnavailable,
       );
     }
 
@@ -102,24 +103,24 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       );
       final id = created.id;
       if (id == null || id.isEmpty) {
-        throw const DriveSyncUnavailableException(
-          'Google Drive no devolvió el identificador del archivo.',
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveMissingFileIdError,
         );
       }
       return id;
     } on drive.DetailedApiRequestError catch (error) {
       if (error.status == 403) {
-        throw const DriveSyncUnavailableException(
-          'Habilita Google Drive API en Google Cloud Console (HTTP 403).',
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveApiDisabled403,
         );
       }
       if (error.status == 401) {
-        throw const DriveSyncUnavailableException(
-          'Sesión de Google Drive expirada (HTTP 401).',
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveSessionExpired401,
         );
       }
       throw DriveSyncUnavailableException(
-        'Error al subir archivo a Google Drive (HTTP ${error.status}).',
+        AppLocalizations.current.driveUploadHttpError(error.status),
       );
     } finally {
       handle.close();
@@ -136,8 +137,8 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
     if (handle == null) {
-      throw const DriveSyncUnavailableException(
-        'Conecta tu cuenta de Google para descargar archivos desde Drive.',
+      throw DriveSyncUnavailableException(
+        AppLocalizations.current.driveConnectToDownload,
       );
     }
 
@@ -147,8 +148,8 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
         downloadOptions: drive.DownloadOptions.fullMedia,
       );
       if (response is! drive.Media) {
-        throw const DriveSyncUnavailableException(
-          'Google Drive no devolvió el contenido del archivo.',
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveMissingContentError,
         );
       }
       await destination.parent.create(recursive: true);
@@ -162,17 +163,17 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       return destination;
     } on drive.DetailedApiRequestError catch (error) {
       if (error.status == 403) {
-        throw const DriveSyncUnavailableException(
-          'Habilita Google Drive API en Google Cloud Console (HTTP 403).',
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveApiDisabled403,
         );
       }
       if (error.status == 404) {
-        throw const DriveSyncUnavailableException(
-          'El archivo ya no existe en Google Drive.',
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveFileNotFound404,
         );
       }
       throw DriveSyncUnavailableException(
-        'Error al descargar desde Google Drive (HTTP ${error.status}).',
+        AppLocalizations.current.driveDownloadHttpError(error.status),
       );
     } finally {
       handle.close();

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
@@ -10,7 +11,7 @@ import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
 
 /// Expressive bottom sheet listing all appointments for tomorrow so the user
-/// can dispatch WhatsApp confirmations one-by-one with a single tap.
+/// can dispatch WhatsApp confirmations or undo accidental confirmations.
 class TomorrowRemindersSheet extends ConsumerWidget {
   const TomorrowRemindersSheet({super.key});
 
@@ -25,6 +26,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final tomorrowAsync = ref.watch(tomorrowAppointmentsProvider);
@@ -50,7 +52,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Confirmaciones de mañana',
+                            l10n.tomorrowSheetTitle,
                             style: theme.textTheme.titleLarge,
                           ),
                           const SizedBox(height: 2),
@@ -62,7 +64,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                       ),
                     ),
                     IconButton.filledTonal(
-                      tooltip: 'Editar plantilla de respuesta',
+                      tooltip: l10n.editResponseTemplateTooltip,
                       onPressed: () {
                         HapticFeedback.lightImpact();
                         TemplateEditorSheet.show(context);
@@ -76,9 +78,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                 child: tomorrowAsync.when(
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
-                  error: (_, __) => const Center(
-                    child: Text('No se pudieron cargar las citas de mañana.'),
-                  ),
+                  error: (_, __) => Center(child: Text(l10n.tomorrowLoadError)),
                   data: (List<AppointmentEntity> appointments) {
                     if (appointments.isEmpty) {
                       return ListView(
@@ -97,13 +97,12 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
-                                    'Sin citas para mañana',
+                                    l10n.noAppointmentsTomorrowTitle,
                                     style: theme.textTheme.titleMedium,
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Cuando agendes citas para mañana aparecerán '
-                                    'aquí listas para enviar su confirmación.',
+                                    l10n.noAppointmentsTomorrowBody,
                                     style: theme.textTheme.bodyMedium,
                                     textAlign: TextAlign.center,
                                   ),
@@ -116,7 +115,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                     }
 
                     final sentCount = appointments
-                        .where((a) => a.reminderSent)
+                        .where((AppointmentEntity a) => a.reminderSent)
                         .length;
                     final total = appointments.length;
                     final progress = total == 0 ? 0.0 : sentCount / total;
@@ -147,14 +146,19 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                                       color: colorScheme.onPrimaryContainer,
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      '$sentCount de $total confirmaciones enviadas',
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            color:
-                                                colorScheme.onPrimaryContainer,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.confirmationsProgress(
+                                          sentCount,
+                                          total,
+                                        ),
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              color: colorScheme
+                                                  .onPrimaryContainer,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -176,6 +180,12 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                         final appointment = appointments[index - 1];
                         return _TomorrowConfirmationItem(
                           appointment: appointment,
+                          onUnconfirmTap: () async {
+                            await HapticFeedback.lightImpact();
+                            await ref
+                                .read(appointmentsControllerProvider.notifier)
+                                .markReminderSent(appointment.id, sent: false);
+                          },
                           onSendTap: () async {
                             final launched = await ref
                                 .read(appointmentsControllerProvider.notifier)
@@ -185,11 +195,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                                 );
                             if (!launched && context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'No se pudo abrir WhatsApp en este dispositivo.',
-                                  ),
-                                ),
+                                SnackBar(content: Text(l10n.whatsappOpenError)),
                               );
                             }
                           },
@@ -211,13 +217,16 @@ class _TomorrowConfirmationItem extends StatelessWidget {
   const _TomorrowConfirmationItem({
     required this.appointment,
     required this.onSendTap,
+    required this.onUnconfirmTap,
   });
 
   final AppointmentEntity appointment;
   final VoidCallback onSendTap;
+  final VoidCallback onUnconfirmTap;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final hasPhone = appointment.hasValidWhatsAppPhone;
@@ -265,7 +274,7 @@ class _TomorrowConfirmationItem extends StatelessWidget {
                         ? PhoneSanitizer.formatForDisplay(
                             appointment.clientPhoneE164,
                           )
-                        : 'Sin teléfono válido',
+                        : l10n.noValidPhone,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: hasPhone
                           ? colorScheme.onSurfaceVariant
@@ -275,8 +284,13 @@ class _TomorrowConfirmationItem extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            if (sent)
+            const SizedBox(width: 6),
+            if (sent) ...[
+              IconButton(
+                tooltip: l10n.markAsUnconfirmed,
+                onPressed: onUnconfirmTap,
+                icon: const Icon(Icons.undo_rounded),
+              ),
               FilledButton.tonalIcon(
                 onPressed: hasPhone
                     ? () {
@@ -285,9 +299,9 @@ class _TomorrowConfirmationItem extends StatelessWidget {
                       }
                     : null,
                 icon: const Icon(Icons.done_all_rounded, size: 18),
-                label: const Text('Enviado'),
-              )
-            else
+                label: Text(l10n.sentButton),
+              ),
+            ] else
               FilledButton.icon(
                 onPressed: hasPhone
                     ? () {
@@ -296,7 +310,7 @@ class _TomorrowConfirmationItem extends StatelessWidget {
                       }
                     : null,
                 icon: const Icon(Icons.chat_rounded, size: 18),
-                label: const Text('Enviar'),
+                label: Text(l10n.sendButton),
               ),
           ],
         ),
