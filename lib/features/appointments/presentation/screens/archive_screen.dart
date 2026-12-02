@@ -10,6 +10,8 @@ import 'package:nudge/features/appointments/presentation/controllers/appointment
 import 'package:nudge/features/appointments/presentation/screens/appointment_form_sheet.dart';
 import 'package:nudge/features/appointments/presentation/widgets/appointment_card.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Archive screen displaying past appointments filtered by current year,
 /// week, month, or year.
@@ -25,6 +27,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   ArchivePeriodMode _mode = ArchivePeriodMode.allCurrentYear;
   DateTime _anchorDate = DateFormatters.startOfDay(DateTime.now());
   String _searchQuery = '';
+  String? _selectedWorkerFilter;
 
   @override
   void dispose() {
@@ -88,16 +91,35 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     final colorScheme = theme.colorScheme;
     final now = DateTime.now();
     final appointmentsAsync = ref.watch(allActiveAppointmentsProvider);
+    final prefs =
+        ref.watch(appPreferencesProvider).valueOrNull ??
+        AppPreferencesEntity(
+          updatedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        );
+    final isMultiWorker = prefs.isMultiWorkerActive;
+    final effectiveWorkerFilter =
+        (isMultiWorker &&
+            _selectedWorkerFilter != null &&
+            prefs.workerById(_selectedWorkerFilter) != null)
+        ? _selectedWorkerFilter
+        : null;
 
     final allAppointments =
         appointmentsAsync.valueOrNull ?? const <AppointmentEntity>[];
-    final filtered = ArchiveFilter.filterPast(
+    final periodFiltered = ArchiveFilter.filterPast(
       allAppointments: allAppointments,
       mode: _mode,
       anchorDate: _anchorDate,
       now: now,
       searchQuery: _searchQuery,
     );
+    final filtered = effectiveWorkerFilter == null
+        ? periodFiltered
+        : periodFiltered
+              .where(
+                (AppointmentEntity a) => a.workerId == effectiveWorkerFilter,
+              )
+              .toList(growable: false);
     final sections = ArchiveFilter.groupAppointments(filtered, _mode);
     final canGoForward = ArchiveFilter.canStepForward(
       mode: _mode,
@@ -191,6 +213,50 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               ],
             ),
           ),
+          if (isMultiWorker) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: <Widget>[
+                  ChoiceChip(
+                    label: Text(l10n.allWorkersFilter),
+                    selected: effectiveWorkerFilter == null,
+                    onSelected: (_) {
+                      HapticFeedback.lightImpact();
+                      setState(() => _selectedWorkerFilter = null);
+                    },
+                  ),
+                  for (final worker in prefs.workers) ...[
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      avatar: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(worker.colorValue),
+                        ),
+                      ),
+                      label: Text(worker.name),
+                      selected: effectiveWorkerFilter == worker.id,
+                      onSelected: (_) {
+                        HapticFeedback.lightImpact();
+                        setState(() {
+                          _selectedWorkerFilter =
+                              effectiveWorkerFilter == worker.id
+                              ? null
+                              : worker.id;
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           if (_mode != ArchivePeriodMode.allCurrentYear) ...[
             const SizedBox(height: 10),
             Container(
@@ -309,6 +375,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                           for (final appt in section.appointments) ...[
                             AppointmentCard(
                               appointment: appt,
+                              worker: isMultiWorker
+                                  ? prefs.workerById(appt.workerId)
+                                  : null,
                               onTap: () => AppointmentFormSheet.show(
                                 context,
                                 initialDate: DateFormatters.startOfDay(

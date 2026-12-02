@@ -7,6 +7,7 @@ import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Expressive 20dp card displaying a scheduled appointment, confirmation status
 /// (with quick tap-to-unconfirm when needed), and WhatsApp CTA.
@@ -17,12 +18,14 @@ class AppointmentCard extends StatelessWidget {
     required this.onTap,
     required this.onWhatsAppTap,
     this.onUnconfirmTap,
+    this.worker,
   });
 
   final AppointmentEntity appointment;
   final VoidCallback onTap;
   final VoidCallback onWhatsAppTap;
   final VoidCallback? onUnconfirmTap;
+  final WorkerProfile? worker;
 
   /// Marks [appointment] as unconfirmed and presents a reversible SnackBar.
   static Future<void> unconfirmWithUndo(
@@ -75,9 +78,11 @@ class AppointmentCard extends StatelessWidget {
                 width: 4,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: appointment.reminderSent
-                      ? colorScheme.tertiary
-                      : colorScheme.primary,
+                  color: worker != null
+                      ? Color(worker!.colorValue)
+                      : (appointment.reminderSent
+                            ? colorScheme.tertiary
+                            : colorScheme.primary),
                   borderRadius: PixelShapes.pillBorderRadius,
                 ),
               ),
@@ -111,6 +116,42 @@ class AppointmentCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (worker != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Color(worker!.colorValue)
+                                  .withValues(alpha: 0.16),
+                              borderRadius: PixelShapes.pillBorderRadius,
+                              border: Border.all(
+                                color: Color(worker!.colorValue)
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Color(worker!.colorValue),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  worker!.name,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         if (appointment.syncStatus.isPending)
                           Tooltip(
                             message: l10n.pendingSyncTooltip,

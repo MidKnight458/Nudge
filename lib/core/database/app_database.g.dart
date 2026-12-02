@@ -610,6 +610,17 @@ class $AppointmentsTable extends Appointments
         requiredDuringInsert: false,
         defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
       );
+  static const VerificationMeta _workerIdMeta = const VerificationMeta(
+    'workerId',
+  );
+  @override
+  late final GeneratedColumn<String> workerId = GeneratedColumn<String>(
+    'worker_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _clientIdMeta = const VerificationMeta(
     'clientId',
   );
@@ -707,6 +718,7 @@ class $AppointmentsTable extends Appointments
     id,
     syncId,
     googleCalendarEventId,
+    workerId,
     clientId,
     title,
     notes,
@@ -746,6 +758,12 @@ class $AppointmentsTable extends Appointments
           data['google_calendar_event_id']!,
           _googleCalendarEventIdMeta,
         ),
+      );
+    }
+    if (data.containsKey('worker_id')) {
+      context.handle(
+        _workerIdMeta,
+        workerId.isAcceptableOrUnknown(data['worker_id']!, _workerIdMeta),
       );
     }
     if (data.containsKey('client_id')) {
@@ -833,6 +851,10 @@ class $AppointmentsTable extends Appointments
         DriftSqlType.string,
         data['${effectivePrefix}google_calendar_event_id'],
       ),
+      workerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}worker_id'],
+      ),
       clientId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}client_id'],
@@ -878,6 +900,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
   final int id;
   final String syncId;
   final String? googleCalendarEventId;
+  final String? workerId;
   final int clientId;
   final String title;
   final String? notes;
@@ -890,6 +913,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     required this.id,
     required this.syncId,
     this.googleCalendarEventId,
+    this.workerId,
     required this.clientId,
     required this.title,
     this.notes,
@@ -906,6 +930,9 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     map['sync_id'] = Variable<String>(syncId);
     if (!nullToAbsent || googleCalendarEventId != null) {
       map['google_calendar_event_id'] = Variable<String>(googleCalendarEventId);
+    }
+    if (!nullToAbsent || workerId != null) {
+      map['worker_id'] = Variable<String>(workerId);
     }
     map['client_id'] = Variable<int>(clientId);
     map['title'] = Variable<String>(title);
@@ -927,6 +954,9 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       googleCalendarEventId: googleCalendarEventId == null && nullToAbsent
           ? const Value.absent()
           : Value(googleCalendarEventId),
+      workerId: workerId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(workerId),
       clientId: Value(clientId),
       title: Value(title),
       notes: notes == null && nullToAbsent
@@ -951,6 +981,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       googleCalendarEventId: serializer.fromJson<String?>(
         json['googleCalendarEventId'],
       ),
+      workerId: serializer.fromJson<String?>(json['workerId']),
       clientId: serializer.fromJson<int>(json['clientId']),
       title: serializer.fromJson<String>(json['title']),
       notes: serializer.fromJson<String?>(json['notes']),
@@ -970,6 +1001,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       'googleCalendarEventId': serializer.toJson<String?>(
         googleCalendarEventId,
       ),
+      'workerId': serializer.toJson<String?>(workerId),
       'clientId': serializer.toJson<int>(clientId),
       'title': serializer.toJson<String>(title),
       'notes': serializer.toJson<String?>(notes),
@@ -985,6 +1017,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     int? id,
     String? syncId,
     Value<String?> googleCalendarEventId = const Value.absent(),
+    Value<String?> workerId = const Value.absent(),
     int? clientId,
     String? title,
     Value<String?> notes = const Value.absent(),
@@ -999,6 +1032,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     googleCalendarEventId: googleCalendarEventId.present
         ? googleCalendarEventId.value
         : this.googleCalendarEventId,
+    workerId: workerId.present ? workerId.value : this.workerId,
     clientId: clientId ?? this.clientId,
     title: title ?? this.title,
     notes: notes.present ? notes.value : this.notes,
@@ -1015,6 +1049,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       googleCalendarEventId: data.googleCalendarEventId.present
           ? data.googleCalendarEventId.value
           : this.googleCalendarEventId,
+      workerId: data.workerId.present ? data.workerId.value : this.workerId,
       clientId: data.clientId.present ? data.clientId.value : this.clientId,
       title: data.title.present ? data.title.value : this.title,
       notes: data.notes.present ? data.notes.value : this.notes,
@@ -1038,6 +1073,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
           ..write('id: $id, ')
           ..write('syncId: $syncId, ')
           ..write('googleCalendarEventId: $googleCalendarEventId, ')
+          ..write('workerId: $workerId, ')
           ..write('clientId: $clientId, ')
           ..write('title: $title, ')
           ..write('notes: $notes, ')
@@ -1055,6 +1091,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     id,
     syncId,
     googleCalendarEventId,
+    workerId,
     clientId,
     title,
     notes,
@@ -1071,6 +1108,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
           other.id == this.id &&
           other.syncId == this.syncId &&
           other.googleCalendarEventId == this.googleCalendarEventId &&
+          other.workerId == this.workerId &&
           other.clientId == this.clientId &&
           other.title == this.title &&
           other.notes == this.notes &&
@@ -1085,6 +1123,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
   final Value<int> id;
   final Value<String> syncId;
   final Value<String?> googleCalendarEventId;
+  final Value<String?> workerId;
   final Value<int> clientId;
   final Value<String> title;
   final Value<String?> notes;
@@ -1097,6 +1136,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     this.id = const Value.absent(),
     this.syncId = const Value.absent(),
     this.googleCalendarEventId = const Value.absent(),
+    this.workerId = const Value.absent(),
     this.clientId = const Value.absent(),
     this.title = const Value.absent(),
     this.notes = const Value.absent(),
@@ -1110,6 +1150,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     this.id = const Value.absent(),
     required String syncId,
     this.googleCalendarEventId = const Value.absent(),
+    this.workerId = const Value.absent(),
     required int clientId,
     required String title,
     this.notes = const Value.absent(),
@@ -1128,6 +1169,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     Expression<int>? id,
     Expression<String>? syncId,
     Expression<String>? googleCalendarEventId,
+    Expression<String>? workerId,
     Expression<int>? clientId,
     Expression<String>? title,
     Expression<String>? notes,
@@ -1142,6 +1184,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
       if (syncId != null) 'sync_id': syncId,
       if (googleCalendarEventId != null)
         'google_calendar_event_id': googleCalendarEventId,
+      if (workerId != null) 'worker_id': workerId,
       if (clientId != null) 'client_id': clientId,
       if (title != null) 'title': title,
       if (notes != null) 'notes': notes,
@@ -1157,6 +1200,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     Value<int>? id,
     Value<String>? syncId,
     Value<String?>? googleCalendarEventId,
+    Value<String?>? workerId,
     Value<int>? clientId,
     Value<String>? title,
     Value<String?>? notes,
@@ -1171,6 +1215,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
       syncId: syncId ?? this.syncId,
       googleCalendarEventId:
           googleCalendarEventId ?? this.googleCalendarEventId,
+      workerId: workerId ?? this.workerId,
       clientId: clientId ?? this.clientId,
       title: title ?? this.title,
       notes: notes ?? this.notes,
@@ -1195,6 +1240,9 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
       map['google_calendar_event_id'] = Variable<String>(
         googleCalendarEventId.value,
       );
+    }
+    if (workerId.present) {
+      map['worker_id'] = Variable<String>(workerId.value);
     }
     if (clientId.present) {
       map['client_id'] = Variable<int>(clientId.value);
@@ -1229,6 +1277,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
           ..write('id: $id, ')
           ..write('syncId: $syncId, ')
           ..write('googleCalendarEventId: $googleCalendarEventId, ')
+          ..write('workerId: $workerId, ')
           ..write('clientId: $clientId, ')
           ..write('title: $title, ')
           ..write('notes: $notes, ')
@@ -2598,6 +2647,44 @@ class $AppSettingsTable extends AppSettings
     requiredDuringInsert: false,
     defaultValue: const Constant('{}'),
   );
+  static const VerificationMeta _nonWorkingPeriodsJsonMeta =
+      const VerificationMeta('nonWorkingPeriodsJson');
+  @override
+  late final GeneratedColumn<String> nonWorkingPeriodsJson =
+      GeneratedColumn<String>(
+        'non_working_periods_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
+  static const VerificationMeta _multiWorkerEnabledMeta =
+      const VerificationMeta('multiWorkerEnabled');
+  @override
+  late final GeneratedColumn<bool> multiWorkerEnabled = GeneratedColumn<bool>(
+    'multi_worker_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("multi_worker_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _workersJsonMeta = const VerificationMeta(
+    'workersJson',
+  );
+  @override
+  late final GeneratedColumn<String> workersJson = GeneratedColumn<String>(
+    'workers_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -2616,6 +2703,9 @@ class $AppSettingsTable extends AppSettings
     clientLabelSingular,
     servicesJson,
     scheduleJson,
+    nonWorkingPeriodsJson,
+    multiWorkerEnabled,
+    workersJson,
     updatedAt,
   ];
   @override
@@ -2669,6 +2759,33 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('non_working_periods_json')) {
+      context.handle(
+        _nonWorkingPeriodsJsonMeta,
+        nonWorkingPeriodsJson.isAcceptableOrUnknown(
+          data['non_working_periods_json']!,
+          _nonWorkingPeriodsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('multi_worker_enabled')) {
+      context.handle(
+        _multiWorkerEnabledMeta,
+        multiWorkerEnabled.isAcceptableOrUnknown(
+          data['multi_worker_enabled']!,
+          _multiWorkerEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('workers_json')) {
+      context.handle(
+        _workersJsonMeta,
+        workersJson.isAcceptableOrUnknown(
+          data['workers_json']!,
+          _workersJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -2706,6 +2823,18 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.string,
         data['${effectivePrefix}schedule_json'],
       )!,
+      nonWorkingPeriodsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}non_working_periods_json'],
+      )!,
+      multiWorkerEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}multi_worker_enabled'],
+      )!,
+      workersJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}workers_json'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -2726,6 +2855,9 @@ class AppSettingsRecord extends DataClass
   final String clientLabelSingular;
   final String servicesJson;
   final String scheduleJson;
+  final String nonWorkingPeriodsJson;
+  final bool multiWorkerEnabled;
+  final String workersJson;
   final DateTime updatedAt;
   const AppSettingsRecord({
     required this.id,
@@ -2733,6 +2865,9 @@ class AppSettingsRecord extends DataClass
     required this.clientLabelSingular,
     required this.servicesJson,
     required this.scheduleJson,
+    required this.nonWorkingPeriodsJson,
+    required this.multiWorkerEnabled,
+    required this.workersJson,
     required this.updatedAt,
   });
   @override
@@ -2743,6 +2878,9 @@ class AppSettingsRecord extends DataClass
     map['client_label_singular'] = Variable<String>(clientLabelSingular);
     map['services_json'] = Variable<String>(servicesJson);
     map['schedule_json'] = Variable<String>(scheduleJson);
+    map['non_working_periods_json'] = Variable<String>(nonWorkingPeriodsJson);
+    map['multi_worker_enabled'] = Variable<bool>(multiWorkerEnabled);
+    map['workers_json'] = Variable<String>(workersJson);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -2754,6 +2892,9 @@ class AppSettingsRecord extends DataClass
       clientLabelSingular: Value(clientLabelSingular),
       servicesJson: Value(servicesJson),
       scheduleJson: Value(scheduleJson),
+      nonWorkingPeriodsJson: Value(nonWorkingPeriodsJson),
+      multiWorkerEnabled: Value(multiWorkerEnabled),
+      workersJson: Value(workersJson),
       updatedAt: Value(updatedAt),
     );
   }
@@ -2771,6 +2912,11 @@ class AppSettingsRecord extends DataClass
       ),
       servicesJson: serializer.fromJson<String>(json['servicesJson']),
       scheduleJson: serializer.fromJson<String>(json['scheduleJson']),
+      nonWorkingPeriodsJson: serializer.fromJson<String>(
+        json['nonWorkingPeriodsJson'],
+      ),
+      multiWorkerEnabled: serializer.fromJson<bool>(json['multiWorkerEnabled']),
+      workersJson: serializer.fromJson<String>(json['workersJson']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -2783,6 +2929,9 @@ class AppSettingsRecord extends DataClass
       'clientLabelSingular': serializer.toJson<String>(clientLabelSingular),
       'servicesJson': serializer.toJson<String>(servicesJson),
       'scheduleJson': serializer.toJson<String>(scheduleJson),
+      'nonWorkingPeriodsJson': serializer.toJson<String>(nonWorkingPeriodsJson),
+      'multiWorkerEnabled': serializer.toJson<bool>(multiWorkerEnabled),
+      'workersJson': serializer.toJson<String>(workersJson),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -2793,6 +2942,9 @@ class AppSettingsRecord extends DataClass
     String? clientLabelSingular,
     String? servicesJson,
     String? scheduleJson,
+    String? nonWorkingPeriodsJson,
+    bool? multiWorkerEnabled,
+    String? workersJson,
     DateTime? updatedAt,
   }) => AppSettingsRecord(
     id: id ?? this.id,
@@ -2800,6 +2952,9 @@ class AppSettingsRecord extends DataClass
     clientLabelSingular: clientLabelSingular ?? this.clientLabelSingular,
     servicesJson: servicesJson ?? this.servicesJson,
     scheduleJson: scheduleJson ?? this.scheduleJson,
+    nonWorkingPeriodsJson: nonWorkingPeriodsJson ?? this.nonWorkingPeriodsJson,
+    multiWorkerEnabled: multiWorkerEnabled ?? this.multiWorkerEnabled,
+    workersJson: workersJson ?? this.workersJson,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   AppSettingsRecord copyWithCompanion(AppSettingsCompanion data) {
@@ -2817,6 +2972,15 @@ class AppSettingsRecord extends DataClass
       scheduleJson: data.scheduleJson.present
           ? data.scheduleJson.value
           : this.scheduleJson,
+      nonWorkingPeriodsJson: data.nonWorkingPeriodsJson.present
+          ? data.nonWorkingPeriodsJson.value
+          : this.nonWorkingPeriodsJson,
+      multiWorkerEnabled: data.multiWorkerEnabled.present
+          ? data.multiWorkerEnabled.value
+          : this.multiWorkerEnabled,
+      workersJson: data.workersJson.present
+          ? data.workersJson.value
+          : this.workersJson,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -2829,6 +2993,9 @@ class AppSettingsRecord extends DataClass
           ..write('clientLabelSingular: $clientLabelSingular, ')
           ..write('servicesJson: $servicesJson, ')
           ..write('scheduleJson: $scheduleJson, ')
+          ..write('nonWorkingPeriodsJson: $nonWorkingPeriodsJson, ')
+          ..write('multiWorkerEnabled: $multiWorkerEnabled, ')
+          ..write('workersJson: $workersJson, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -2841,6 +3008,9 @@ class AppSettingsRecord extends DataClass
     clientLabelSingular,
     servicesJson,
     scheduleJson,
+    nonWorkingPeriodsJson,
+    multiWorkerEnabled,
+    workersJson,
     updatedAt,
   );
   @override
@@ -2852,6 +3022,9 @@ class AppSettingsRecord extends DataClass
           other.clientLabelSingular == this.clientLabelSingular &&
           other.servicesJson == this.servicesJson &&
           other.scheduleJson == this.scheduleJson &&
+          other.nonWorkingPeriodsJson == this.nonWorkingPeriodsJson &&
+          other.multiWorkerEnabled == this.multiWorkerEnabled &&
+          other.workersJson == this.workersJson &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -2861,6 +3034,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
   final Value<String> clientLabelSingular;
   final Value<String> servicesJson;
   final Value<String> scheduleJson;
+  final Value<String> nonWorkingPeriodsJson;
+  final Value<bool> multiWorkerEnabled;
+  final Value<String> workersJson;
   final Value<DateTime> updatedAt;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
@@ -2868,6 +3044,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
     this.clientLabelSingular = const Value.absent(),
     this.servicesJson = const Value.absent(),
     this.scheduleJson = const Value.absent(),
+    this.nonWorkingPeriodsJson = const Value.absent(),
+    this.multiWorkerEnabled = const Value.absent(),
+    this.workersJson = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
   AppSettingsCompanion.insert({
@@ -2876,6 +3055,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
     this.clientLabelSingular = const Value.absent(),
     this.servicesJson = const Value.absent(),
     this.scheduleJson = const Value.absent(),
+    this.nonWorkingPeriodsJson = const Value.absent(),
+    this.multiWorkerEnabled = const Value.absent(),
+    this.workersJson = const Value.absent(),
     required DateTime updatedAt,
   }) : updatedAt = Value(updatedAt);
   static Insertable<AppSettingsRecord> custom({
@@ -2884,6 +3066,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
     Expression<String>? clientLabelSingular,
     Expression<String>? servicesJson,
     Expression<String>? scheduleJson,
+    Expression<String>? nonWorkingPeriodsJson,
+    Expression<bool>? multiWorkerEnabled,
+    Expression<String>? workersJson,
     Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
@@ -2893,6 +3078,11 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
         'client_label_singular': clientLabelSingular,
       if (servicesJson != null) 'services_json': servicesJson,
       if (scheduleJson != null) 'schedule_json': scheduleJson,
+      if (nonWorkingPeriodsJson != null)
+        'non_working_periods_json': nonWorkingPeriodsJson,
+      if (multiWorkerEnabled != null)
+        'multi_worker_enabled': multiWorkerEnabled,
+      if (workersJson != null) 'workers_json': workersJson,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
@@ -2903,6 +3093,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
     Value<String>? clientLabelSingular,
     Value<String>? servicesJson,
     Value<String>? scheduleJson,
+    Value<String>? nonWorkingPeriodsJson,
+    Value<bool>? multiWorkerEnabled,
+    Value<String>? workersJson,
     Value<DateTime>? updatedAt,
   }) {
     return AppSettingsCompanion(
@@ -2911,6 +3104,10 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
       clientLabelSingular: clientLabelSingular ?? this.clientLabelSingular,
       servicesJson: servicesJson ?? this.servicesJson,
       scheduleJson: scheduleJson ?? this.scheduleJson,
+      nonWorkingPeriodsJson:
+          nonWorkingPeriodsJson ?? this.nonWorkingPeriodsJson,
+      multiWorkerEnabled: multiWorkerEnabled ?? this.multiWorkerEnabled,
+      workersJson: workersJson ?? this.workersJson,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -2935,6 +3132,17 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
     if (scheduleJson.present) {
       map['schedule_json'] = Variable<String>(scheduleJson.value);
     }
+    if (nonWorkingPeriodsJson.present) {
+      map['non_working_periods_json'] = Variable<String>(
+        nonWorkingPeriodsJson.value,
+      );
+    }
+    if (multiWorkerEnabled.present) {
+      map['multi_worker_enabled'] = Variable<bool>(multiWorkerEnabled.value);
+    }
+    if (workersJson.present) {
+      map['workers_json'] = Variable<String>(workersJson.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -2949,6 +3157,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRecord> {
           ..write('clientLabelSingular: $clientLabelSingular, ')
           ..write('servicesJson: $servicesJson, ')
           ..write('scheduleJson: $scheduleJson, ')
+          ..write('nonWorkingPeriodsJson: $nonWorkingPeriodsJson, ')
+          ..write('multiWorkerEnabled: $multiWorkerEnabled, ')
+          ..write('workersJson: $workersJson, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -3482,6 +3693,7 @@ typedef $$AppointmentsTableCreateCompanionBuilder =
       Value<int> id,
       required String syncId,
       Value<String?> googleCalendarEventId,
+      Value<String?> workerId,
       required int clientId,
       required String title,
       Value<String?> notes,
@@ -3496,6 +3708,7 @@ typedef $$AppointmentsTableUpdateCompanionBuilder =
       Value<int> id,
       Value<String> syncId,
       Value<String?> googleCalendarEventId,
+      Value<String?> workerId,
       Value<int> clientId,
       Value<String> title,
       Value<String?> notes,
@@ -3549,6 +3762,11 @@ class $$AppointmentsTableFilterComposer
 
   ColumnFilters<String> get googleCalendarEventId => $composableBuilder(
     column: $table.googleCalendarEventId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get workerId => $composableBuilder(
+    column: $table.workerId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3635,6 +3853,11 @@ class $$AppointmentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get workerId => $composableBuilder(
+    column: $table.workerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get title => $composableBuilder(
     column: $table.title,
     builder: (column) => ColumnOrderings(column),
@@ -3713,6 +3936,9 @@ class $$AppointmentsTableAnnotationComposer
     column: $table.googleCalendarEventId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get workerId =>
+      $composableBuilder(column: $table.workerId, builder: (column) => column);
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
@@ -3796,6 +4022,7 @@ class $$AppointmentsTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<String> syncId = const Value.absent(),
                 Value<String?> googleCalendarEventId = const Value.absent(),
+                Value<String?> workerId = const Value.absent(),
                 Value<int> clientId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
@@ -3808,6 +4035,7 @@ class $$AppointmentsTableTableManager
                 id: id,
                 syncId: syncId,
                 googleCalendarEventId: googleCalendarEventId,
+                workerId: workerId,
                 clientId: clientId,
                 title: title,
                 notes: notes,
@@ -3822,6 +4050,7 @@ class $$AppointmentsTableTableManager
                 Value<int> id = const Value.absent(),
                 required String syncId,
                 Value<String?> googleCalendarEventId = const Value.absent(),
+                Value<String?> workerId = const Value.absent(),
                 required int clientId,
                 required String title,
                 Value<String?> notes = const Value.absent(),
@@ -3834,6 +4063,7 @@ class $$AppointmentsTableTableManager
                 id: id,
                 syncId: syncId,
                 googleCalendarEventId: googleCalendarEventId,
+                workerId: workerId,
                 clientId: clientId,
                 title: title,
                 notes: notes,
@@ -4753,6 +4983,9 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<String> clientLabelSingular,
       Value<String> servicesJson,
       Value<String> scheduleJson,
+      Value<String> nonWorkingPeriodsJson,
+      Value<bool> multiWorkerEnabled,
+      Value<String> workersJson,
       required DateTime updatedAt,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
@@ -4762,6 +4995,9 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<String> clientLabelSingular,
       Value<String> servicesJson,
       Value<String> scheduleJson,
+      Value<String> nonWorkingPeriodsJson,
+      Value<bool> multiWorkerEnabled,
+      Value<String> workersJson,
       Value<DateTime> updatedAt,
     });
 
@@ -4796,6 +5032,21 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<String> get scheduleJson => $composableBuilder(
     column: $table.scheduleJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nonWorkingPeriodsJson => $composableBuilder(
+    column: $table.nonWorkingPeriodsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get multiWorkerEnabled => $composableBuilder(
+    column: $table.multiWorkerEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get workersJson => $composableBuilder(
+    column: $table.workersJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4839,6 +5090,21 @@ class $$AppSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get nonWorkingPeriodsJson => $composableBuilder(
+    column: $table.nonWorkingPeriodsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get multiWorkerEnabled => $composableBuilder(
+    column: $table.multiWorkerEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get workersJson => $composableBuilder(
+    column: $table.workersJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -4874,6 +5140,21 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<String> get scheduleJson => $composableBuilder(
     column: $table.scheduleJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nonWorkingPeriodsJson => $composableBuilder(
+    column: $table.nonWorkingPeriodsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get multiWorkerEnabled => $composableBuilder(
+    column: $table.multiWorkerEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get workersJson => $composableBuilder(
+    column: $table.workersJson,
     builder: (column) => column,
   );
 
@@ -4917,6 +5198,9 @@ class $$AppSettingsTableTableManager
                 Value<String> clientLabelSingular = const Value.absent(),
                 Value<String> servicesJson = const Value.absent(),
                 Value<String> scheduleJson = const Value.absent(),
+                Value<String> nonWorkingPeriodsJson = const Value.absent(),
+                Value<bool> multiWorkerEnabled = const Value.absent(),
+                Value<String> workersJson = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
@@ -4924,6 +5208,9 @@ class $$AppSettingsTableTableManager
                 clientLabelSingular: clientLabelSingular,
                 servicesJson: servicesJson,
                 scheduleJson: scheduleJson,
+                nonWorkingPeriodsJson: nonWorkingPeriodsJson,
+                multiWorkerEnabled: multiWorkerEnabled,
+                workersJson: workersJson,
                 updatedAt: updatedAt,
               ),
           createCompanionCallback:
@@ -4933,6 +5220,9 @@ class $$AppSettingsTableTableManager
                 Value<String> clientLabelSingular = const Value.absent(),
                 Value<String> servicesJson = const Value.absent(),
                 Value<String> scheduleJson = const Value.absent(),
+                Value<String> nonWorkingPeriodsJson = const Value.absent(),
+                Value<bool> multiWorkerEnabled = const Value.absent(),
+                Value<String> workersJson = const Value.absent(),
                 required DateTime updatedAt,
               }) => AppSettingsCompanion.insert(
                 id: id,
@@ -4940,6 +5230,9 @@ class $$AppSettingsTableTableManager
                 clientLabelSingular: clientLabelSingular,
                 servicesJson: servicesJson,
                 scheduleJson: scheduleJson,
+                nonWorkingPeriodsJson: nonWorkingPeriodsJson,
+                multiWorkerEnabled: multiWorkerEnabled,
+                workersJson: workersJson,
                 updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0

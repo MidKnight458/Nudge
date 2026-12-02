@@ -197,6 +197,7 @@ class LocalAppointmentsDatasource {
           .insert(
             AppointmentsCompanion.insert(
               syncId: generateAppointmentSyncId(),
+              workerId: Value(_nullIfEmpty(input.workerId)),
               clientId: clientId,
               title: input.title.trim(),
               notes: Value(
@@ -239,6 +240,7 @@ class LocalAppointmentsDatasource {
         _db.appointments,
       )..where((a) => a.id.equals(existing.id))).write(
         AppointmentsCompanion(
+          workerId: Value(_nullIfEmpty(input.workerId)),
           clientId: Value(clientId),
           title: Value(input.title.trim()),
           notes: Value(
@@ -448,6 +450,7 @@ class LocalAppointmentsDatasource {
         final endUtc = _truncateUtcSeconds(doc.endTime);
         final modifiedUtc = _truncateUtcSeconds(doc.lastModified);
         final remoteNotes = _nullIfEmpty(doc.notes);
+        final remoteWorkerId = _nullIfEmpty(doc.workerId);
 
         // Guard against unique `googleCalendarEventId` constraint collisions if
         // another local record with a different `syncId` already holds this ID.
@@ -485,6 +488,7 @@ class LocalAppointmentsDatasource {
           final sameData =
               current.syncId == doc.syncId &&
               current.googleCalendarEventId == effectiveCalendarId &&
+              current.workerId == remoteWorkerId &&
               current.clientId == clientId &&
               current.title == cleanTitle &&
               current.notes == remoteNotes &&
@@ -503,6 +507,7 @@ class LocalAppointmentsDatasource {
             AppointmentsCompanion(
               syncId: Value(doc.syncId),
               googleCalendarEventId: Value(effectiveCalendarId),
+              workerId: Value(remoteWorkerId),
               clientId: Value(clientId),
               title: Value(cleanTitle),
               notes: Value(remoteNotes),
@@ -529,6 +534,7 @@ class LocalAppointmentsDatasource {
                 AppointmentsCompanion.insert(
                   syncId: doc.syncId,
                   googleCalendarEventId: Value(effectiveCalendarId),
+                  workerId: Value(remoteWorkerId),
                   clientId: clientId,
                   title: doc.title.trim(),
                   notes: Value(remoteNotes),
@@ -580,11 +586,13 @@ class LocalAppointmentsDatasource {
       );
 
       final now = DateTime.now().toUtc();
+      final decodedWorkerId = _nullIfEmpty(decoded.workerId);
       if (existing != null) {
         await (_db.update(
           _db.appointments,
         )..where((a) => a.id.equals(existing.id))).write(
           AppointmentsCompanion(
+            workerId: Value(decodedWorkerId ?? existing.workerId),
             clientId: Value(clientId),
             title: Value(decoded.title),
             notes: Value(decoded.notes),
@@ -601,6 +609,7 @@ class LocalAppointmentsDatasource {
               AppointmentsCompanion.insert(
                 syncId: 'gcal-${googleEventId.replaceAll('/', '_')}',
                 googleCalendarEventId: Value(googleEventId),
+                workerId: Value(decodedWorkerId),
                 clientId: clientId,
                 title: decoded.title,
                 notes: Value(decoded.notes),
@@ -687,6 +696,7 @@ class LocalAppointmentsDatasource {
       id: appointment.id,
       syncId: appointment.syncId,
       googleCalendarEventId: appointment.googleCalendarEventId,
+      workerId: appointment.workerId,
       clientId: client.id,
       clientName: client.name,
       clientRawPhone: client.rawPhone,
@@ -749,19 +759,23 @@ class LocalAppointmentsDatasource {
 
   /// Watches all appointments for the earliest future day strictly after [afterDay].
   Stream<({DateTime? date, List<AppointmentEntity> appointments})>
-  watchNextUpcomingDayAppointments(DateTime afterDay) {
+  watchNextUpcomingDayAppointments(DateTime afterDay, {String? workerId}) {
     final localAfter = afterDay.toLocal();
     final nextDayStart = DateTime(
       localAfter.year,
       localAfter.month,
       localAfter.day + 1,
     );
+    final cleanWorkerId = workerId?.trim();
     final query = _baseJoinedQuery()
       ..where(
         _db.appointments.syncStatus
                 .equals(AppConstants.syncStatusPendingDelete)
                 .not() &
-            _db.appointments.startTime.isBiggerOrEqualValue(nextDayStart),
+            _db.appointments.startTime.isBiggerOrEqualValue(nextDayStart) &
+            (cleanWorkerId != null && cleanWorkerId.isNotEmpty
+                ? _db.appointments.workerId.equals(cleanWorkerId)
+                : const Constant(true)),
       )
       ..orderBy([
         OrderingTerm.asc(_db.appointments.startTime),

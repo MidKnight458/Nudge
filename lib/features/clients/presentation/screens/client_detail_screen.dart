@@ -834,20 +834,30 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                         Column(
                           children: appointments
                               .map((AppointmentEntity appt) {
+                                final worker =
+                                    (prefs != null && prefs.isMultiWorkerActive)
+                                    ? prefs.workerById(appt.workerId)
+                                    : null;
                                 return ListTile(
                                   contentPadding: EdgeInsets.zero,
                                   leading: Icon(
                                     appt.reminderSent
                                         ? Icons.done_all_rounded
                                         : Icons.event_note_outlined,
-                                    color: appt.reminderSent
-                                        ? colorScheme.tertiary
-                                        : colorScheme.primary,
+                                    color: worker != null
+                                        ? Color(worker.colorValue)
+                                        : (appt.reminderSent
+                                              ? colorScheme.tertiary
+                                              : colorScheme.primary),
                                   ),
                                   title: Text(appt.title),
                                   subtitle: Text(
-                                    '${DateFormatters.formatShortDate(appt.startTime)} · '
-                                    '${DateFormatters.formatTimeRange(appt.startTime, appt.endTime)}',
+                                    worker != null
+                                        ? '${DateFormatters.formatShortDate(appt.startTime)} · '
+                                              '${DateFormatters.formatTimeRange(appt.startTime, appt.endTime)} · '
+                                              '${worker.name}'
+                                        : '${DateFormatters.formatShortDate(appt.startTime)} · '
+                                              '${DateFormatters.formatTimeRange(appt.startTime, appt.endTime)}',
                                   ),
                                   trailing: const Icon(
                                     Icons.chevron_right_rounded,

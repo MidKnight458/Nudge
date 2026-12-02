@@ -9,6 +9,7 @@ import 'package:nudge/features/appointments/data/local_appointments_datasource.d
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Offline-first repository backed by Drift SQLite, Cloud Firestore
 /// (real-time multi-device source of truth), and Google Calendar mirroring.
@@ -19,12 +20,14 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     required FirestoreSyncDatasource firestoreDatasource,
     required ConnectivityService connectivityService,
     required AuthRepository authRepository,
+    Future<AppPreferencesEntity> Function()? preferencesProvider,
     DateTime Function()? nowProvider,
   }) : _local = localDatasource,
        _calendar = remoteDatasource,
        _firestore = firestoreDatasource,
        _connectivity = connectivityService,
        _auth = authRepository,
+       _loadPreferences = preferencesProvider,
        _now = nowProvider ?? DateTime.now;
 
   final LocalAppointmentsDatasource _local;
@@ -32,6 +35,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
   final FirestoreSyncDatasource _firestore;
   final ConnectivityService _connectivity;
   final AuthRepository _auth;
+  final Future<AppPreferencesEntity> Function()? _loadPreferences;
   final DateTime Function() _now;
 
   Future<SyncResult>? _inFlightSync;
@@ -63,8 +67,11 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
 
   @override
   Stream<({DateTime? date, List<AppointmentEntity> appointments})>
-  watchNextUpcomingDayAppointments(DateTime afterDay) {
-    return _local.watchNextUpcomingDayAppointments(afterDay);
+  watchNextUpcomingDayAppointments(DateTime afterDay, {String? workerId}) {
+    return _local.watchNextUpcomingDayAppointments(
+      afterDay,
+      workerId: workerId,
+    );
   }
 
   @override
@@ -254,6 +261,8 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     String? calendarWarning;
 
     try {
+      final prefs = await _loadPreferencesSafely();
+
       // 0. Proactively ensure dedicated secondary "Nudge" Google Calendar exists.
       try {
         await _calendar.ensureNudgeCalendar(requestScopeIfNeeded: interactive);
@@ -286,6 +295,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
             final mirrored = await _mirrorUpsertToCalendar(
               item,
               requestScopeIfNeeded: interactive,
+              cachedPrefs: prefs,
             );
             calendarWarning ??= mirrored.warning;
             await _firestore.upsertAppointment(
@@ -314,6 +324,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
             final mirrored = await _mirrorUpsertToCalendar(
               item,
               requestScopeIfNeeded: interactive,
+              cachedPrefs: prefs,
             );
             calendarWarning ??= mirrored.warning;
             await _firestore.upsertAppointment(
@@ -361,6 +372,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
           final mirrored = await _mirrorUpsertToCalendar(
             effective,
             requestScopeIfNeeded: interactive,
+            cachedPrefs: prefs,
           );
           calendarWarning ??= mirrored.warning;
           effective = mirrored.entity;
@@ -392,6 +404,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
       final verification = await _reconcileScheduledCalendarEvents(
         userId: user.id,
         interactive: interactive,
+        cachedPrefs: prefs,
       );
       calendarBackfilled = verification.backfilled;
       calendarWarning ??= verification.warning;
@@ -418,6 +431,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
   _reconcileScheduledCalendarEvents({
     required String userId,
     required bool interactive,
+    AppPreferencesEntity? cachedPrefs,
   }) async {
     final nowLocal = _now().toLocal();
     final verificationStart = DateTime(
@@ -476,6 +490,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
 
     var backfilled = 0;
     String? warning;
+    final resolvedPrefs = cachedPrefs ?? await _loadPreferencesSafely();
 
     for (final appt in candidatesToVerify) {
       try {
@@ -487,6 +502,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
           remoteById: remoteById,
           remoteBySyncId: remoteBySyncId,
           claimedEventIds: claimedEventIds,
+          cachedPrefs: resolvedPrefs,
         );
         if (updated) {
           backfilled++;
@@ -515,10 +531,13 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     required Map<String, CalendarRemoteEvent> remoteById,
     required Map<String, CalendarRemoteEvent> remoteBySyncId,
     required Set<String> claimedEventIds,
+    AppPreferencesEntity? cachedPrefs,
   }) async {
+    final worker = _resolveWorkerForCalendar(appt, prefs: cachedPrefs);
     final expectedSummary = CalendarEventMetadataCodec.buildEventSummary(
       title: appt.title,
       clientName: appt.clientName,
+      workerName: worker.name,
     );
     final existingId = appt.googleCalendarEventId?.trim();
 
@@ -526,8 +545,18 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
         existingId.isNotEmpty &&
         remoteById.containsKey(existingId)) {
       final remoteEvent = remoteById[existingId]!;
-      if (_calendarEventNeedsPatch(remoteEvent, appt, expectedSummary)) {
-        await _calendar.patchEvent(appt, requestScopeIfNeeded: interactive);
+      if (_calendarEventNeedsPatch(
+        remoteEvent,
+        appt,
+        expectedSummary,
+        expectedColorId: worker.colorId,
+      )) {
+        await _calendar.patchEvent(
+          appt,
+          requestScopeIfNeeded: interactive,
+          workerName: worker.name,
+          workerColorId: worker.colorId,
+        );
         return true;
       }
       return false;
@@ -548,10 +577,17 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
         appt: appt,
         eventId: matchedRemote.id,
       );
-      if (_calendarEventNeedsPatch(matchedRemote, appt, expectedSummary)) {
+      if (_calendarEventNeedsPatch(
+        matchedRemote,
+        appt,
+        expectedSummary,
+        expectedColorId: worker.colorId,
+      )) {
         await _calendar.patchEvent(
           appt.copyWith(googleCalendarEventId: matchedRemote.id),
           requestScopeIfNeeded: interactive,
+          workerName: worker.name,
+          workerColorId: worker.colorId,
         );
         return true;
       }
@@ -567,6 +603,8 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     final newEventId = await _calendar.insertEvent(
       appt,
       requestScopeIfNeeded: interactive,
+      workerName: worker.name,
+      workerColorId: worker.colorId,
     );
     claimedEventIds.add(newEventId);
     final syntheticRemote = CalendarRemoteEvent(
@@ -576,6 +614,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
       startTime: appt.startTime,
       endTime: appt.endTime,
       nudgeSyncId: appt.syncId,
+      colorId: worker.colorId,
     );
     remoteById[newEventId] = syntheticRemote;
     remoteBySyncId[appt.syncId] = syntheticRemote;
@@ -621,9 +660,15 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
   bool _calendarEventNeedsPatch(
     CalendarRemoteEvent remoteEvent,
     AppointmentEntity appt,
-    String expectedSummary,
-  ) {
-    return remoteEvent.summary != expectedSummary ||
+    String expectedSummary, {
+    String? expectedColorId,
+  }) {
+    final colorMismatch =
+        expectedColorId != null &&
+        expectedColorId.isNotEmpty &&
+        remoteEvent.colorId != expectedColorId;
+    return colorMismatch ||
+        remoteEvent.summary != expectedSummary ||
         remoteEvent.startTime == null ||
         remoteEvent.endTime == null ||
         !_sameUnixSecond(remoteEvent.startTime!, appt.startTime) ||
@@ -665,16 +710,47 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     return completer.future;
   }
 
+  Future<AppPreferencesEntity?> _loadPreferencesSafely() async {
+    final provider = _loadPreferences;
+    if (provider == null) {
+      return null;
+    }
+    try {
+      return await provider();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ({String? name, String? colorId}) _resolveWorkerForCalendar(
+    AppointmentEntity appt, {
+    AppPreferencesEntity? prefs,
+  }) {
+    if (prefs == null || !prefs.isMultiWorkerActive) {
+      return (name: null, colorId: null);
+    }
+    final worker = prefs.workerById(appt.workerId);
+    if (worker == null) {
+      return (name: null, colorId: null);
+    }
+    return (name: worker.name, colorId: worker.colorId);
+  }
+
   Future<({AppointmentEntity entity, String? warning})> _mirrorUpsertToCalendar(
     AppointmentEntity entity, {
     bool requestScopeIfNeeded = false,
+    AppPreferencesEntity? cachedPrefs,
   }) async {
     try {
+      final prefs = cachedPrefs ?? await _loadPreferencesSafely();
+      final worker = _resolveWorkerForCalendar(entity, prefs: prefs);
       final eventId = entity.googleCalendarEventId;
       if (eventId == null || eventId.isEmpty) {
         final remoteId = await _calendar.insertEvent(
           entity,
           requestScopeIfNeeded: requestScopeIfNeeded,
+          workerName: worker.name,
+          workerColorId: worker.colorId,
         );
         return (
           entity: entity.copyWith(googleCalendarEventId: remoteId),
@@ -686,6 +762,8 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
         await _calendar.patchEvent(
           entity,
           requestScopeIfNeeded: requestScopeIfNeeded,
+          workerName: worker.name,
+          workerColorId: worker.colorId,
         );
         return (entity: entity, warning: null);
       } on calendar.DetailedApiRequestError catch (error) {
@@ -693,6 +771,8 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
           final remoteId = await _calendar.insertEvent(
             entity,
             requestScopeIfNeeded: requestScopeIfNeeded,
+            workerName: worker.name,
+            workerColorId: worker.colorId,
           );
           return (
             entity: entity.copyWith(googleCalendarEventId: remoteId),

@@ -9,6 +9,8 @@ import 'package:nudge/features/appointments/domain/entities/appointment_entity.d
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
+import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Expressive bottom sheet listing all appointments for tomorrow so the user
 /// can dispatch WhatsApp confirmations or undo accidental confirmations.
@@ -30,6 +32,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final tomorrowAsync = ref.watch(tomorrowAppointmentsProvider);
+    final prefs = ref.watch(appPreferencesProvider).valueOrNull;
     final templateBody = ref.watch(responseTemplateBodyProvider);
     final tomorrowDate = DateFormatters.tomorrowRange().start;
 
@@ -178,8 +181,13 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                         }
 
                         final appointment = appointments[index - 1];
+                        final assignedWorker =
+                            (prefs != null && prefs.isMultiWorkerActive)
+                            ? prefs.workerById(appointment.workerId)
+                            : null;
                         return _TomorrowConfirmationItem(
                           appointment: appointment,
+                          worker: assignedWorker,
                           onUnconfirmTap: () async {
                             await HapticFeedback.lightImpact();
                             await ref
@@ -218,11 +226,13 @@ class _TomorrowConfirmationItem extends StatelessWidget {
     required this.appointment,
     required this.onSendTap,
     required this.onUnconfirmTap,
+    this.worker,
   });
 
   final AppointmentEntity appointment;
   final VoidCallback onSendTap;
   final VoidCallback onUnconfirmTap;
+  final WorkerProfile? worker;
 
   @override
   Widget build(BuildContext context) {
@@ -268,6 +278,33 @@ class _TomorrowConfirmationItem extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium,
                   ),
+                  if (worker != null) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(worker!.colorValue),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            worker!.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 2),
                   Text(
                     hasPhone

@@ -8,6 +8,7 @@ class AppointmentInput {
     required this.clientRawPhone,
     required this.clientPhoneE164,
     this.clientGoogleContactId,
+    this.workerId,
     required this.title,
     this.notes,
     required this.startTime,
@@ -18,6 +19,7 @@ class AppointmentInput {
   final String clientRawPhone;
   final String clientPhoneE164;
   final String? clientGoogleContactId;
+  final String? workerId;
   final String title;
   final String? notes;
   final DateTime startTime;
@@ -69,7 +71,7 @@ abstract interface class AppointmentsRepository {
   );
 
   Stream<({DateTime? date, List<AppointmentEntity> appointments})>
-  watchNextUpcomingDayAppointments(DateTime afterDay);
+  watchNextUpcomingDayAppointments(DateTime afterDay, {String? workerId});
 
   Stream<List<AppointmentEntity>> watchAllActiveAppointments();
 

@@ -157,6 +157,7 @@ class ClientsRepository {
               id: appt.id,
               syncId: appt.syncId,
               googleCalendarEventId: appt.googleCalendarEventId,
+              workerId: appt.workerId,
               clientId: client.id,
               clientName: client.name,
               clientRawPhone: client.rawPhone,

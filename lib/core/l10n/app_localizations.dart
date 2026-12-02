@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Bilingual (`es` & `en`) UI localizations driven by the device locale.
 /// User-customized domain fields (labels, services, schedules, notes, saved
@@ -796,6 +797,101 @@ class AppLocalizations {
   String get attachmentSavedLocallyPendingSync => isEnglish
       ? 'File saved on this device; will upload on next sync.'
       : 'Archivo guardado en el dispositivo; se subirá al sincronizar.';
+
+  // Vacations & non-working days
+  String get nonWorkingSectionTitle => isEnglish
+      ? 'Vacations & non-working days'
+      : 'Vacaciones y días inhábiles';
+  String get nonWorkingSectionSubtitle => isEnglish
+      ? 'Mark holidays or vacation ranges. Those dates look grayed out in the calendar, though you can still schedule appointments.'
+      : 'Marca festivos o periodos vacacionales. Esos días aparecerán atenuados en el calendario, aunque podrás seguir agendando citas.';
+  String get noNonWorkingPeriodsMessage => isEnglish
+      ? 'No vacations or non-working days configured yet.'
+      : 'Aún no hay vacaciones ni días inhábiles configurados.';
+  String get addNonWorkingPeriodTitle =>
+      isEnglish ? 'Add non-working period' : 'Agregar periodo inhábil';
+  String get editNonWorkingPeriodTitle =>
+      isEnglish ? 'Edit non-working period' : 'Editar periodo inhábil';
+  String get singleDayOption => isEnglish ? 'Single day' : 'Un día';
+  String get dateRangeOption =>
+      isEnglish ? 'Range / Vacation' : 'Rango / Vacaciones';
+  String get nonWorkingLabelField =>
+      isEnglish ? 'Label (optional)' : 'Etiqueta (opcional)';
+  String get nonWorkingLabelHint =>
+      isEnglish ? 'e.g. Vacation, Holiday' : 'Ej. Vacaciones, Festivo';
+  String get dateFieldLabel => isEnglish ? 'Date' : 'Fecha';
+  String fromDateChip(String date) =>
+      isEnglish ? 'From: $date' : 'Desde: $date';
+  String toDateChip(String date) => isEnglish ? 'To: $date' : 'Hasta: $date';
+  String get pickDateRangeButton =>
+      isEnglish ? 'Pick date range' : 'Elegir rango en calendario';
+  String get nonWorkingDefaultLabel =>
+      isEnglish ? 'Non-working day' : 'Día inhábil';
+  String nonWorkingBannerTitle(String label) => label.trim().isNotEmpty
+      ? '$nonWorkingDefaultLabel · ${label.trim()}'
+      : nonWorkingDefaultLabel;
+  String get nonWorkingBannerSubtitle => isEnglish
+      ? 'Grayed out as non-working, yet you can still schedule appointments if needed.'
+      : 'Día marcado como inhábil, aunque aún puedes agendar citas si lo deseas.';
+  String get nonWorkingFormNotice => isEnglish
+      ? 'Non-working day — appointments can still be scheduled.'
+      : 'Día inhábil — aún puedes agendar citas.';
+  String get nonWorkingDayLegend => isEnglish
+      ? 'Non-working / vacation (still schedulable)'
+      : 'Día inhábil / vacaciones (se puede agendar)';
+
+  // Multi-worker scheduling
+  String get multiWorkerSectionTitle =>
+      isEnglish ? 'Multi-worker mode' : 'Modo multi-agente';
+  String get multiWorkerSectionSubtitle => isEnglish
+      ? 'Manage several workers/specialists with different calendar colors. Appointments for different workers can overlap at the same time.'
+      : 'Gestiona varios agentes o especialistas con distinto color en calendario. Sus horarios pueden empalmarse entre sí, pero no en el mismo agente.';
+  String get enableMultiWorkerTitle =>
+      isEnglish ? 'Enable multiple workers' : 'Activar varios agentes';
+  String get enableMultiWorkerSubtitle => isEnglish
+      ? 'Assign appointments per worker and filter the agenda by worker'
+      : 'Asigna citas por agente y filtra la agenda y colores en Google Calendar';
+  String get workerCountLabel =>
+      isEnglish ? 'Number of workers' : 'Cantidad de agentes';
+  String get addWorkerButton => isEnglish ? 'Add worker' : 'Agregar agente';
+  String get newWorkerDialogTitle => isEnglish ? 'New worker' : 'Nuevo agente';
+  String get editWorkerDialogTitle =>
+      isEnglish ? 'Edit worker' : 'Editar agente';
+  String get workerNameFieldLabel =>
+      isEnglish ? 'Worker name' : 'Nombre del agente';
+  String get workerNameFieldHint =>
+      isEnglish ? 'e.g. Dr. Anna, Chair 2' : 'Ej. Dra. Ana, Estación 2';
+  String get workerColorPickerTitle => isEnglish
+      ? 'Calendar & Google Calendar color'
+      : 'Color en calendario y Google Calendar';
+  String get deleteWorkerDialogTitle =>
+      isEnglish ? 'Delete worker' : 'Eliminar agente';
+  String deleteWorkerConfirmMessage(String name) => isEnglish
+      ? 'Remove $name from the worker list? Existing appointments will remain saved.'
+      : '¿Eliminar a $name de la lista de agentes? Las citas ya agendadas seguirán guardadas.';
+  String get decreaseWorkerCountTooltip =>
+      isEnglish ? 'Remove last worker' : 'Reducir agentes';
+  String get increaseWorkerCountTooltip =>
+      isEnglish ? 'Add worker' : 'Aumentar agentes';
+  String workerDefaultName(int index) =>
+      isEnglish ? 'Worker $index' : 'Agente $index';
+  String workerColorName(WorkerColorOption option) =>
+      isEnglish ? option.nameEn : option.nameEs;
+  String get allWorkersFilter => isEnglish ? 'All' : 'Todos';
+  String get manageWorkersTooltip =>
+      isEnglish ? 'Manage workers' : 'Gestionar agentes';
+  String get assignedWorkerLabel =>
+      isEnglish ? 'Assigned worker' : 'Agente asignado';
+  String workerOverlapError(String workerName, String timeRange) => isEnglish
+      ? '$workerName already has an appointment during this time ($timeRange). Choose another time or worker.'
+      : '$workerName ya tiene una cita en ese horario ($timeRange). Elige otro horario u otro agente.';
+  String workerOverlapInlineWarning(
+    String workerName,
+    String title,
+    String timeRange,
+  ) => isEnglish
+      ? 'Schedule conflict: $workerName already has "$title" ($timeRange).'
+      : 'Horario ocupado: $workerName ya tiene "$title" ($timeRange).';
 
   static String _capitalize(String value) {
     if (value.isEmpty) {

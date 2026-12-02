@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:googleapis/calendar/v3.dart' as calendar;
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
+import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/data/google_calendar_datasource.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
@@ -14,7 +17,13 @@ import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Sections inside [SettingsScreen] that deep-links can scroll directly into.
-enum SettingsSection { clientLabel, services, schedule }
+enum SettingsSection {
+  clientLabel,
+  workers,
+  services,
+  schedule,
+  nonWorkingDays,
+}
 
 /// Pixel Material 3 Expressive settings screen for terminology, services,
 /// available appointment time slots, dedicated calendar sharing, and WhatsApp
@@ -40,8 +49,10 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final GlobalKey _workersKey = GlobalKey();
   final GlobalKey _servicesKey = GlobalKey();
   final GlobalKey _scheduleKey = GlobalKey();
+  final GlobalKey _nonWorkingKey = GlobalKey();
   final FocusNode _pluralFocusNode = FocusNode();
 
   late final TextEditingController _pluralController;
@@ -77,8 +88,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _scrollToInitialSection() {
     final targetContext = switch (widget.initialSection) {
+      SettingsSection.workers => _workersKey.currentContext,
       SettingsSection.services => _servicesKey.currentContext,
       SettingsSection.schedule => _scheduleKey.currentContext,
+      SettingsSection.nonWorkingDays => _nonWorkingKey.currentContext,
       _ => null,
     };
     if (targetContext != null) {
@@ -331,6 +344,506 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         .saveSchedule(
           prefs.schedule.copyWith(slotMinutesFromMidnight: const <int>[]),
         );
+  }
+
+  void _triggerCalendarReconcileInBackground() {
+    final auth = ref.read(authControllerProvider);
+    final sync = ref.read(syncControllerProvider);
+    if (!auth.isSignedIn || !sync.isOnline || sync.isSyncing) {
+      return;
+    }
+    unawaited(ref.read(syncControllerProvider.notifier).syncNow(silent: true));
+  }
+
+  Future<void> _toggleMultiWorker(
+    AppPreferencesEntity prefs,
+    bool enabled,
+  ) async {
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    var workers = prefs.workers;
+    if (enabled && workers.isEmpty) {
+      workers = <WorkerProfile>[
+        WorkerProfile(
+          id: generateAppointmentSyncId(),
+          name: l10n.workerDefaultName(1),
+          colorId: WorkerColorPalette.options[0].colorId,
+        ),
+        WorkerProfile(
+          id: generateAppointmentSyncId(),
+          name: l10n.workerDefaultName(2),
+          colorId: WorkerColorPalette.options[1].colorId,
+        ),
+      ];
+    }
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveMultiWorkerSettings(enabled: enabled, workers: workers);
+    _triggerCalendarReconcileInBackground();
+  }
+
+  Future<void> _addDefaultWorker(AppPreferencesEntity prefs) async {
+    if (prefs.workers.length >= 20) {
+      return;
+    }
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    final usedColors = prefs.workers.map((WorkerProfile w) => w.colorId);
+    final nextWorker = WorkerProfile(
+      id: generateAppointmentSyncId(),
+      name: l10n.workerDefaultName(prefs.workers.length + 1),
+      colorId: WorkerColorPalette.nextUnusedColorId(usedColors),
+    );
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveMultiWorkerSettings(
+          enabled: prefs.multiWorkerEnabled,
+          workers: <WorkerProfile>[...prefs.workers, nextWorker],
+        );
+  }
+
+  Future<void> _openWorkerDialog(
+    AppPreferencesEntity prefs, {
+    WorkerProfile? existing,
+  }) async {
+    final l10n = context.l10n;
+    final nameController = TextEditingController(
+      text: existing?.name ?? l10n.workerDefaultName(prefs.workers.length + 1),
+    );
+    var selectedColorId =
+        existing?.colorId ??
+        WorkerColorPalette.nextUnusedColorId(
+          prefs.workers.map((WorkerProfile w) => w.colorId),
+        );
+
+    final saved = await showDialog<WorkerProfile>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            final theme = Theme.of(context);
+            final selectedOption = WorkerColorPalette.byColorId(
+              selectedColorId,
+            );
+            return AlertDialog(
+              title: Text(
+                existing == null
+                    ? l10n.newWorkerDialogTitle
+                    : l10n.editWorkerDialogTitle,
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        labelText: l10n.workerNameFieldLabel,
+                        hintText: l10n.workerNameFieldHint,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      l10n.workerColorPickerTitle,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.workerColorName(selectedOption),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Color(selectedOption.colorValue),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: WorkerColorPalette.options
+                          .map((WorkerColorOption option) {
+                            final selected = option.colorId == selectedColorId;
+                            return Semantics(
+                              label: l10n.workerColorName(option),
+                              selected: selected,
+                              button: true,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setDialogState(
+                                    () => selectedColorId = option.colorId,
+                                  );
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Color(option.colorValue),
+                                    border: Border.all(
+                                      color: selected
+                                          ? theme.colorScheme.onSurface
+                                          : Colors.transparent,
+                                      width: 2.5,
+                                    ),
+                                  ),
+                                  child: selected
+                                      ? const Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                          color: Colors.white,
+                                        )
+                                      : null,
+                                ),
+                              ),
+                            );
+                          })
+                          .toList(growable: false),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final trimmed = nameController.text.trim();
+                    if (trimmed.isEmpty) {
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(
+                      WorkerProfile(
+                        id: existing?.id ?? generateAppointmentSyncId(),
+                        name: trimmed,
+                        colorId: selectedColorId,
+                      ),
+                    );
+                  },
+                  child: Text(l10n.save),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameController.dispose();
+    if (saved == null) {
+      return;
+    }
+
+    final updated = <WorkerProfile>[
+      for (final item in prefs.workers)
+        if (item.id == saved.id) saved else item,
+      if (existing == null) saved,
+    ];
+    await HapticFeedback.lightImpact();
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveMultiWorkerSettings(
+          enabled: prefs.multiWorkerEnabled,
+          workers: updated,
+        );
+    if (existing != null &&
+        (existing.name != saved.name || existing.colorId != saved.colorId)) {
+      _triggerCalendarReconcileInBackground();
+    }
+  }
+
+  Future<void> _deleteWorker(
+    AppPreferencesEntity prefs,
+    WorkerProfile worker,
+  ) async {
+    if (prefs.workers.length <= 1) {
+      return;
+    }
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    if (!mounted) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: Text(l10n.deleteWorkerDialogTitle),
+          content: Text(l10n.deleteWorkerConfirmMessage(worker.name)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              ),
+              child: Text(l10n.delete),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) {
+      return;
+    }
+    final updated = prefs.workers
+        .where((WorkerProfile w) => w.id != worker.id)
+        .toList(growable: false);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveMultiWorkerSettings(
+          enabled: prefs.multiWorkerEnabled,
+          workers: updated,
+        );
+    _triggerCalendarReconcileInBackground();
+  }
+
+  Future<void> _openNonWorkingPeriodDialog(
+    AppPreferencesEntity prefs, {
+    NonWorkingPeriod? existing,
+  }) async {
+    final l10n = context.l10n;
+    final labelController = TextEditingController(text: existing?.label ?? '');
+    final today = DateFormatters.startOfDay(DateTime.now());
+    var isRange = existing != null && !existing.isSingleDay;
+    var startDate = existing?.startDateTime ?? today;
+    var endDate = existing?.endDateTime ?? today;
+
+    final saved = await showDialog<NonWorkingPeriod>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            return AlertDialog(
+              title: Text(
+                existing == null
+                    ? l10n.addNonWorkingPeriodTitle
+                    : l10n.editNonWorkingPeriodTitle,
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: Text(l10n.singleDayOption),
+                          selected: !isRange,
+                          onSelected: (_) {
+                            setDialogState(() {
+                              isRange = false;
+                              endDate = startDate;
+                            });
+                          },
+                        ),
+                        ChoiceChip(
+                          label: Text(l10n.dateRangeOption),
+                          selected: isRange,
+                          onSelected: (_) {
+                            setDialogState(() {
+                              isRange = true;
+                              if (endDate.isBefore(startDate)) {
+                                endDate = startDate;
+                              }
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: labelController,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        labelText: l10n.nonWorkingLabelField,
+                        hintText: l10n.nonWorkingLabelHint,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (!isRange)
+                      ActionChip(
+                        avatar: const Icon(
+                          Icons.calendar_today_rounded,
+                          size: 17,
+                        ),
+                        label: Text(
+                          '${l10n.dateFieldLabel}: ${DateFormatters.formatShortDate(startDate)}',
+                        ),
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: startDate,
+                            firstDate: DateTime(today.year - 1),
+                            lastDate: DateTime(today.year + 3),
+                          );
+                          if (picked != null) {
+                            final normalized = DateFormatters.startOfDay(
+                              picked,
+                            );
+                            setDialogState(() {
+                              startDate = normalized;
+                              endDate = normalized;
+                            });
+                          }
+                        },
+                      )
+                    else ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.flight_takeoff_rounded,
+                              size: 17,
+                            ),
+                            label: Text(
+                              l10n.fromDateChip(
+                                DateFormatters.formatShortDate(startDate),
+                              ),
+                            ),
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: startDate,
+                                firstDate: DateTime(today.year - 1),
+                                lastDate: DateTime(today.year + 3),
+                              );
+                              if (picked != null) {
+                                final normalized = DateFormatters.startOfDay(
+                                  picked,
+                                );
+                                setDialogState(() {
+                                  startDate = normalized;
+                                  if (endDate.isBefore(startDate)) {
+                                    endDate = startDate;
+                                  }
+                                });
+                              }
+                            },
+                          ),
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.flight_land_rounded,
+                              size: 17,
+                            ),
+                            label: Text(
+                              l10n.toDateChip(
+                                DateFormatters.formatShortDate(endDate),
+                              ),
+                            ),
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: endDate.isBefore(startDate)
+                                    ? startDate
+                                    : endDate,
+                                firstDate: startDate,
+                                lastDate: DateTime(today.year + 3),
+                              );
+                              if (picked != null) {
+                                setDialogState(
+                                  () => endDate = DateFormatters.startOfDay(
+                                    picked,
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final pickedRange = await showDateRangePicker(
+                            context: context,
+                            firstDate: DateTime(today.year - 1),
+                            lastDate: DateTime(today.year + 3),
+                            initialDateRange: DateTimeRange(
+                              start: startDate,
+                              end: endDate.isBefore(startDate)
+                                  ? startDate
+                                  : endDate,
+                            ),
+                          );
+                          if (pickedRange != null) {
+                            setDialogState(() {
+                              startDate = DateFormatters.startOfDay(
+                                pickedRange.start,
+                              );
+                              endDate = DateFormatters.startOfDay(
+                                pickedRange.end,
+                              );
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.date_range_rounded, size: 18),
+                        label: Text(l10n.pickDateRangeButton),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop(
+                      NonWorkingPeriod.fromDates(
+                        id: existing?.id ?? generateAppointmentSyncId(),
+                        label: labelController.text.trim(),
+                        start: startDate,
+                        end: isRange ? endDate : startDate,
+                      ),
+                    );
+                  },
+                  child: Text(l10n.save),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    labelController.dispose();
+    if (saved == null) {
+      return;
+    }
+
+    final updated = <NonWorkingPeriod>[
+      for (final item in prefs.nonWorkingPeriods)
+        if (item.id == saved.id) saved else item,
+      if (existing == null) saved,
+    ];
+    await HapticFeedback.lightImpact();
+    await ref.read(settingsRepositoryProvider).saveNonWorkingPeriods(updated);
+  }
+
+  Future<void> _deleteNonWorkingPeriod(
+    AppPreferencesEntity prefs,
+    NonWorkingPeriod period,
+  ) async {
+    await HapticFeedback.lightImpact();
+    final updated = prefs.nonWorkingPeriods
+        .where((NonWorkingPeriod p) => p.id != period.id)
+        .toList(growable: false);
+    await ref.read(settingsRepositoryProvider).saveNonWorkingPeriods(updated);
   }
 
   @override
@@ -638,6 +1151,211 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
               ],
             ),
+          ),
+          const SizedBox(height: 14),
+          _SectionCard(
+            key: _workersKey,
+            icon: Icons.groups_outlined,
+            title: l10n.multiWorkerSectionTitle,
+            subtitle: l10n.multiWorkerSectionSubtitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: prefs.multiWorkerEnabled,
+                  onChanged: (bool val) => _toggleMultiWorker(prefs, val),
+                  title: Text(l10n.enableMultiWorkerTitle),
+                  subtitle: Text(l10n.enableMultiWorkerSubtitle),
+                ),
+                if (prefs.multiWorkerEnabled) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.45,
+                      ),
+                      borderRadius: PixelShapes.inputBorderRadius,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.workerCountLabel,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: l10n.decreaseWorkerCountTooltip,
+                          onPressed: prefs.workers.length <= 1
+                              ? null
+                              : () => _deleteWorker(prefs, prefs.workers.last),
+                          icon: const Icon(Icons.remove_circle_outline_rounded),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            '${prefs.workers.length}',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: l10n.increaseWorkerCountTooltip,
+                          onPressed: prefs.workers.length >= 20
+                              ? null
+                              : () => _addDefaultWorker(prefs),
+                          icon: const Icon(Icons.add_circle_outline_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final worker in prefs.workers)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: Color(worker.colorValue),
+                        foregroundColor: Colors.white,
+                        child: Text(
+                          worker.name.isNotEmpty
+                              ? worker.name[0].toUpperCase()
+                              : 'A',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      title: Text(worker.name),
+                      subtitle: Text(
+                        l10n.workerColorName(
+                          WorkerColorPalette.byColorId(worker.colorId),
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: l10n.edit,
+                            onPressed: () =>
+                                _openWorkerDialog(prefs, existing: worker),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          IconButton(
+                            tooltip: l10n.delete,
+                            onPressed: prefs.workers.length <= 1
+                                ? null
+                                : () => _deleteWorker(prefs, worker),
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              color: prefs.workers.length <= 1
+                                  ? colorScheme.onSurfaceVariant.withValues(
+                                      alpha: 0.38,
+                                    )
+                                  : colorScheme.error,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      onPressed: prefs.workers.length >= 20
+                          ? null
+                          : () => _openWorkerDialog(prefs),
+                      icon: const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 18,
+                      ),
+                      label: Text(l10n.addWorkerButton),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _SectionCard(
+            key: _nonWorkingKey,
+            icon: Icons.beach_access_outlined,
+            title: l10n.nonWorkingSectionTitle,
+            subtitle: l10n.nonWorkingSectionSubtitle,
+            trailing: FilledButton.tonalIcon(
+              onPressed: () => _openNonWorkingPeriodDialog(prefs),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(l10n.add),
+            ),
+            child: prefs.nonWorkingPeriods.isEmpty
+                ? Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.45,
+                      ),
+                      borderRadius: PixelShapes.inputBorderRadius,
+                    ),
+                    child: Text(
+                      l10n.noNonWorkingPeriodsMessage,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : Column(
+                    children: prefs.nonWorkingPeriods
+                        .map((NonWorkingPeriod period) {
+                          final dateLabel = period.isSingleDay
+                              ? DateFormatters.formatShortDate(
+                                  period.startDateTime,
+                                )
+                              : '${DateFormatters.formatShortDate(period.startDateTime)} – '
+                                    '${DateFormatters.formatShortDate(period.endDateTime)}';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              backgroundColor:
+                                  colorScheme.surfaceContainerHighest,
+                              foregroundColor: colorScheme.onSurfaceVariant,
+                              child: const Icon(
+                                Icons.beach_access_rounded,
+                                size: 18,
+                              ),
+                            ),
+                            title: Text(dateLabel),
+                            subtitle: period.label.isNotEmpty
+                                ? Text(period.label)
+                                : Text(l10n.nonWorkingDefaultLabel),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: l10n.edit,
+                                  onPressed: () => _openNonWorkingPeriodDialog(
+                                    prefs,
+                                    existing: period,
+                                  ),
+                                  icon: const Icon(Icons.edit_outlined),
+                                ),
+                                IconButton(
+                                  tooltip: l10n.delete,
+                                  onPressed: () =>
+                                      _deleteNonWorkingPeriod(prefs, period),
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: colorScheme.error,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        })
+                        .toList(growable: false),
+                  ),
           ),
           const SizedBox(height: 14),
           _SectionCard(

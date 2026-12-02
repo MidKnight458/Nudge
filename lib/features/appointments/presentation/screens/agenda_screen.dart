@@ -20,6 +20,9 @@ import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
+import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
+import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
 
 /// Main offline-first Pixel M3 Expressive agenda screen.
 class AgendaScreen extends ConsumerStatefulWidget {
@@ -72,10 +75,23 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
     final colorScheme = theme.colorScheme;
 
     final selectedDate = ref.watch(selectedDateProvider);
+    final prefs =
+        ref.watch(appPreferencesProvider).valueOrNull ??
+        AppPreferencesEntity(
+          updatedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        );
+    final isMultiWorker = prefs.isMultiWorkerActive;
+    final rawWorkerFilter = ref.watch(selectedWorkerFilterProvider);
+    final effectiveWorkerFilter =
+        (isMultiWorker && prefs.workerById(rawWorkerFilter) != null)
+        ? rawWorkerFilter
+        : null;
+
     final dayAppointmentsAsync = ref.watch(selectedDayAppointmentsProvider);
     final tomorrowAppointmentsAsync = ref.watch(tomorrowAppointmentsProvider);
-    final markedDates =
-        ref.watch(agendaMarkedDatesProvider).valueOrNull ?? const <DateTime>{};
+    final windowAppointments =
+        ref.watch(agendaWindowAppointmentsProvider).valueOrNull ??
+        const <AppointmentEntity>[];
     final pendingSyncCount =
         ref.watch(pendingSyncCountProvider).valueOrNull ?? 0;
 
@@ -84,6 +100,39 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
     final upcomingDay =
         ref.watch(nextUpcomingDayProvider).valueOrNull ??
         (date: null, appointments: const <AppointmentEntity>[]);
+
+    final markedDates = <DateTime>{};
+    final dateDotColors = <DateTime, List<Color>>{};
+    final seenColorsByDay = <DateTime, Set<int>>{};
+    for (final appt in windowAppointments) {
+      if (effectiveWorkerFilter != null &&
+          appt.workerId != effectiveWorkerFilter) {
+        continue;
+      }
+      final dayKey = DateFormatters.startOfDay(appt.startTime);
+      markedDates.add(dayKey);
+      if (isMultiWorker) {
+        final worker = prefs.workerById(appt.workerId);
+        final color = worker != null
+            ? Color(worker.colorValue)
+            : colorScheme.tertiary;
+        final colorSet = seenColorsByDay.putIfAbsent(dayKey, () => <int>{});
+        if (colorSet.add(color.toARGB32())) {
+          dateDotColors.putIfAbsent(dayKey, () => <Color>[]).add(color);
+        }
+      }
+    }
+
+    final nonWorkingPeriod = prefs.nonWorkingPeriodForDate(selectedDate);
+    final allDayAppointments =
+        dayAppointmentsAsync.valueOrNull ?? const <AppointmentEntity>[];
+    final filteredDayAppointments = effectiveWorkerFilter == null
+        ? allDayAppointments
+        : allDayAppointments
+              .where(
+                (AppointmentEntity a) => a.workerId == effectiveWorkerFilter,
+              )
+              .toList(growable: false);
 
     final tomorrowList =
         tomorrowAppointmentsAsync.valueOrNull ?? const <AppointmentEntity>[];
@@ -168,10 +217,34 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
           DateSelectorStrip(
             selectedDate: selectedDate,
             markedDates: markedDates,
+            isNonWorkingDay: prefs.isNonWorkingDay,
+            dateDotColors: isMultiWorker ? dateDotColors : null,
+            workerFilterId: effectiveWorkerFilter,
             onDateSelected: (DateTime day) {
               ref.read(selectedDateProvider.notifier).state = day;
             },
           ),
+          if (isMultiWorker) ...[
+            const SizedBox(height: 8),
+            _WorkerFilterBar(
+              workers: prefs.workers,
+              selectedWorkerId: effectiveWorkerFilter,
+              dayAppointments: allDayAppointments,
+              onSelectWorker: (String? id) {
+                HapticFeedback.lightImpact();
+                ref.read(selectedWorkerFilterProvider.notifier).state = id;
+              },
+              onManageTap: () {
+                HapticFeedback.lightImpact();
+                SettingsScreen.push(
+                  context,
+                  initialSection: SettingsSection.workers,
+                );
+              },
+            ),
+          ],
+          if (nonWorkingPeriod != null)
+            _NonWorkingDayBanner(period: nonWorkingPeriod),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
@@ -186,8 +259,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                   ),
                 ),
                 dayAppointmentsAsync.maybeWhen(
-                  data: (List<AppointmentEntity> list) => Text(
-                    l10n.appointmentsCount(list.length),
+                  data: (_) => Text(
+                    l10n.appointmentsCount(filteredDayAppointments.length),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: colorScheme.primary,
                     ),
@@ -226,17 +299,23 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                         Center(child: Text(l10n.localAppointmentsLoadError)),
                       ],
                     ),
-                    data: (List<AppointmentEntity> appointments) {
+                    data: (_) {
+                      final appointments = filteredDayAppointments;
                       if (appointments.isEmpty) {
                         return _EmptyDayView(
                           selectedDate: selectedDate,
+                          nonWorkingPeriod: nonWorkingPeriod,
                           upcomingDate: upcomingDay.date,
                           upcomingAppointments: upcomingDay.appointments,
+                          resolveWorker: isMultiWorker
+                              ? prefs.workerById
+                              : null,
                           onCreateTap: () {
                             HapticFeedback.lightImpact();
                             AppointmentFormSheet.show(
                               context,
                               initialDate: selectedDate,
+                              initialWorkerId: effectiveWorkerFilter,
                             );
                           },
                           onJumpToUpcomingDate: upcomingDay.date == null
@@ -274,8 +353,12 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (BuildContext context, int index) {
                           final appointment = appointments[index];
+                          final assignedWorker = isMultiWorker
+                              ? prefs.workerById(appointment.workerId)
+                              : null;
                           return AppointmentCard(
                             appointment: appointment,
+                            worker: assignedWorker,
                             onTap: () => AppointmentFormSheet.show(
                               context,
                               initialDate: selectedDate,
@@ -304,7 +387,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           HapticFeedback.lightImpact();
-          AppointmentFormSheet.show(context, initialDate: selectedDate);
+          AppointmentFormSheet.show(
+            context,
+            initialDate: selectedDate,
+            initialWorkerId: effectiveWorkerFilter,
+          );
         },
         icon: const Icon(Icons.add_rounded),
         label: Text(l10n.newAppointmentButton),
@@ -760,12 +847,135 @@ class _GoogleAccountAvatar extends StatelessWidget {
   }
 }
 
+class _WorkerFilterBar extends StatelessWidget {
+  const _WorkerFilterBar({
+    required this.workers,
+    required this.selectedWorkerId,
+    required this.dayAppointments,
+    required this.onSelectWorker,
+    required this.onManageTap,
+  });
+
+  final List<WorkerProfile> workers;
+  final String? selectedWorkerId;
+  final List<AppointmentEntity> dayAppointments;
+  final ValueChanged<String?> onSelectWorker;
+  final VoidCallback onManageTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(
+                '${l10n.allWorkersFilter} (${dayAppointments.length})',
+              ),
+              selected: selectedWorkerId == null,
+              onSelected: (_) => onSelectWorker(null),
+            ),
+          ),
+          for (final worker in workers)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(worker.colorValue),
+                  ),
+                ),
+                label: Text(
+                  '${worker.name} (${dayAppointments.where((AppointmentEntity a) => a.workerId == worker.id).length})',
+                ),
+                selected: selectedWorkerId == worker.id,
+                onSelected: (_) => onSelectWorker(
+                  selectedWorkerId == worker.id ? null : worker.id,
+                ),
+              ),
+            ),
+          IconButton(
+            tooltip: l10n.manageWorkersTooltip,
+            onPressed: onManageTap,
+            icon: const Icon(Icons.tune_rounded, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NonWorkingDayBanner extends StatelessWidget {
+  const _NonWorkingDayBanner({required this.period});
+
+  final NonWorkingPeriod period;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.72),
+        borderRadius: PixelShapes.inputBorderRadius,
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.beach_access_rounded,
+            size: 18,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.nonWorkingBannerTitle(period.label),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  l10n.nonWorkingBannerSubtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyDayView extends StatelessWidget {
   const _EmptyDayView({
     required this.selectedDate,
     required this.onCreateTap,
+    this.nonWorkingPeriod,
     this.upcomingDate,
     this.upcomingAppointments = const <AppointmentEntity>[],
+    this.resolveWorker,
     this.onJumpToUpcomingDate,
     this.onEditUpcomingTap,
     this.onWhatsAppUpcomingTap,
@@ -773,8 +983,10 @@ class _EmptyDayView extends StatelessWidget {
   });
 
   final DateTime selectedDate;
+  final NonWorkingPeriod? nonWorkingPeriod;
   final DateTime? upcomingDate;
   final List<AppointmentEntity> upcomingAppointments;
+  final WorkerProfile? Function(String? workerId)? resolveWorker;
   final VoidCallback onCreateTap;
   final VoidCallback? onJumpToUpcomingDate;
   final ValueChanged<AppointmentEntity>? onEditUpcomingTap;
@@ -786,29 +998,50 @@ class _EmptyDayView extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isNonWorking = nonWorkingPeriod != null;
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
         Card(
+          color: isNonWorking
+              ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.65)
+              : null,
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
                 CircleAvatar(
                   radius: 28,
-                  backgroundColor: colorScheme.primaryContainer,
-                  foregroundColor: colorScheme.onPrimaryContainer,
-                  child: const Icon(Icons.event_note_rounded, size: 28),
+                  backgroundColor: isNonWorking
+                      ? colorScheme.surfaceContainerHighest
+                      : colorScheme.primaryContainer,
+                  foregroundColor: isNonWorking
+                      ? colorScheme.onSurfaceVariant
+                      : colorScheme.onPrimaryContainer,
+                  child: Icon(
+                    isNonWorking
+                        ? Icons.beach_access_rounded
+                        : Icons.event_note_rounded,
+                    size: 28,
+                  ),
                 ),
                 const SizedBox(height: 14),
-                Text(l10n.freeDayTitle, style: theme.textTheme.titleLarge),
+                Text(
+                  isNonWorking
+                      ? l10n.nonWorkingBannerTitle(nonWorkingPeriod!.label)
+                      : l10n.freeDayTitle,
+                  style: theme.textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 6),
                 Text(
-                  l10n.freeDaySubtitle(
-                    DateFormatters.formatShortDate(selectedDate),
-                  ),
+                  isNonWorking
+                      ? l10n.nonWorkingBannerSubtitle
+                      : l10n.freeDaySubtitle(
+                          DateFormatters.formatShortDate(selectedDate),
+                        ),
                   style: theme.textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
@@ -848,6 +1081,7 @@ class _EmptyDayView extends StatelessWidget {
           for (final appointment in upcomingAppointments) ...[
             AppointmentCard(
               appointment: appointment,
+              worker: resolveWorker?.call(appointment.workerId),
               onTap: () => onEditUpcomingTap?.call(appointment),
               onWhatsAppTap: () => onWhatsAppUpcomingTap?.call(appointment),
               onUnconfirmTap: appointment.reminderSent

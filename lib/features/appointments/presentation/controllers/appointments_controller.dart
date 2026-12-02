@@ -10,6 +10,7 @@ import 'package:nudge/features/appointments/domain/appointments_repository.dart'
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/settings/data/settings_repository.dart';
 
 final localAppointmentsDatasourceProvider =
     Provider<LocalAppointmentsDatasource>((Ref ref) {
@@ -33,8 +34,13 @@ final appointmentsRepositoryProvider = Provider<AppointmentsRepository>((
     firestoreDatasource: ref.watch(firestoreSyncDatasourceProvider),
     connectivityService: ref.watch(connectivityServiceProvider),
     authRepository: ref.watch(authRepositoryProvider),
+    preferencesProvider: () =>
+        ref.read(settingsRepositoryProvider).getPreferences(),
   );
 });
+
+/// Selected worker filter in `AgendaScreen` (`null` = all workers).
+final selectedWorkerFilterProvider = StateProvider<String?>((Ref ref) => null);
 
 /// Currently selected calendar day in `AgendaScreen`.
 final selectedDateProvider = StateProvider<DateTime>((Ref ref) {
@@ -68,7 +74,18 @@ final nextUpcomingDayProvider =
     ) {
       final selectedDate = ref.watch(selectedDateProvider);
       final repository = ref.watch(appointmentsRepositoryProvider);
-      return repository.watchNextUpcomingDayAppointments(selectedDate);
+      final prefs = ref.watch(appPreferencesProvider).valueOrNull;
+      final rawWorkerFilter = ref.watch(selectedWorkerFilterProvider);
+      final effectiveWorkerFilter =
+          (prefs != null &&
+              prefs.isMultiWorkerActive &&
+              prefs.workerById(rawWorkerFilter) != null)
+          ? rawWorkerFilter
+          : null;
+      return repository.watchNextUpcomingDayAppointments(
+        selectedDate,
+        workerId: effectiveWorkerFilter,
+      );
     });
 
 /// Reactive stream of all active appointments ordered newest first.
@@ -86,6 +103,36 @@ final tomorrowAppointmentsProvider = StreamProvider<List<AppointmentEntity>>((
   final range = DateFormatters.tomorrowRange();
   return repository.watchAppointmentsForRange(range.start, range.end);
 });
+
+/// Reactive list of appointments within a 35-day window around [selectedDateProvider].
+final agendaWindowAppointmentsProvider =
+    StreamProvider<List<AppointmentEntity>>((Ref ref) {
+      final selectedDate = ref.watch(selectedDateProvider);
+      final repository = ref.watch(appointmentsRepositoryProvider);
+      final start = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day - 14,
+      );
+      final end = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day + 21,
+      );
+      return repository.watchAppointmentsForRange(start, end);
+    });
+
+/// Reactive list of appointments for any given local calendar month.
+final appointmentsForMonthProvider =
+    StreamProvider.family<List<AppointmentEntity>, DateTime>((
+      Ref ref,
+      DateTime month,
+    ) {
+      final repository = ref.watch(appointmentsRepositoryProvider);
+      final monthStart = DateTime(month.year, month.month, 1);
+      final nextMonthStart = DateTime(month.year, month.month + 1, 1);
+      return repository.watchAppointmentsForRange(monthStart, nextMonthStart);
+    });
 
 /// Reactive set of dates within a 35-day window around [selectedDateProvider]
 /// that have at least one scheduled appointment.

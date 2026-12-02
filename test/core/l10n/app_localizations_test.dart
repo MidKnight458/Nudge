@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 void main() {
   setUpAll(() async {
@@ -44,6 +45,23 @@ void main() {
       expect(en.syncContactsTooltip, 'Sync contacts');
       expect(es.markAsUnconfirmed, 'Marcar como no confirmada');
       expect(en.markAsUnconfirmed, 'Mark as unconfirmed');
+      expect(es.nonWorkingSectionTitle, 'Vacaciones y días inhábiles');
+      expect(en.nonWorkingSectionTitle, 'Vacations & non-working days');
+      expect(es.multiWorkerSectionTitle, 'Modo multi-agente');
+      expect(en.multiWorkerSectionTitle, 'Multi-worker mode');
+      expect(
+        es.workerColorName(WorkerColorPalette.byColorId('7')),
+        'Azul cielo',
+      );
+      expect(en.workerColorName(WorkerColorPalette.byColorId('7')), 'Peacock');
+      expect(
+        es.workerOverlapError('Dra. Ana', '16:30 - 17:00'),
+        contains('Dra. Ana'),
+      );
+      expect(
+        en.workerOverlapError('Dr. Anna', '16:30 - 17:00'),
+        contains('already has an appointment'),
+      );
     });
 
     test('formats dates in Spanish and English depending on active locale', () {

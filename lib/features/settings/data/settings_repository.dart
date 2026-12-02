@@ -93,6 +93,55 @@ class SettingsRepository {
     await _savePreferences(current.copyWith(schedule: schedule));
   }
 
+  Future<void> saveNonWorkingPeriods(List<NonWorkingPeriod> periods) async {
+    final normalized =
+        periods
+            .where(
+              (NonWorkingPeriod p) =>
+                  p.startDate.isNotEmpty && p.endDate.isNotEmpty,
+            )
+            .map((NonWorkingPeriod p) => p.copyWith(label: p.label.trim()))
+            .toList()
+          ..sort((NonWorkingPeriod a, NonWorkingPeriod b) {
+            final cmp = a.startDate.compareTo(b.startDate);
+            return cmp != 0 ? cmp : a.endDate.compareTo(b.endDate);
+          });
+
+    final current = await getPreferences();
+    await _savePreferences(
+      current.copyWith(
+        nonWorkingPeriods: List<NonWorkingPeriod>.unmodifiable(normalized),
+      ),
+    );
+  }
+
+  Future<void> saveMultiWorkerSettings({
+    required bool enabled,
+    required List<WorkerProfile> workers,
+  }) async {
+    final cleanWorkers = workers
+        .where(
+          (WorkerProfile w) =>
+              w.id.trim().isNotEmpty && w.name.trim().isNotEmpty,
+        )
+        .map(
+          (WorkerProfile w) => w.copyWith(
+            id: w.id.trim(),
+            name: w.name.trim(),
+            colorId: WorkerColorPalette.byColorId(w.colorId).colorId,
+          ),
+        )
+        .toList(growable: false);
+
+    final current = await getPreferences();
+    await _savePreferences(
+      current.copyWith(
+        multiWorkerEnabled: enabled,
+        workers: List<WorkerProfile>.unmodifiable(cleanWorkers),
+      ),
+    );
+  }
+
   Future<void> _savePreferences(AppPreferencesEntity next) async {
     final nowUtc = _truncateUtcSeconds(DateTime.now());
     final saved = next.copyWith(updatedAt: nowUtc);
@@ -106,6 +155,11 @@ class SettingsRepository {
             clientLabelSingular: Value(saved.clientLabelSingular),
             servicesJson: Value(CustomServiceItem.encodeList(saved.services)),
             scheduleJson: Value(saved.schedule.toJson()),
+            nonWorkingPeriodsJson: Value(
+              NonWorkingPeriod.encodeList(saved.nonWorkingPeriods),
+            ),
+            multiWorkerEnabled: Value(saved.multiWorkerEnabled),
+            workersJson: Value(WorkerProfile.encodeList(saved.workers)),
             updatedAt: Value(nowUtc),
           ),
         );
@@ -136,6 +190,11 @@ class SettingsRepository {
             clientLabelSingular: Value(remote.clientLabelSingular),
             servicesJson: Value(CustomServiceItem.encodeList(remote.services)),
             scheduleJson: Value(remote.schedule.toJson()),
+            nonWorkingPeriodsJson: Value(
+              NonWorkingPeriod.encodeList(remote.nonWorkingPeriods),
+            ),
+            multiWorkerEnabled: Value(remote.multiWorkerEnabled),
+            workersJson: Value(WorkerProfile.encodeList(remote.workers)),
             updatedAt: Value(remoteUtc),
           ),
         );
@@ -161,6 +220,9 @@ class SettingsRepository {
           localSec > 0 ||
           local.services.isNotEmpty ||
           local.schedule.slotMinutesFromMidnight.isNotEmpty ||
+          local.nonWorkingPeriods.isNotEmpty ||
+          local.multiWorkerEnabled ||
+          local.workers.isNotEmpty ||
           local.clientLabelPlural != AppConstants.defaultClientLabelPlural ||
           local.clientLabelSingular != AppConstants.defaultClientLabelSingular;
       if (hasCustomizedLocal) {
@@ -210,6 +272,9 @@ class SettingsRepository {
       clientLabelSingular: row.clientLabelSingular,
       services: CustomServiceItem.decodeList(row.servicesJson),
       schedule: ScheduleConfig.fromJson(row.scheduleJson),
+      nonWorkingPeriods: NonWorkingPeriod.decodeList(row.nonWorkingPeriodsJson),
+      multiWorkerEnabled: row.multiWorkerEnabled,
+      workers: WorkerProfile.decodeList(row.workersJson),
       updatedAt: row.updatedAt.toLocal(),
     );
   }

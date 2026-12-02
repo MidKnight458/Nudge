@@ -49,6 +49,7 @@ class AppointmentEntity {
     required this.id,
     required this.syncId,
     this.googleCalendarEventId,
+    this.workerId,
     required this.clientId,
     required this.clientName,
     required this.clientRawPhone,
@@ -66,6 +67,7 @@ class AppointmentEntity {
   final int id;
   final String syncId;
   final String? googleCalendarEventId;
+  final String? workerId;
   final int clientId;
   final String clientName;
   final String clientRawPhone;
@@ -86,6 +88,8 @@ class AppointmentEntity {
     String? syncId,
     String? googleCalendarEventId,
     bool clearGoogleCalendarEventId = false,
+    String? workerId,
+    bool clearWorkerId = false,
     int? clientId,
     String? clientName,
     String? clientRawPhone,
@@ -106,6 +110,7 @@ class AppointmentEntity {
       googleCalendarEventId: clearGoogleCalendarEventId
           ? null
           : (googleCalendarEventId ?? this.googleCalendarEventId),
+      workerId: clearWorkerId ? null : (workerId ?? this.workerId),
       clientId: clientId ?? this.clientId,
       clientName: clientName ?? this.clientName,
       clientRawPhone: clientRawPhone ?? this.clientRawPhone,
@@ -130,12 +135,16 @@ class DecodedCalendarMetadata {
     required this.clientName,
     required this.clientPhoneE164,
     this.notes,
+    this.workerName,
+    this.workerId,
   });
 
   final String title;
   final String clientName;
   final String clientPhoneE164;
   final String? notes;
+  final String? workerName;
+  final String? workerId;
 }
 
 /// Encodes and decodes discrete `[Nudge]` client metadata inside Google Calendar
@@ -143,18 +152,25 @@ class DecodedCalendarMetadata {
 abstract final class CalendarEventMetadataCodec {
   static const String _summarySeparator = ' — ';
   static const String _serviceKey = 'servicio:';
+  static const String _workerKey = 'agente:';
+  static const String _workerIdKey = 'agente_id:';
 
   /// Builds the event summary shown in Google Calendar.
   static String buildEventSummary({
     required String title,
     required String clientName,
+    String? workerName,
   }) {
     final cleanTitle = title.trim();
     final cleanClient = clientName.trim();
-    if (cleanClient.isEmpty) {
-      return cleanTitle;
+    final baseSummary = cleanClient.isEmpty
+        ? cleanTitle
+        : '$cleanTitle$_summarySeparator$cleanClient';
+    final cleanWorker = workerName?.trim() ?? '';
+    if (cleanWorker.isEmpty) {
+      return baseSummary;
     }
-    return '$cleanTitle$_summarySeparator$cleanClient';
+    return '[$cleanWorker] $baseSummary';
   }
 
   /// Serializes user notes and discrete `[Nudge]` client metadata.
@@ -163,14 +179,25 @@ abstract final class CalendarEventMetadataCodec {
     required String clientPhoneE164,
     required String title,
     String? notes,
+    String? workerName,
+    String? workerId,
   }) {
     final cleanNotes = stripMetadata(notes);
-    final metadataLines = <String>[
+    final lines = <String>[
       AppConstants.metadataHeader,
       '${AppConstants.metadataClientKey} ${clientName.trim()}',
       '${AppConstants.metadataPhoneKey} ${clientPhoneE164.trim()}',
       '$_serviceKey ${title.trim()}',
-    ].join('\n');
+    ];
+    final cleanWorkerName = workerName?.trim() ?? '';
+    if (cleanWorkerName.isNotEmpty) {
+      lines.add('$_workerKey $cleanWorkerName');
+    }
+    final cleanWorkerId = workerId?.trim() ?? '';
+    if (cleanWorkerId.isNotEmpty) {
+      lines.add('$_workerIdKey $cleanWorkerId');
+    }
+    final metadataLines = lines.join('\n');
 
     if (cleanNotes == null || cleanNotes.isEmpty) {
       return metadataLines;
@@ -205,6 +232,8 @@ abstract final class CalendarEventMetadataCodec {
     String? parsedClient;
     String? parsedPhone;
     String? parsedService;
+    String? parsedWorkerName;
+    String? parsedWorkerId;
 
     if (description != null) {
       final markerIndex = description.indexOf(AppConstants.metadataHeader);
@@ -225,6 +254,16 @@ abstract final class CalendarEventMetadataCodec {
                 candidate.replaceAll(RegExp(r'[^0-9]'), '');
           } else if (line.startsWith(_serviceKey)) {
             parsedService = line.substring(_serviceKey.length).trim();
+          } else if (line.startsWith(_workerIdKey)) {
+            final idVal = line.substring(_workerIdKey.length).trim();
+            if (idVal.isNotEmpty) {
+              parsedWorkerId = idVal;
+            }
+          } else if (line.startsWith(_workerKey)) {
+            final nameVal = line.substring(_workerKey.length).trim();
+            if (nameVal.isNotEmpty) {
+              parsedWorkerName = nameVal;
+            }
           }
         }
       }
@@ -234,17 +273,27 @@ abstract final class CalendarEventMetadataCodec {
         ? parsedClient
         : 'Google Calendar';
 
+    var summaryWithoutWorker = rawSummary;
+    if (parsedWorkerName != null && parsedWorkerName.isNotEmpty) {
+      final prefix = '[$parsedWorkerName] ';
+      if (summaryWithoutWorker.startsWith(prefix)) {
+        summaryWithoutWorker = summaryWithoutWorker
+            .substring(prefix.length)
+            .trim();
+      }
+    }
+
     String resolvedTitle;
     if (parsedService != null && parsedService.isNotEmpty) {
       resolvedTitle = parsedService;
-    } else if (rawSummary.isNotEmpty) {
+    } else if (summaryWithoutWorker.isNotEmpty) {
       final suffix = '$_summarySeparator$resolvedClient';
-      if (parsedClient != null && rawSummary.endsWith(suffix)) {
-        resolvedTitle = rawSummary
-            .substring(0, rawSummary.length - suffix.length)
+      if (parsedClient != null && summaryWithoutWorker.endsWith(suffix)) {
+        resolvedTitle = summaryWithoutWorker
+            .substring(0, summaryWithoutWorker.length - suffix.length)
             .trim();
       } else {
-        resolvedTitle = rawSummary;
+        resolvedTitle = summaryWithoutWorker;
       }
     } else {
       resolvedTitle = 'Cita';
@@ -255,6 +304,8 @@ abstract final class CalendarEventMetadataCodec {
       clientName: resolvedClient,
       clientPhoneE164: parsedPhone ?? '',
       notes: cleanNotes,
+      workerName: parsedWorkerName,
+      workerId: parsedWorkerId,
     );
   }
 }

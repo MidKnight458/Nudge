@@ -16,6 +16,7 @@ import 'package:nudge/features/appointments/domain/entities/appointment_entity.d
 import 'package:nudge/features/auth/domain/auth_repository.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/domain/reminder_template.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 class _FakeConnectivityService implements ConnectivityService {
   _FakeConnectivityService({bool initialOnline = true})
@@ -115,6 +116,8 @@ class _SharedFakeGoogleCalendarDatasource implements GoogleCalendarDatasource {
   Future<String> insertEvent(
     AppointmentEntity appointment, {
     bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
   }) async {
     final error = errorToThrowOnWrite;
     if (error != null) {
@@ -127,17 +130,27 @@ class _SharedFakeGoogleCalendarDatasource implements GoogleCalendarDatasource {
       summary: CalendarEventMetadataCodec.buildEventSummary(
         title: appointment.title,
         clientName: appointment.clientName,
+        workerName: workerName,
       ),
       description: CalendarEventMetadataCodec.encodeDescription(
         clientName: appointment.clientName,
         clientPhoneE164: appointment.clientPhoneE164,
         title: appointment.title,
         notes: appointment.notes,
+        workerName: workerName,
+        workerId: appointment.workerId,
       ),
+      colorId: WorkerColorPalette.isValidColorId(workerColorId)
+          ? workerColorId
+          : null,
       start: calendar.EventDateTime(dateTime: appointment.startTime.toUtc()),
       end: calendar.EventDateTime(dateTime: appointment.endTime.toUtc()),
       extendedProperties: calendar.EventExtendedProperties(
-        private: <String, String>{'nudgeSyncId': appointment.syncId},
+        private: <String, String>{
+          'nudgeSyncId': appointment.syncId,
+          if (appointment.workerId != null)
+            'nudgeWorkerId': appointment.workerId!,
+        },
       ),
     );
     return id;
@@ -147,6 +160,8 @@ class _SharedFakeGoogleCalendarDatasource implements GoogleCalendarDatasource {
   Future<void> patchEvent(
     AppointmentEntity appointment, {
     bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
   }) async {
     final error = errorToThrowOnWrite;
     if (error != null) {
@@ -162,17 +177,27 @@ class _SharedFakeGoogleCalendarDatasource implements GoogleCalendarDatasource {
       summary: CalendarEventMetadataCodec.buildEventSummary(
         title: appointment.title,
         clientName: appointment.clientName,
+        workerName: workerName,
       ),
       description: CalendarEventMetadataCodec.encodeDescription(
         clientName: appointment.clientName,
         clientPhoneE164: appointment.clientPhoneE164,
         title: appointment.title,
         notes: appointment.notes,
+        workerName: workerName,
+        workerId: appointment.workerId,
       ),
+      colorId: WorkerColorPalette.isValidColorId(workerColorId)
+          ? workerColorId
+          : null,
       start: calendar.EventDateTime(dateTime: appointment.startTime.toUtc()),
       end: calendar.EventDateTime(dateTime: appointment.endTime.toUtc()),
       extendedProperties: calendar.EventExtendedProperties(
-        private: <String, String>{'nudgeSyncId': appointment.syncId},
+        private: <String, String>{
+          'nudgeSyncId': appointment.syncId,
+          if (appointment.workerId != null)
+            'nudgeWorkerId': appointment.workerId!,
+        },
       ),
     );
   }
@@ -226,6 +251,7 @@ class _SharedFakeGoogleCalendarDatasource implements GoogleCalendarDatasource {
           nudgeSyncId: (rawSyncId == null || rawSyncId.isEmpty)
               ? null
               : rawSyncId,
+          colorId: event.colorId,
         ),
       );
     }
@@ -551,6 +577,34 @@ void main() {
       expect(decoded.clientName, 'Ana López');
       expect(decoded.clientPhoneE164, '5215512345678');
       expect(decoded.notes, 'Trae referencia de color');
+    });
+
+    test('round-trips worker name and worker ID in Calendar summary and description', () {
+      final description = CalendarEventMetadataCodec.encodeDescription(
+        clientName: 'Carlos Pérez',
+        clientPhoneE164: '5215599998888',
+        title: 'Terapia',
+        notes: 'Primera sesión',
+        workerName: 'Dra. Sofía',
+        workerId: 'w_sofia',
+      );
+      final summary = CalendarEventMetadataCodec.buildEventSummary(
+        title: 'Terapia',
+        clientName: 'Carlos Pérez',
+        workerName: 'Dra. Sofía',
+      );
+
+      final decoded = CalendarEventMetadataCodec.decodeEvent(
+        summary: summary,
+        description: description,
+      );
+
+      expect(summary, '[Dra. Sofía] Terapia — Carlos Pérez');
+      expect(decoded.title, 'Terapia');
+      expect(decoded.clientName, 'Carlos Pérez');
+      expect(decoded.workerName, 'Dra. Sofía');
+      expect(decoded.workerId, 'w_sofia');
+      expect(decoded.notes, 'Primera sesión');
     });
   });
 
@@ -1367,6 +1421,113 @@ void main() {
         await subB.cancel();
         await dbB.close();
       }
+    });
+
+    test('multi-worker appointments sync workerId and Google Calendar colorId and reconcile color/name updates', () async {
+      var activePrefs = AppPreferencesEntity(
+        multiWorkerEnabled: true,
+        workers: const <WorkerProfile>[
+          WorkerProfile(id: 'w1', name: 'Dra. Ana', colorId: '7'),
+          WorkerProfile(id: 'w2', name: 'Dr. Luis', colorId: '2'),
+        ],
+        updatedAt: DateTime(2026, 11, 28, 8, 0),
+      );
+
+      final workerRepo = AppointmentsRepositoryImpl(
+        localDatasource: localA,
+        remoteDatasource: calendarMirror,
+        firestoreDatasource: firestore,
+        connectivityService: connectivityA,
+        authRepository: authA,
+        preferencesProvider: () async => activePrefs,
+        nowProvider: () => DateTime(2026, 11, 28, 8, 0),
+      );
+
+      final appt1 = await workerRepo.createAppointment(
+        AppointmentInput(
+          clientName: 'Lucía Gómez',
+          clientRawPhone: '5510000001',
+          clientPhoneE164: '5215510000001',
+          workerId: 'w1',
+          title: 'Consulta',
+          startTime: DateTime(2026, 12, 6, 10, 0),
+          endTime: DateTime(2026, 12, 6, 11, 0),
+        ),
+      );
+      // Same exact time slot for Worker 2 -> succeeds & syncs with distinct colorId.
+      final appt2 = await workerRepo.createAppointment(
+        AppointmentInput(
+          clientName: 'Pedro Salas',
+          clientRawPhone: '5510000002',
+          clientPhoneE164: '5215510000002',
+          workerId: 'w2',
+          title: 'Masaje',
+          startTime: DateTime(2026, 12, 6, 10, 0),
+          endTime: DateTime(2026, 12, 6, 11, 0),
+        ),
+      );
+
+      expect(appt1.workerId, 'w1');
+      expect(appt2.workerId, 'w2');
+      expect(
+        calendarMirror.eventsById[appt1.googleCalendarEventId!]?.colorId,
+        '7',
+      );
+      expect(
+        calendarMirror.eventsById[appt1.googleCalendarEventId!]?.summary,
+        '[Dra. Ana] Consulta — Lucía Gómez',
+      );
+      expect(
+        calendarMirror.eventsById[appt2.googleCalendarEventId!]?.colorId,
+        '2',
+      );
+      expect(
+        calendarMirror.eventsById[appt2.googleCalendarEventId!]?.summary,
+        '[Dr. Luis] Masaje — Pedro Salas',
+      );
+
+      final cloudDocs = await firestore.fetchAppointments(testUser.id);
+      expect(
+        cloudDocs.firstWhere((d) => d.syncId == appt1.syncId).workerId,
+        'w1',
+      );
+      expect(
+        cloudDocs.firstWhere((d) => d.syncId == appt2.syncId).workerId,
+        'w2',
+      );
+
+      // Filter upcoming appointments by workerId.
+      final upcomingW2 = await workerRepo
+          .watchNextUpcomingDayAppointments(
+            DateTime(2026, 12, 5),
+            workerId: 'w2',
+          )
+          .first;
+      expect(upcomingW2.appointments.length, 1);
+      expect(upcomingW2.appointments.single.workerId, 'w2');
+
+      // Rename Worker 1 and change its color from '7' to '6' -> synchronize patches Calendar.
+      activePrefs = activePrefs.copyWith(
+        workers: const <WorkerProfile>[
+          WorkerProfile(id: 'w1', name: 'Dra. Ana M.', colorId: '6'),
+          WorkerProfile(id: 'w2', name: 'Dr. Luis', colorId: '2'),
+        ],
+      );
+      final syncRes = await workerRepo.synchronize();
+      expect(syncRes.hasError, isFalse);
+      expect(syncRes.calendarBackfilled, 1);
+      expect(
+        calendarMirror.eventsById[appt1.googleCalendarEventId!]?.colorId,
+        '6',
+      );
+      expect(
+        calendarMirror.eventsById[appt1.googleCalendarEventId!]?.summary,
+        '[Dra. Ana M.] Consulta — Lucía Gómez',
+      );
+      expect(
+        calendarMirror.eventsById[appt2.googleCalendarEventId!]?.colorId,
+        '2',
+      );
     });
   });
 }

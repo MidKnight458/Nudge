@@ -11,6 +11,7 @@ class CloudAppointmentDocument {
   const CloudAppointmentDocument({
     required this.syncId,
     this.googleCalendarEventId,
+    this.workerId,
     required this.clientName,
     required this.clientRawPhone,
     required this.clientPhoneE164,
@@ -31,6 +32,7 @@ class CloudAppointmentDocument {
     return CloudAppointmentDocument(
       syncId: entity.syncId,
       googleCalendarEventId: entity.googleCalendarEventId,
+      workerId: entity.workerId,
       clientName: entity.clientName,
       clientRawPhone: entity.clientRawPhone,
       clientPhoneE164: entity.clientPhoneE164,
@@ -66,6 +68,7 @@ class CloudAppointmentDocument {
       googleCalendarEventId: _trimOrNull(
         data['googleCalendarEventId'] as String?,
       ),
+      workerId: _trimOrNull(data['workerId'] as String?),
       clientName: (data['clientName'] as String?) ?? '',
       clientRawPhone: (data['clientRawPhone'] as String?) ?? '',
       clientPhoneE164: (data['clientPhoneE164'] as String?) ?? '',
@@ -84,6 +87,7 @@ class CloudAppointmentDocument {
 
   final String syncId;
   final String? googleCalendarEventId;
+  final String? workerId;
   final String clientName;
   final String clientRawPhone;
   final String clientPhoneE164;
@@ -100,6 +104,7 @@ class CloudAppointmentDocument {
     return <String, dynamic>{
       'syncId': syncId,
       'googleCalendarEventId': googleCalendarEventId,
+      'workerId': workerId,
       'clientName': clientName,
       'clientRawPhone': clientRawPhone,
       'clientPhoneE164': clientPhoneE164,
@@ -285,6 +290,9 @@ class CloudSettingsDocument {
     required this.clientLabelSingular,
     required this.services,
     required this.schedule,
+    this.nonWorkingPeriods = const <NonWorkingPeriod>[],
+    this.multiWorkerEnabled = false,
+    this.workers = const <WorkerProfile>[],
     required this.updatedAt,
   });
 
@@ -294,6 +302,9 @@ class CloudSettingsDocument {
       clientLabelSingular: entity.clientLabelSingular,
       services: entity.services,
       schedule: entity.schedule,
+      nonWorkingPeriods: entity.nonWorkingPeriods,
+      multiWorkerEnabled: entity.multiWorkerEnabled,
+      workers: entity.workers,
       updatedAt: entity.updatedAt.toUtc(),
     );
   }
@@ -320,6 +331,40 @@ class CloudSettingsDocument {
         ? ScheduleConfig.fromMap(Map<String, dynamic>.from(rawSchedule))
         : const ScheduleConfig();
 
+    final rawPeriods = data['nonWorkingPeriods'];
+    final nonWorkingPeriods = <NonWorkingPeriod>[];
+    if (rawPeriods is List<dynamic>) {
+      for (final item in rawPeriods) {
+        if (item is Map<dynamic, dynamic>) {
+          final parsed = NonWorkingPeriod.fromMap(
+            Map<String, dynamic>.from(item),
+          );
+          if (parsed.startDate.isNotEmpty && parsed.endDate.isNotEmpty) {
+            nonWorkingPeriods.add(parsed);
+          }
+        }
+      }
+      nonWorkingPeriods.sort((NonWorkingPeriod a, NonWorkingPeriod b) {
+        final cmp = a.startDate.compareTo(b.startDate);
+        return cmp != 0 ? cmp : a.endDate.compareTo(b.endDate);
+      });
+    }
+
+    final rawWorkers = data['workers'];
+    final workers = <WorkerProfile>[];
+    if (rawWorkers is List<dynamic>) {
+      for (final item in rawWorkers) {
+        if (item is Map<dynamic, dynamic>) {
+          final parsed = WorkerProfile.fromMap(Map<String, dynamic>.from(item));
+          if (parsed.id.isNotEmpty && parsed.name.isNotEmpty) {
+            workers.add(parsed);
+          }
+        }
+      }
+    }
+
+    final multiWorkerEnabled = (data['multiWorkerEnabled'] as bool?) ?? false;
+
     final plural = _trimOrNull(data['clientLabelPlural'] as String?);
     final singular = _trimOrNull(data['clientLabelSingular'] as String?);
 
@@ -328,6 +373,9 @@ class CloudSettingsDocument {
       clientLabelSingular: singular ?? AppConstants.defaultClientLabelSingular,
       services: List<CustomServiceItem>.unmodifiable(services),
       schedule: schedule,
+      nonWorkingPeriods: List<NonWorkingPeriod>.unmodifiable(nonWorkingPeriods),
+      multiWorkerEnabled: multiWorkerEnabled,
+      workers: List<WorkerProfile>.unmodifiable(workers),
       updatedAt: _parseUtcDateTime(data['updatedAt']) ?? epoch,
     );
   }
@@ -336,6 +384,9 @@ class CloudSettingsDocument {
   final String clientLabelSingular;
   final List<CustomServiceItem> services;
   final ScheduleConfig schedule;
+  final List<NonWorkingPeriod> nonWorkingPeriods;
+  final bool multiWorkerEnabled;
+  final List<WorkerProfile> workers;
   final DateTime updatedAt;
 
   Map<String, dynamic> toMap() {
@@ -344,6 +395,11 @@ class CloudSettingsDocument {
       'clientLabelSingular': clientLabelSingular,
       'services': services.map((CustomServiceItem e) => e.toMap()).toList(),
       'schedule': schedule.toMap(),
+      'nonWorkingPeriods': nonWorkingPeriods
+          .map((NonWorkingPeriod e) => e.toMap())
+          .toList(),
+      'multiWorkerEnabled': multiWorkerEnabled,
+      'workers': workers.map((WorkerProfile e) => e.toMap()).toList(),
       'updatedAt': Timestamp.fromDate(updatedAt.toUtc()),
     };
   }

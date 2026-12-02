@@ -9,6 +9,7 @@ import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
+import 'package:nudge/features/appointments/presentation/widgets/nudge_calendar_dialog.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/widgets/contact_picker_sheet.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
@@ -24,17 +25,20 @@ class AppointmentFormSheet extends ConsumerStatefulWidget {
     required this.initialDate,
     this.existing,
     this.initialContact,
+    this.initialWorkerId,
   });
 
   final DateTime initialDate;
   final AppointmentEntity? existing;
   final ContactEntity? initialContact;
+  final String? initialWorkerId;
 
   static Future<void> show(
     BuildContext context, {
     required DateTime initialDate,
     AppointmentEntity? existing,
     ContactEntity? initialContact,
+    String? initialWorkerId,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -44,6 +48,7 @@ class AppointmentFormSheet extends ConsumerStatefulWidget {
         initialDate: initialDate,
         existing: existing,
         initialContact: initialContact,
+        initialWorkerId: initialWorkerId,
       ),
     );
   }
@@ -63,6 +68,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   late TimeOfDay _endTime;
   late bool _reminderSent;
   ContactEntity? _selectedContact;
+  String? _selectedWorkerId;
   int _activeDurationMinutes = AppConstants.defaultSlotDurationMinutes;
   bool _timeTouched = false;
   bool _customTimeMode = false;
@@ -77,6 +83,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     _titleController = TextEditingController(text: existing?.title ?? '');
     _notesController = TextEditingController(text: existing?.notes ?? '');
     _reminderSent = existing?.reminderSent ?? false;
+    _selectedWorkerId = existing?.workerId ?? widget.initialWorkerId;
 
     if (existing != null) {
       final startLocal = existing.startTime.toLocal();
@@ -150,13 +157,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     }
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _pickDate({String? workerFilterId}) async {
     HapticFeedback.lightImpact();
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await NudgeMonthCalendarDialog.show(
+      context,
       initialDate: _selectedDate,
-      firstDate: DateTime(_selectedDate.year - 1),
-      lastDate: DateTime(_selectedDate.year + 3),
+      workerFilterId: workerFilterId,
     );
     if (picked != null && mounted) {
       setState(() {
@@ -218,7 +224,22 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         .markReminderSent(existing.id, sent: confirmed);
   }
 
-  Future<void> _save(String singularLower) async {
+  String? _resolveEffectiveWorkerId(AppPreferencesEntity prefs) {
+    if (!prefs.isMultiWorkerActive) {
+      return null;
+    }
+    if (_selectedWorkerId != null &&
+        prefs.workerById(_selectedWorkerId) != null) {
+      return _selectedWorkerId;
+    }
+    return _isEditing ? null : prefs.workers.first.id;
+  }
+
+  Future<void> _save(
+    String singularLower,
+    AppPreferencesEntity prefs,
+    List<AppointmentEntity> dayAppointments,
+  ) async {
     final l10n = context.l10n;
     if (_selectedContact == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -239,6 +260,37 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       return;
     }
 
+    final isMultiWorker = prefs.isMultiWorkerActive;
+    final effectiveWorkerId = _resolveEffectiveWorkerId(prefs);
+    if (isMultiWorker && effectiveWorkerId != null) {
+      final conflict = ScheduleConfig.findConflictingAppointment(
+        startTime: start,
+        endTime: end,
+        dayAppointments: dayAppointments,
+        excludeAppointmentId: widget.existing?.id,
+        multiWorkerEnabled: true,
+        workerId: effectiveWorkerId,
+      );
+      if (conflict != null) {
+        final worker = prefs.workerById(effectiveWorkerId);
+        final workerName = worker?.name ?? '';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              l10n.workerOverlapError(
+                workerName,
+                DateFormatters.formatTimeRange(
+                  conflict.startTime,
+                  conflict.endTime,
+                ),
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+
     setState(() => _isSubmitting = true);
     try {
       final contact = _selectedContact!;
@@ -247,6 +299,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         clientRawPhone: contact.rawPhone,
         clientPhoneE164: contact.phoneE164,
         clientGoogleContactId: contact.id,
+        workerId: isMultiWorker ? effectiveWorkerId : widget.existing?.workerId,
         title: _titleController.text.trim(),
         notes: _notesController.text.trim(),
         startTime: start,
@@ -386,11 +439,20 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         : (matchedService?.durationMinutes ??
               prefs.schedule.defaultSlotDurationMinutes);
 
+    final isMultiWorker = prefs.isMultiWorkerActive;
+    final effectiveWorkerId = _resolveEffectiveWorkerId(prefs);
+    final selectedWorker = isMultiWorker
+        ? prefs.workerById(effectiveWorkerId)
+        : null;
+    final nonWorkingPeriod = prefs.nonWorkingPeriodForDate(_selectedDate);
+
     final availableSlots = prefs.schedule.availableSlotsForDay(
       day: _selectedDate,
       dayAppointments: dayAppointments,
       durationMinutes: effectiveDuration,
       excludeAppointmentId: widget.existing?.id,
+      multiWorkerEnabled: isMultiWorker,
+      workerId: effectiveWorkerId,
     );
 
     if (!_isEditing &&
@@ -406,6 +468,19 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
 
     final startDateTime = _combine(_selectedDate, _startTime);
     final endDateTime = _combine(_selectedDate, _endTime);
+    final conflictingAppointment =
+        (isMultiWorker &&
+            effectiveWorkerId != null &&
+            endDateTime.isAfter(startDateTime))
+        ? ScheduleConfig.findConflictingAppointment(
+            startTime: startDateTime,
+            endTime: endDateTime,
+            dayAppointments: dayAppointments,
+            excludeAppointmentId: widget.existing?.id,
+            multiWorkerEnabled: true,
+            workerId: effectiveWorkerId,
+          )
+        : null;
     final selectedStartMinutes = _toMinutesOfDay(_startTime);
     final occupiedSlotsCount =
         prefs.schedule.slotMinutesFromMidnight.length - availableSlots.length;
@@ -568,6 +643,92 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     return null;
                   },
                 ),
+                if (isMultiWorker) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.assignedWorkerLabel,
+                          style: theme.textTheme.labelLarge,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          SettingsScreen.push(
+                            context,
+                            initialSection: SettingsSection.workers,
+                          );
+                        },
+                        icon: const Icon(Icons.tune_rounded, size: 16),
+                        label: Text(l10n.edit),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: prefs.workers
+                        .map((WorkerProfile worker) {
+                          final selected = effectiveWorkerId == worker.id;
+                          final workerColor = Color(worker.colorValue);
+                          return ChoiceChip(
+                            avatar: Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: workerColor,
+                              ),
+                            ),
+                            label: Text(worker.name),
+                            selected: selected,
+                            side: selected
+                                ? BorderSide(color: workerColor, width: 1.5)
+                                : null,
+                            selectedColor: workerColor.withValues(alpha: 0.18),
+                            onSelected: _isSubmitting
+                                ? null
+                                : (_) {
+                                    HapticFeedback.lightImpact();
+                                    setState(() {
+                                      _selectedWorkerId = worker.id;
+                                      if (!_isEditing && !_customTimeMode) {
+                                        final workerSlots = prefs.schedule
+                                            .availableSlotsForDay(
+                                              day: _selectedDate,
+                                              dayAppointments: dayAppointments,
+                                              durationMinutes:
+                                                  effectiveDuration,
+                                              excludeAppointmentId:
+                                                  widget.existing?.id,
+                                              multiWorkerEnabled: true,
+                                              workerId: worker.id,
+                                            );
+                                        final curStartMin = _toMinutesOfDay(
+                                          _startTime,
+                                        );
+                                        if (workerSlots.isNotEmpty &&
+                                            !workerSlots.contains(
+                                              curStartMin,
+                                            )) {
+                                          final nextSlot = workerSlots.first;
+                                          _startTime = _fromMinutesOfDay(
+                                            nextSlot,
+                                          );
+                                          _endTime = _fromMinutesOfDay(
+                                            nextSlot + effectiveDuration,
+                                          );
+                                        }
+                                      }
+                                    });
+                                  },
+                          );
+                        })
+                        .toList(growable: false),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -579,7 +740,13 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       label: Text(
                         DateFormatters.formatShortDate(_selectedDate),
                       ),
-                      onPressed: _isSubmitting ? null : _pickDate,
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => _pickDate(
+                              workerFilterId: isMultiWorker
+                                  ? effectiveWorkerId
+                                  : null,
+                            ),
                     ),
                     const Spacer(),
                     if (prefs.schedule.hasConfiguredSlots)
@@ -609,6 +776,41 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       ),
                   ],
                 ),
+                if (nonWorkingPeriod != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.72,
+                      ),
+                      borderRadius: PixelShapes.inputBorderRadius,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.beach_access_rounded,
+                          size: 16,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            nonWorkingPeriod.label.isNotEmpty
+                                ? '${nonWorkingPeriod.label} — ${l10n.nonWorkingFormNotice}'
+                                : l10n.nonWorkingFormNotice,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 if (prefs.schedule.hasConfiguredSlots && !_customTimeMode) ...[
                   Row(
@@ -720,6 +922,46 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     ],
                   ),
                 const SizedBox(height: 14),
+                if (conflictingAppointment != null &&
+                    selectedWorker != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.errorContainer,
+                      borderRadius: PixelShapes.inputBorderRadius,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.event_busy_rounded,
+                          size: 18,
+                          color: colorScheme.onErrorContainer,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.workerOverlapInlineWarning(
+                              selectedWorker.name,
+                              conflictingAppointment.title,
+                              DateFormatters.formatTimeRange(
+                                conflictingAppointment.startTime,
+                                conflictingAppointment.endTime,
+                              ),
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onErrorContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 TextFormField(
                   controller: _notesController,
                   maxLines: 3,
@@ -766,7 +1008,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                 ],
                 const SizedBox(height: 18),
                 FilledButton.icon(
-                  onPressed: _isSubmitting ? null : () => _save(singularLower),
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => _save(singularLower, prefs, dayAppointments),
                   icon: _isSubmitting
                       ? const SizedBox(
                           width: 18,

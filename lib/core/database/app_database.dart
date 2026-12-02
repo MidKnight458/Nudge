@@ -28,6 +28,7 @@ class Appointments extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get syncId => text().unique()();
   TextColumn get googleCalendarEventId => text().nullable().unique()();
+  TextColumn get workerId => text().nullable()();
   IntColumn get clientId =>
       integer().references(Clients, #id, onDelete: KeyAction.cascade)();
   TextColumn get title => text()();
@@ -71,6 +72,11 @@ class AppSettings extends Table {
   )();
   TextColumn get servicesJson => text().withDefault(const Constant('[]'))();
   TextColumn get scheduleJson => text().withDefault(const Constant('{}'))();
+  TextColumn get nonWorkingPeriodsJson =>
+      text().withDefault(const Constant('[]'))();
+  BoolColumn get multiWorkerEnabled =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get workersJson => text().withDefault(const Constant('[]'))();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
@@ -115,7 +121,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -187,12 +193,47 @@ class AppDatabase extends _$AppDatabase {
           WHERE id = '${AppConstants.confirmationTemplateId}'
         ''');
       }
+
+      if (from < 4) {
+        await _addColumnIfMissing('appointments', 'worker_id', 'TEXT');
+        await _addColumnIfMissing(
+          'app_settings',
+          'non_working_periods_json',
+          "TEXT NOT NULL DEFAULT '[]'",
+        );
+        await _addColumnIfMissing(
+          'app_settings',
+          'multi_worker_enabled',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _addColumnIfMissing(
+          'app_settings',
+          'workers_json',
+          "TEXT NOT NULL DEFAULT '[]'",
+        );
+      }
     },
     beforeOpen: (OpeningDetails details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await _seedDefaults();
     },
   );
+
+  Future<void> _addColumnIfMissing(
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final rows = await customSelect('PRAGMA table_info($table)').get();
+    final exists = rows.any(
+      (QueryRow row) => row.read<String>('name') == column,
+    );
+    if (!exists) {
+      await customStatement(
+        'ALTER TABLE $table ADD COLUMN $column $definition',
+      );
+    }
+  }
 
   Future<void> _seedDefaults() async {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);

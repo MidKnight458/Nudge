@@ -2,6 +2,7 @@ import 'package:googleapis/calendar/v3.dart' as calendar;
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Thrown when Google Calendar API rejects an incremental `syncToken` (`410`).
 class SyncTokenExpiredException implements Exception {
@@ -29,6 +30,7 @@ class CalendarRemoteEvent {
     this.startTime,
     this.endTime,
     this.nudgeSyncId,
+    this.colorId,
   });
 
   final String id;
@@ -38,6 +40,7 @@ class CalendarRemoteEvent {
   final DateTime? startTime;
   final DateTime? endTime;
   final String? nudgeSyncId;
+  final String? colorId;
 
   bool get isCancelled => status == 'cancelled';
 }
@@ -63,11 +66,15 @@ abstract interface class GoogleCalendarDatasource {
   Future<String> insertEvent(
     AppointmentEntity appointment, {
     bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
   });
 
   Future<void> patchEvent(
     AppointmentEntity appointment, {
     bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
   });
 
   Future<void> deleteEvent(String googleCalendarEventId);
@@ -227,9 +234,15 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
   Future<String> insertEvent(
     AppointmentEntity appointment, {
     bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
   }) async {
     return _withClient((calendar.CalendarApi api) async {
-      final event = _toCalendarEvent(appointment);
+      final event = _toCalendarEvent(
+        appointment,
+        workerName: workerName,
+        workerColorId: workerColorId,
+      );
       var calendarId = await _resolveNudgeCalendarId(api);
       calendar.Event created;
       try {
@@ -255,6 +268,8 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
   Future<void> patchEvent(
     AppointmentEntity appointment, {
     bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
   }) async {
     final eventId = appointment.googleCalendarEventId;
     if (eventId == null || eventId.isEmpty) {
@@ -265,7 +280,11 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
       final calendarId = await _resolveNudgeCalendarId(api);
       try {
         await api.events.patch(
-          _toCalendarEvent(appointment),
+          _toCalendarEvent(
+            appointment,
+            workerName: workerName,
+            workerColorId: workerColorId,
+          ),
           calendarId,
           eventId,
         );
@@ -445,25 +464,42 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
     }
   }
 
-  calendar.Event _toCalendarEvent(AppointmentEntity appointment) {
+  calendar.Event _toCalendarEvent(
+    AppointmentEntity appointment, {
+    String? workerName,
+    String? workerColorId,
+  }) {
     final summary = CalendarEventMetadataCodec.buildEventSummary(
       title: appointment.title,
       clientName: appointment.clientName,
+      workerName: workerName,
     );
     final description = CalendarEventMetadataCodec.encodeDescription(
       clientName: appointment.clientName,
       clientPhoneE164: appointment.clientPhoneE164,
       title: appointment.title,
       notes: appointment.notes,
+      workerName: workerName,
+      workerId: appointment.workerId,
     );
+
+    final validColorId = WorkerColorPalette.isValidColorId(workerColorId)
+        ? workerColorId!.trim()
+        : null;
+    final cleanWorkerId = appointment.workerId?.trim();
 
     return calendar.Event(
       summary: summary,
       description: description,
+      colorId: validColorId,
       start: calendar.EventDateTime(dateTime: appointment.startTime.toUtc()),
       end: calendar.EventDateTime(dateTime: appointment.endTime.toUtc()),
       extendedProperties: calendar.EventExtendedProperties(
-        private: <String, String>{'nudgeSyncId': appointment.syncId},
+        private: <String, String>{
+          'nudgeSyncId': appointment.syncId,
+          if (cleanWorkerId != null && cleanWorkerId.isNotEmpty)
+            'nudgeWorkerId': cleanWorkerId,
+        },
       ),
     );
   }
@@ -490,6 +526,7 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
     }
 
     final rawSyncId = event.extendedProperties?.private?['nudgeSyncId']?.trim();
+    final rawColorId = event.colorId?.trim();
 
     return CalendarRemoteEvent(
       id: id,
@@ -499,6 +536,7 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
       startTime: start.toLocal(),
       endTime: end.toLocal(),
       nudgeSyncId: (rawSyncId == null || rawSyncId.isEmpty) ? null : rawSyncId,
+      colorId: (rawColorId == null || rawColorId.isEmpty) ? null : rawColorId,
     );
   }
 }
