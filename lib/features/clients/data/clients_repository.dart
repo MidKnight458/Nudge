@@ -574,8 +574,14 @@ class ClientsRepository {
     }
   }
 
-  Future<void> applyCloudClients(List<CloudClientDocument> documents) async {
+  Future<void> applyCloudClients(
+    List<CloudClientDocument> documents, {
+    String? expectedUserId,
+  }) async {
     if (documents.isEmpty) {
+      return;
+    }
+    if (expectedUserId != null && _userIdProvider?.call() != expectedUserId) {
       return;
     }
 
@@ -675,9 +681,13 @@ class ClientsRepository {
   }
 
   Future<void> applyCloudAttachments(
-    List<CloudAttachmentDocument> documents,
-  ) async {
+    List<CloudAttachmentDocument> documents, {
+    String? expectedUserId,
+  }) async {
     if (documents.isEmpty) {
+      return;
+    }
+    if (expectedUserId != null && _userIdProvider?.call() != expectedUserId) {
       return;
     }
 
@@ -832,10 +842,16 @@ class ClientsRepository {
     }
 
     final refreshedCloudClients = await _firestore.fetchClients(uid);
-    await applyCloudClients(refreshedCloudClients);
+    if (_userIdProvider?.call() != uid) {
+      return;
+    }
+    await applyCloudClients(refreshedCloudClients, expectedUserId: uid);
 
     // 2. Drain pending attachment uploads/deletes.
-    final cloudAttachments = await _firestore.fetchClientAttachments(uid);
+    await _firestore.fetchClientAttachments(uid);
+    if (_userIdProvider?.call() != uid) {
+      return;
+    }
     final allAttachments = await _db.select(_db.clientAttachments).get();
     for (final att in allAttachments) {
       if (att.syncStatus == AppConstants.syncStatusPendingDelete) {
@@ -911,10 +927,13 @@ class ClientsRepository {
       }
     }
 
-    final refreshedCloudAttachments = cloudAttachments.isNotEmpty
-        ? await _firestore.fetchClientAttachments(uid)
-        : await _firestore.fetchClientAttachments(uid);
-    await applyCloudAttachments(refreshedCloudAttachments);
+    final refreshedCloudAttachments = await _firestore.fetchClientAttachments(
+      uid,
+    );
+    if (_userIdProvider?.call() != uid) {
+      return;
+    }
+    await applyCloudAttachments(refreshedCloudAttachments, expectedUserId: uid);
   }
 
   /// Removes locally cached attachment files (e.g., when switching Google accounts).

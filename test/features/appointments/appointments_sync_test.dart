@@ -16,6 +16,7 @@ import 'package:nudge/features/appointments/domain/entities/appointment_entity.d
 import 'package:nudge/features/auth/domain/auth_repository.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/domain/reminder_template.dart';
+import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 class _FakeConnectivityService implements ConnectivityService {
@@ -92,9 +93,15 @@ class _SharedFakeGoogleCalendarDatasource implements GoogleCalendarDatasource {
   int patchCount = 0;
   int deleteCount = 0;
   int listActiveEventsCount = 0;
+  int clearCacheCount = 0;
   int _nextId = 1;
   Object? errorToThrowOnWrite;
   Object? errorToThrowOnList;
+
+  @override
+  void clearCachedCalendar() {
+    clearCacheCount++;
+  }
 
   @override
   Future<String> ensureNudgeCalendar({
@@ -1529,5 +1536,318 @@ void main() {
         '2',
       );
     });
+
+    test('round-trips seamlessly between single-agent and multi-worker modes without losing appointments or worker assignments', () async {
+      final settingsRepo = SettingsRepository(
+        dbA,
+        firestoreDatasource: firestore,
+        currentUserId: () => authA.currentUser?.id,
+        isOnline: () async => true,
+      );
+      final modeRepo = AppointmentsRepositoryImpl(
+        localDatasource: localA,
+        remoteDatasource: calendarMirror,
+        firestoreDatasource: firestore,
+        connectivityService: connectivityA,
+        authRepository: authA,
+        preferencesProvider: settingsRepo.getPreferences,
+        nowProvider: () => DateTime(2026, 11, 28, 8, 0),
+      );
+
+      // 1. Start in single-agent mode and create an unassigned appointment.
+      final soloAppt = await modeRepo.createAppointment(
+        AppointmentInput(
+          clientName: 'Cliente Solo',
+          clientRawPhone: '5511000001',
+          clientPhoneE164: '5215511000001',
+          title: 'Valoración',
+          startTime: DateTime(2026, 12, 8, 9, 0),
+          endTime: DateTime(2026, 12, 8, 10, 0),
+        ),
+      );
+      expect(soloAppt.workerId, isNull);
+      expect(
+        calendarMirror.eventsById[soloAppt.googleCalendarEventId!]?.summary,
+        'Valoración — Cliente Solo',
+      );
+
+      // 2. Enable multi-worker mode with two workers and schedule a worker appt.
+      await settingsRepo.saveMultiWorkerSettings(
+        enabled: true,
+        workers: const <WorkerProfile>[
+          WorkerProfile(id: 'w1', name: 'Dra. Ana', colorId: '7'),
+          WorkerProfile(id: 'w2', name: 'Dr. Luis', colorId: '2'),
+        ],
+      );
+      final workerAppt = await modeRepo.createAppointment(
+        AppointmentInput(
+          clientName: 'Cliente Multi',
+          clientRawPhone: '5511000002',
+          clientPhoneE164: '5215511000002',
+          workerId: 'w1',
+          title: 'Terapia',
+          startTime: DateTime(2026, 12, 8, 9, 0),
+          endTime: DateTime(2026, 12, 8, 10, 0),
+        ),
+      );
+      expect(
+        calendarMirror.eventsById[workerAppt.googleCalendarEventId!]?.colorId,
+        '7',
+      );
+      expect(
+        calendarMirror.eventsById[workerAppt.googleCalendarEventId!]?.summary,
+        '[Dra. Ana] Terapia — Cliente Multi',
+      );
+
+      // Unassigned sentinel filter surfaces the legacy single-mode appointment.
+      final unassignedUpcoming = await modeRepo
+          .watchNextUpcomingDayAppointments(
+            DateTime(2026, 12, 7),
+            workerId: AppConstants.unassignedWorkerFilterId,
+            validWorkerIds: const <String>{'w1', 'w2'},
+          )
+          .first;
+      expect(unassignedUpcoming.appointments.single.id, soloAppt.id);
+
+      // 3. Toggle multi-worker OFF -> both appointments remain visible,
+      // workerId stays preserved, and Calendar summary cleanly removes [Worker].
+      await settingsRepo.saveMultiWorkerSettings(
+        enabled: false,
+        workers: const <WorkerProfile>[
+          WorkerProfile(id: 'w1', name: 'Dra. Ana', colorId: '7'),
+          WorkerProfile(id: 'w2', name: 'Dr. Luis', colorId: '2'),
+        ],
+      );
+      final soloList = await modeRepo
+          .watchAppointmentsForDay(DateTime(2026, 12, 8))
+          .first;
+      expect(soloList.length, 2);
+      expect(soloList.firstWhere((a) => a.id == workerAppt.id).workerId, 'w1');
+      await modeRepo.synchronize();
+      expect(
+        calendarMirror.eventsById[workerAppt.googleCalendarEventId!]?.summary,
+        'Terapia — Cliente Multi',
+      );
+
+      // 4. Toggle multi-worker BACK ON -> worker assignment & Calendar color restore.
+      await settingsRepo.saveMultiWorkerSettings(
+        enabled: true,
+        workers: const <WorkerProfile>[
+          WorkerProfile(id: 'w1', name: 'Dra. Ana', colorId: '7'),
+          WorkerProfile(id: 'w2', name: 'Dr. Luis', colorId: '2'),
+        ],
+      );
+      await modeRepo.synchronize();
+      expect(
+        calendarMirror.eventsById[workerAppt.googleCalendarEventId!]?.summary,
+        '[Dra. Ana] Terapia — Cliente Multi',
+      );
+    });
+
+    test('isolates appointments, settings, templates, and stale snapshots completely across Google account switches while preserving onboardingCompleted', () async {
+      const userA = AuthUser(
+        id: 'uid_account_a',
+        email: 'cuenta.a@gmail.com',
+        displayName: 'Cuenta A',
+      );
+      const userB = AuthUser(
+        id: 'uid_account_b',
+        email: 'cuenta.b@gmail.com',
+        displayName: 'Cuenta B',
+      );
+
+      final switchAuth = _FakeAuthRepository(initialUser: userA);
+      final calA = _SharedFakeGoogleCalendarDatasource();
+      final calB = _SharedFakeGoogleCalendarDatasource();
+      var activeCal = calA;
+
+      final switchRepo = AppointmentsRepositoryImpl(
+        localDatasource: localA,
+        remoteDatasource: _SwitchingCalendarProxy(() => activeCal),
+        firestoreDatasource: firestore,
+        connectivityService: connectivityA,
+        authRepository: switchAuth,
+        nowProvider: () => DateTime(2026, 11, 28, 8, 0),
+      );
+      final switchSettings = SettingsRepository(
+        dbA,
+        firestoreDatasource: firestore,
+        currentUserId: () => switchAuth.currentUser?.id,
+        isOnline: () async => true,
+      );
+      final switchTemplates = ReminderTemplatesRepository(
+        dbA,
+        firestoreDatasource: firestore,
+        currentUserId: () => switchAuth.currentUser?.id,
+        isOnline: () async => true,
+      );
+
+      // User completes onboarding & stores Account A data.
+      await localA.setOnboardingCompleted(true);
+      await localA.setLastAccountUid(userA.id);
+      await switchSettings.saveClientLabels(
+        plural: 'Pacientes A',
+        singular: 'Paciente A',
+      );
+      await switchTemplates.saveTemplate(
+        templateId: AppConstants.tomorrowTemplateId,
+        body: 'Plantilla exclusiva A',
+      );
+      final apptA = await switchRepo.createAppointment(
+        AppointmentInput(
+          clientName: 'Cliente Secreto A',
+          clientRawPhone: '5510001111',
+          clientPhoneE164: '5215510001111',
+          title: 'Cita Cuenta A',
+          startTime: DateTime(2026, 12, 9, 10, 0),
+          endTime: DateTime(2026, 12, 9, 11, 0),
+        ),
+      );
+      expect(calA.eventsById.length, 1);
+
+      // Pre-populate Account B cloud data directly in Firestore.
+      await firestore.upsertAppointment(
+        userB.id,
+        CloudAppointmentDocument(
+          syncId: 'cloud-b-1',
+          clientName: 'Cliente B Cloud',
+          clientRawPhone: '5520002222',
+          clientPhoneE164: '5215520002222',
+          title: 'Cita Cuenta B',
+          startTime: DateTime(2026, 12, 9, 15, 0),
+          endTime: DateTime(2026, 12, 9, 16, 0),
+          reminderSent: false,
+          deleted: false,
+          lastModified: DateTime(2026, 12, 1, 10, 0),
+        ),
+      );
+      await firestore.upsertSettings(
+        userB.id,
+        CloudSettingsDocument(
+          clientLabelPlural: 'Alumnos B',
+          clientLabelSingular: 'Alumno B',
+          services: const <CustomServiceItem>[],
+          schedule: const ScheduleConfig(),
+          updatedAt: DateTime(2026, 12, 1, 10, 0),
+        ),
+      );
+
+      // Switch to Account B: waitForIdle + clearAllLocalUserData + setLastAccountUid + sync.
+      switchAuth.setUser(userB);
+      activeCal = calB;
+      await switchRepo.waitForIdle();
+      await localA.clearAllLocalUserData();
+      await localA.setLastAccountUid(userB.id);
+
+      // Stale snapshot from Account A arriving late MUST be ignored.
+      final staleApplied = await switchRepo.applyCloudSnapshot(
+        <CloudAppointmentDocument>[CloudAppointmentDocument.fromEntity(apptA)],
+        expectedUserId: userA.id,
+      );
+      expect(staleApplied, 0);
+
+      // Guarded sync/apply from Account A settings & templates must also no-op.
+      await switchSettings.applyCloudPreferences(
+        CloudSettingsDocument(
+          clientLabelPlural: 'Stale A',
+          clientLabelSingular: 'Stale A',
+          services: const <CustomServiceItem>[],
+          schedule: const ScheduleConfig(),
+          updatedAt: DateTime(2099, 1, 1),
+        ),
+        expectedUserId: userA.id,
+      );
+
+      await switchSettings.syncWithCloud();
+      await switchRepo.synchronize();
+      await switchTemplates.syncWithCloud();
+
+      // Onboarding stays completed; Account B sees ONLY Account B data.
+      expect(await localA.isOnboardingCompleted(), isTrue);
+      final localBAppts = await localA.getAllActiveAppointments();
+      expect(localBAppts.map((e) => e.clientName), <String>['Cliente B Cloud']);
+      final prefsB = await switchSettings.getPreferences();
+      expect(prefsB.clientLabelPlural, 'Alumnos B');
+      final templatesB = await switchTemplates.watchTemplates().first;
+      expect(templatesB.single.body, isNot(contains('Plantilla exclusiva A')));
+      expect(calA.eventsById.length, 1);
+      expect(calB.eventsById.length, 1);
+
+      // Account A Firestore data remains completely untouched without Account B leakage.
+      final cloudA = await firestore.fetchAppointments(userA.id);
+      expect(cloudA.map((e) => e.clientName), <String>['Cliente Secreto A']);
+      final cloudB = await firestore.fetchAppointments(userB.id);
+      expect(cloudB.map((e) => e.clientName), <String>['Cliente B Cloud']);
+    });
   });
+}
+
+class _SwitchingCalendarProxy implements GoogleCalendarDatasource {
+  _SwitchingCalendarProxy(this._delegate);
+
+  final GoogleCalendarDatasource Function() _delegate;
+
+  @override
+  void clearCachedCalendar() => _delegate().clearCachedCalendar();
+
+  @override
+  Future<void> deleteEvent(String googleCalendarEventId) =>
+      _delegate().deleteEvent(googleCalendarEventId);
+
+  @override
+  Future<void> deleteLegacyPrimaryEvent(String googleCalendarEventId) =>
+      _delegate().deleteLegacyPrimaryEvent(googleCalendarEventId);
+
+  @override
+  Future<String> ensureNudgeCalendar({bool requestScopeIfNeeded = false}) =>
+      _delegate().ensureNudgeCalendar(
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+
+  @override
+  Future<String> insertEvent(
+    AppointmentEntity appointment, {
+    bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
+  }) => _delegate().insertEvent(
+    appointment,
+    requestScopeIfNeeded: requestScopeIfNeeded,
+    workerName: workerName,
+    workerColorId: workerColorId,
+  );
+
+  @override
+  Future<List<CalendarRemoteEvent>> listActiveEvents({
+    DateTime? timeMin,
+    bool requestScopeIfNeeded = false,
+  }) => _delegate().listActiveEvents(
+    timeMin: timeMin,
+    requestScopeIfNeeded: requestScopeIfNeeded,
+  );
+
+  @override
+  Future<CalendarDeltaPage> listEventsDelta({
+    String? syncToken,
+    DateTime? timeMin,
+  }) => _delegate().listEventsDelta(syncToken: syncToken, timeMin: timeMin);
+
+  @override
+  Future<void> patchEvent(
+    AppointmentEntity appointment, {
+    bool requestScopeIfNeeded = false,
+    String? workerName,
+    String? workerColorId,
+  }) => _delegate().patchEvent(
+    appointment,
+    requestScopeIfNeeded: requestScopeIfNeeded,
+    workerName: workerName,
+    workerColorId: workerColorId,
+  );
+
+  @override
+  Future<void> shareNudgeCalendarWithEmail(
+    String email, {
+    String role = 'reader',
+  }) => _delegate().shareNudgeCalendarWithEmail(email, role: role);
 }

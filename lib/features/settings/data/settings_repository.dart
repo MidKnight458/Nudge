@@ -167,8 +167,14 @@ class SettingsRepository {
     await _pushToCloud(saved);
   }
 
-  Future<void> applyCloudPreferences(CloudSettingsDocument? remote) async {
+  Future<void> applyCloudPreferences(
+    CloudSettingsDocument? remote, {
+    String? expectedUserId,
+  }) async {
     if (remote == null) {
+      return;
+    }
+    if (expectedUserId != null && _userIdProvider?.call() != expectedUserId) {
       return;
     }
 
@@ -212,6 +218,9 @@ class SettingsRepository {
     }
 
     final remote = await firestore.fetchSettings(uid);
+    if (_userIdProvider?.call() != uid) {
+      return;
+    }
     final local = await getPreferences();
     final localSec = local.updatedAt.toUtc().millisecondsSinceEpoch ~/ 1000;
 
@@ -225,7 +234,7 @@ class SettingsRepository {
           local.workers.isNotEmpty ||
           local.clientLabelPlural != AppConstants.defaultClientLabelPlural ||
           local.clientLabelSingular != AppConstants.defaultClientLabelSingular;
-      if (hasCustomizedLocal) {
+      if (hasCustomizedLocal && _userIdProvider?.call() == uid) {
         await firestore.upsertSettings(
           uid,
           CloudSettingsDocument.fromEntity(local),
@@ -236,8 +245,8 @@ class SettingsRepository {
 
     final remoteSec = remote.updatedAt.toUtc().millisecondsSinceEpoch ~/ 1000;
     if (remoteSec > localSec) {
-      await applyCloudPreferences(remote);
-    } else if (localSec > remoteSec) {
+      await applyCloudPreferences(remote, expectedUserId: uid);
+    } else if (localSec > remoteSec && _userIdProvider?.call() == uid) {
       await firestore.upsertSettings(
         uid,
         CloudSettingsDocument.fromEntity(local),

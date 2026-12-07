@@ -90,6 +90,8 @@ class SyncMetadata extends Table {
   TextColumn get syncToken => text().nullable()();
   DateTimeColumn get lastSyncTimestamp => dateTime().nullable()();
   TextColumn get lastAccountUid => text().nullable()();
+  BoolColumn get onboardingCompleted =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -121,7 +123,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -210,6 +212,14 @@ class AppDatabase extends _$AppDatabase {
           'app_settings',
           'workers_json',
           "TEXT NOT NULL DEFAULT '[]'",
+        );
+      }
+
+      if (from < 5) {
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'onboarding_completed',
+          'INTEGER NOT NULL DEFAULT 1',
         );
       }
     },

@@ -19,6 +19,7 @@ class AppointmentCard extends StatelessWidget {
     required this.onWhatsAppTap,
     this.onUnconfirmTap,
     this.worker,
+    this.showUnassignedBadge = false,
   });
 
   final AppointmentEntity appointment;
@@ -26,6 +27,7 @@ class AppointmentCard extends StatelessWidget {
   final VoidCallback onWhatsAppTap;
   final VoidCallback? onUnconfirmTap;
   final WorkerProfile? worker;
+  final bool showUnassignedBadge;
 
   /// Marks [appointment] as unconfirmed and presents a reversible SnackBar.
   static Future<void> unconfirmWithUndo(
@@ -150,6 +152,24 @@ class AppointmentCard extends StatelessWidget {
                                   ),
                                 ),
                               ],
+                            ),
+                          )
+                        else if (showUnassignedBadge)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHighest,
+                              borderRadius: PixelShapes.pillBorderRadius,
+                            ),
+                            child: Text(
+                              l10n.unassignedWorkerLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         if (appointment.syncStatus.isPending)

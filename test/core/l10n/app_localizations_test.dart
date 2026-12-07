@@ -62,6 +62,14 @@ void main() {
         en.workerOverlapError('Dr. Anna', '16:30 - 17:00'),
         contains('already has an appointment'),
       );
+      expect(es.unassignedWorkerLabel, 'Sin asignar');
+      expect(en.unassignedWorkerLabel, 'Unassigned');
+      expect(es.switchAccountPendingTitle, 'Cambios pendientes en esta cuenta');
+      expect(en.switchAccountPendingTitle, 'Pending changes on this account');
+      expect(es.appUpdatesSectionTitle, 'Actualizaciones de la app');
+      expect(en.appUpdatesSectionTitle, 'App updates');
+      expect(es.onboardingWelcomeTitle, 'Te damos la bienvenida a Nudge');
+      expect(en.onboardingWelcomeTitle, 'Welcome to Nudge');
     });
 
     test('formats dates in Spanish and English depending on active locale', () {

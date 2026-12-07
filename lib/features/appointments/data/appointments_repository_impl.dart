@@ -67,10 +67,15 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
 
   @override
   Stream<({DateTime? date, List<AppointmentEntity> appointments})>
-  watchNextUpcomingDayAppointments(DateTime afterDay, {String? workerId}) {
+  watchNextUpcomingDayAppointments(
+    DateTime afterDay, {
+    String? workerId,
+    Set<String>? validWorkerIds,
+  }) {
     return _local.watchNextUpcomingDayAppointments(
       afterDay,
       workerId: workerId,
+      validWorkerIds: validWorkerIds,
     );
   }
 
@@ -88,6 +93,13 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     return metadata.lastSyncTimestamp?.toLocal();
   }
 
+  bool _isStillActiveUser(String expectedUid) {
+    return _auth.currentUser?.id == expectedUid;
+  }
+
+  /// Waits until all queued local/cloud repository operations settle.
+  Future<void> waitForIdle() => _enqueue(() async {});
+
   @override
   Future<AppointmentEntity> createAppointment(AppointmentInput input) async {
     final created = await _local.createAppointmentOffline(input);
@@ -97,13 +109,22 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     }
 
     return _enqueue(() async {
+      if (!_isStillActiveUser(user.id)) {
+        return created;
+      }
       try {
         final mirrored = await _mirrorUpsertToCalendar(created);
+        if (!_isStillActiveUser(user.id)) {
+          return created;
+        }
         final effective = mirrored.entity;
         await _firestore.upsertAppointment(
           user.id,
           CloudAppointmentDocument.fromEntity(effective),
         );
+        if (!_isStillActiveUser(user.id)) {
+          return effective;
+        }
         final synced = await _local.markAppointmentSynced(
           appointmentId: created.id,
           googleCalendarEventId: effective.googleCalendarEventId,
@@ -130,13 +151,22 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     }
 
     return _enqueue(() async {
+      if (!_isStillActiveUser(user.id)) {
+        return updated;
+      }
       try {
         final mirrored = await _mirrorUpsertToCalendar(updated);
+        if (!_isStillActiveUser(user.id)) {
+          return updated;
+        }
         final effective = mirrored.entity;
         await _firestore.upsertAppointment(
           user.id,
           CloudAppointmentDocument.fromEntity(effective),
         );
+        if (!_isStillActiveUser(user.id)) {
+          return effective;
+        }
         final synced = await _local.markAppointmentSynced(
           appointmentId: updated.id,
           googleCalendarEventId: effective.googleCalendarEventId,
@@ -166,14 +196,23 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     }
 
     await _enqueue(() async {
+      if (!_isStillActiveUser(user.id)) {
+        return;
+      }
       try {
         await _mirrorDeleteFromCalendar(appointment.googleCalendarEventId);
+        if (!_isStillActiveUser(user.id)) {
+          return;
+        }
         await _firestore.markAppointmentDeleted(
           user.id,
           syncId: appointment.syncId,
           deletedAt: _truncateToSecondsUtc(_now()),
           googleCalendarEventId: appointment.googleCalendarEventId,
         );
+        if (!_isStillActiveUser(user.id)) {
+          return;
+        }
         await _local.purgeAppointmentById(appointment.id);
       } catch (_) {
         // Remains queued as `pending_delete` until connectivity returns.
@@ -194,11 +233,17 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
     }
 
     await _enqueue(() async {
+      if (!_isStillActiveUser(user.id)) {
+        return;
+      }
       try {
         await _firestore.upsertAppointment(
           user.id,
           CloudAppointmentDocument.fromEntity(updated),
         );
+        if (!_isStillActiveUser(user.id)) {
+          return;
+        }
         await _local.markAppointmentSynced(
           appointmentId: updated.id,
           googleCalendarEventId: updated.googleCalendarEventId,
@@ -216,8 +261,14 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
   }
 
   @override
-  Future<int> applyCloudSnapshot(List<CloudAppointmentDocument> documents) {
+  Future<int> applyCloudSnapshot(
+    List<CloudAppointmentDocument> documents, {
+    String? expectedUserId,
+  }) {
     return _enqueue(() async {
+      if (expectedUserId != null && !_isStillActiveUser(expectedUserId)) {
+        return 0;
+      }
       final stats = await _local.applyCloudAppointments(documents);
       await _local.saveSyncMetadata(lastSyncTimestamp: _now().toUtc());
       return stats.totalChanges;
@@ -262,6 +313,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
 
     try {
       final prefs = await _loadPreferencesSafely();
+      final syncUid = user.id;
 
       // 0. Proactively ensure dedicated secondary "Nudge" Google Calendar exists.
       try {
@@ -269,9 +321,15 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
       } catch (_) {
         // Non-fatal: individual operations surface actionable Calendar warnings.
       }
+      if (!_isStillActiveUser(syncUid)) {
+        return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+      }
 
       // 1. Fetch Cloud Firestore state so tombstone conflicts and migrations can be resolved.
-      final cloudDocs = await _firestore.fetchAppointments(user.id);
+      final cloudDocs = await _firestore.fetchAppointments(syncUid);
+      if (!_isStillActiveUser(syncUid)) {
+        return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+      }
       final cloudBySyncId = <String, CloudAppointmentDocument>{
         for (final doc in cloudDocs) doc.syncId: doc,
       };
@@ -280,6 +338,9 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
       final pending = await _local.getPendingSyncAppointments();
       final handledInQueue = <String>{};
       for (final item in pending) {
+        if (!_isStillActiveUser(syncUid)) {
+          return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+        }
         handledInQueue.add(item.syncId);
         final remote = cloudBySyncId[item.syncId];
         switch (item.syncStatus) {
@@ -297,9 +358,12 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
               requestScopeIfNeeded: interactive,
               cachedPrefs: prefs,
             );
+            if (!_isStillActiveUser(syncUid)) {
+              return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+            }
             calendarWarning ??= mirrored.warning;
             await _firestore.upsertAppointment(
-              user.id,
+              syncUid,
               CloudAppointmentDocument.fromEntity(mirrored.entity),
             );
             await _local.markAppointmentSynced(
@@ -326,9 +390,12 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
               requestScopeIfNeeded: interactive,
               cachedPrefs: prefs,
             );
+            if (!_isStillActiveUser(syncUid)) {
+              return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+            }
             calendarWarning ??= mirrored.warning;
             await _firestore.upsertAppointment(
-              user.id,
+              syncUid,
               CloudAppointmentDocument.fromEntity(mirrored.entity),
             );
             await _local.markAppointmentSynced(
@@ -343,9 +410,12 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
             final calendarWarningForDelete = await _mirrorDeleteFromCalendar(
               item.googleCalendarEventId ?? remote?.googleCalendarEventId,
             );
+            if (!_isStillActiveUser(syncUid)) {
+              return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+            }
             calendarWarning ??= calendarWarningForDelete;
             await _firestore.markAppointmentDeleted(
-              user.id,
+              syncUid,
               syncId: item.syncId,
               deletedAt: item.lastModified,
               googleCalendarEventId: item.googleCalendarEventId,
@@ -360,6 +430,9 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
       // 3. Migrate pre-existing synced local appointments not yet present in Firestore.
       final activeLocal = await _local.getAllActiveAppointments();
       for (final item in activeLocal) {
+        if (!_isStillActiveUser(syncUid)) {
+          return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+        }
         if (item.syncStatus != AppointmentSyncStatus.synced ||
             handledInQueue.contains(item.syncId) ||
             cloudBySyncId.containsKey(item.syncId)) {
@@ -374,6 +447,9 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
             requestScopeIfNeeded: interactive,
             cachedPrefs: prefs,
           );
+          if (!_isStillActiveUser(syncUid)) {
+            return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+          }
           calendarWarning ??= mirrored.warning;
           effective = mirrored.entity;
           if (effective.googleCalendarEventId != null) {
@@ -386,7 +462,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
         }
 
         await _firestore.upsertAppointment(
-          user.id,
+          syncUid,
           CloudAppointmentDocument.fromEntity(effective),
         );
         pushedCreated++;
@@ -394,18 +470,24 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
 
       // 4. Re-apply latest Cloud Firestore state (including any remote deletions).
       final latestCloudDocs = pushedCreated + pushedUpdated + pushedDeleted > 0
-          ? await _firestore.fetchAppointments(user.id)
+          ? await _firestore.fetchAppointments(syncUid)
           : cloudDocs;
+      if (!_isStillActiveUser(syncUid)) {
+        return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+      }
       final pullStats = await _local.applyCloudAppointments(latestCloudDocs);
       pulledUpserted += pullStats.upserted;
       pulledDeleted += pullStats.deleted;
 
       // 5. Verify today & upcoming synced appointments exist in the dedicated "Nudge" calendar.
       final verification = await _reconcileScheduledCalendarEvents(
-        userId: user.id,
+        userId: syncUid,
         interactive: interactive,
         cachedPrefs: prefs,
       );
+      if (!_isStillActiveUser(syncUid)) {
+        return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+      }
       calendarBackfilled = verification.backfilled;
       calendarWarning ??= verification.warning;
 

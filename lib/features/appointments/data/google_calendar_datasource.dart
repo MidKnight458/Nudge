@@ -56,6 +56,8 @@ class CalendarDeltaPage {
 /// Remote data source contract for Google Calendar v3 operations targeting the
 /// dedicated secondary "Nudge" calendar.
 abstract interface class GoogleCalendarDatasource {
+  void clearCachedCalendar();
+
   Future<String> ensureNudgeCalendar({bool requestScopeIfNeeded = false});
 
   Future<void> shareNudgeCalendarWithEmail(
@@ -103,6 +105,7 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
   String? _cachedCalendarId;
   String? _cachedOwnerUid;
   Future<String>? _pendingCalendarResolution;
+  String? _pendingOwnerUid;
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -134,9 +137,16 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
     return null;
   }
 
+  @override
+  void clearCachedCalendar() {
+    _invalidateCache();
+  }
+
   void _invalidateCache() {
     _cachedCalendarId = null;
     _cachedOwnerUid = null;
+    _pendingCalendarResolution = null;
+    _pendingOwnerUid = null;
   }
 
   Future<String> _resolveNudgeCalendarId(calendar.CalendarApi api) async {
@@ -144,20 +154,22 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
     if (_cachedCalendarId != null && _cachedOwnerUid == currentUid) {
       return _cachedCalendarId!;
     }
-    if (_cachedOwnerUid != currentUid) {
+    if (_cachedOwnerUid != currentUid || _pendingOwnerUid != currentUid) {
       _invalidateCache();
     }
 
     final existingFuture = _pendingCalendarResolution;
-    if (existingFuture != null) {
+    if (existingFuture != null && _pendingOwnerUid == currentUid) {
       return existingFuture;
     }
 
     final future = _findOrCreateNudgeCalendarId(api, currentUid);
     _pendingCalendarResolution = future;
+    _pendingOwnerUid = currentUid;
     future.whenComplete(() {
       if (identical(_pendingCalendarResolution, future)) {
         _pendingCalendarResolution = null;
+        _pendingOwnerUid = null;
       }
     });
     return future;
@@ -177,8 +189,10 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
         response.items ?? const <calendar.CalendarListEntry>[],
       );
       if (foundId != null) {
-        _cachedCalendarId = foundId;
-        _cachedOwnerUid = ownerUid;
+        if (_authRepository.currentUser?.id == ownerUid) {
+          _cachedCalendarId = foundId;
+          _cachedOwnerUid = ownerUid;
+        }
         return foundId;
       }
       pageToken = response.nextPageToken;
@@ -195,8 +209,10 @@ class GoogleCalendarDatasourceImpl implements GoogleCalendarDatasource {
       throw StateError('Google Calendar did not return a valid calendar ID.');
     }
 
-    _cachedCalendarId = createdId;
-    _cachedOwnerUid = ownerUid;
+    if (_authRepository.currentUser?.id == ownerUid) {
+      _cachedCalendarId = createdId;
+      _cachedOwnerUid = ownerUid;
+    }
     return createdId;
   }
 

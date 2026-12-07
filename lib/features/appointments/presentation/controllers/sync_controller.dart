@@ -58,6 +58,8 @@ class SyncController extends Notifier<SyncUiState> {
   _attachmentsCloudSubscription;
   StreamSubscription<CloudSettingsDocument?>? _settingsCloudSubscription;
   String? _activeCloudUid;
+  int _sessionEpoch = 0;
+  Future<void> _sessionQueue = Future<void>.value();
 
   @override
   SyncUiState build() {
@@ -93,7 +95,10 @@ class SyncController extends Notifier<SyncUiState> {
           _activeCloudUid != nextUid) {
         unawaited(_handleAuthenticatedSession(nextUid));
       } else if (next.user == null && previous?.user != null) {
+        _sessionEpoch++;
         _stopRealtimeListeners();
+        ref.read(googleCalendarDatasourceProvider).clearCachedCalendar();
+        ref.read(selectedWorkerFilterProvider.notifier).state = null;
         final repo = ref.read(appointmentsRepositoryProvider);
         if (repo is AppointmentsRepositoryImpl) {
           unawaited(repo.resetSyncMetadata());
@@ -126,6 +131,12 @@ class SyncController extends Notifier<SyncUiState> {
   SettingsRepository get _settingsRepository =>
       ref.read(settingsRepositoryProvider);
 
+  Future<void> _enqueueSessionTransition(Future<void> Function() action) {
+    final next = _sessionQueue.then((_) => action());
+    _sessionQueue = next.catchError((_) {});
+    return next;
+  }
+
   Future<void> _initialize() async {
     final connectivity = ref.read(connectivityServiceProvider);
     final online = await connectivity.isOnline;
@@ -142,26 +153,54 @@ class SyncController extends Notifier<SyncUiState> {
   Future<void> _handleAuthenticatedSession(
     String uid, {
     bool triggerSync = true,
-  }) async {
-    final local = ref.read(localAppointmentsDatasourceProvider);
-    final previousAccountUid = await local.getLastAccountUid();
-    if (previousAccountUid != null &&
-        previousAccountUid.isNotEmpty &&
-        previousAccountUid != uid) {
-      _stopRealtimeListeners();
-      await _clientsRepository.clearLocalAttachmentFiles();
-      await local.clearAllLocalUserData();
-      state = state.copyWith(clearLastSyncAt: true, clearError: true);
-    }
-    await local.setLastAccountUid(uid);
+  }) {
+    final epoch = ++_sessionEpoch;
+    return _enqueueSessionTransition(() async {
+      if (_sessionEpoch != epoch ||
+          ref.read(authControllerProvider).user?.id != uid) {
+        return;
+      }
 
-    _startRealtimeListeners(uid);
-    if (triggerSync) {
-      unawaited(syncNow(silent: true));
-    }
+      _stopRealtimeListeners();
+      final local = ref.read(localAppointmentsDatasourceProvider);
+      final previousAccountUid = await local.getLastAccountUid();
+      if (_sessionEpoch != epoch ||
+          ref.read(authControllerProvider).user?.id != uid) {
+        return;
+      }
+
+      if (previousAccountUid != null &&
+          previousAccountUid.isNotEmpty &&
+          previousAccountUid != uid) {
+        final repo = _repository;
+        if (repo is AppointmentsRepositoryImpl) {
+          await repo.waitForIdle();
+        }
+        if (_sessionEpoch != epoch ||
+            ref.read(authControllerProvider).user?.id != uid) {
+          return;
+        }
+        ref.read(googleCalendarDatasourceProvider).clearCachedCalendar();
+        ref.read(selectedWorkerFilterProvider.notifier).state = null;
+        await _clientsRepository.clearLocalAttachmentFiles();
+        await local.clearAllLocalUserData();
+        state = state.copyWith(clearLastSyncAt: true, clearError: true);
+      }
+
+      if (_sessionEpoch != epoch ||
+          ref.read(authControllerProvider).user?.id != uid) {
+        return;
+      }
+
+      await local.setLastAccountUid(uid);
+      _startRealtimeListeners(uid, epoch);
+      if (triggerSync) {
+        unawaited(syncNow(silent: true, expectedEpoch: epoch));
+      }
+    });
   }
 
-  void _startRealtimeListeners(String uid) {
+  void _startRealtimeListeners(String uid, int epoch) {
     if (_activeCloudUid == uid && _appointmentsCloudSubscription != null) {
       return;
     }
@@ -169,33 +208,67 @@ class SyncController extends Notifier<SyncUiState> {
     _stopRealtimeListeners();
     _activeCloudUid = uid;
 
+    bool isCurrentSession() => _sessionEpoch == epoch && _activeCloudUid == uid;
+
     _appointmentsCloudSubscription = _firestoreDatasource
         .watchAppointments(uid)
         .listen((List<CloudAppointmentDocument> documents) {
-          unawaited(_applyCloudAppointments(documents));
+          if (!isCurrentSession()) {
+            return;
+          }
+          unawaited(_applyCloudAppointments(documents, uid, epoch));
         }, onError: (_) {});
 
     _templatesCloudSubscription = _firestoreDatasource
         .watchTemplates(uid)
         .listen((List<CloudTemplateDocument> documents) {
-          unawaited(_templatesRepository.applyCloudTemplates(documents));
+          if (!isCurrentSession()) {
+            return;
+          }
+          unawaited(
+            _templatesRepository.applyCloudTemplates(
+              documents,
+              expectedUserId: uid,
+            ),
+          );
         }, onError: (_) {});
 
     _clientsCloudSubscription = _firestoreDatasource.watchClients(uid).listen((
       List<CloudClientDocument> documents,
     ) {
-      unawaited(_clientsRepository.applyCloudClients(documents));
+      if (!isCurrentSession()) {
+        return;
+      }
+      unawaited(
+        _clientsRepository.applyCloudClients(documents, expectedUserId: uid),
+      );
     }, onError: (_) {});
 
     _attachmentsCloudSubscription = _firestoreDatasource
         .watchClientAttachments(uid)
         .listen((List<CloudAttachmentDocument> documents) {
-          unawaited(_clientsRepository.applyCloudAttachments(documents));
+          if (!isCurrentSession()) {
+            return;
+          }
+          unawaited(
+            _clientsRepository.applyCloudAttachments(
+              documents,
+              expectedUserId: uid,
+            ),
+          );
         }, onError: (_) {});
 
     _settingsCloudSubscription = _firestoreDatasource.watchSettings(uid).listen(
       (CloudSettingsDocument? document) {
-        unawaited(_settingsRepository.applyCloudPreferences(document));
+        if (!isCurrentSession()) {
+          return;
+        }
+        unawaited(
+          _settingsRepository.applyCloudPreferences(
+            document,
+            expectedUserId: uid,
+          ),
+        );
       },
       onError: (_) {},
     );
@@ -217,32 +290,53 @@ class SyncController extends Notifier<SyncUiState> {
 
   Future<void> _applyCloudAppointments(
     List<CloudAppointmentDocument> documents,
+    String uid,
+    int epoch,
   ) async {
+    if (_sessionEpoch != epoch || _activeCloudUid != uid) {
+      return;
+    }
     try {
-      await _repository.applyCloudSnapshot(documents);
-      state = state.copyWith(lastSyncAt: DateTime.now(), clearError: true);
+      await _repository.applyCloudSnapshot(documents, expectedUserId: uid);
+      if (_sessionEpoch == epoch && _activeCloudUid == uid) {
+        state = state.copyWith(lastSyncAt: DateTime.now(), clearError: true);
+      }
     } catch (_) {}
   }
 
-  Future<SyncResult> syncNow({bool silent = false}) async {
+  Future<SyncResult> syncNow({bool silent = false, int? expectedEpoch}) async {
+    if (expectedEpoch != null && expectedEpoch != _sessionEpoch) {
+      return const SyncResult();
+    }
     if (state.isSyncing) {
       return state.lastResult ?? const SyncResult();
     }
 
+    final capturedEpoch = expectedEpoch ?? _sessionEpoch;
     state = state.copyWith(isSyncing: true, clearError: true);
 
     try {
       await _settingsRepository.syncWithCloud();
     } catch (_) {}
 
+    if (capturedEpoch != _sessionEpoch) {
+      state = state.copyWith(isSyncing: false);
+      return const SyncResult();
+    }
+
     final result = await _repository.synchronize(interactive: !silent);
-    if (!result.wasSkipped) {
+    if (!result.wasSkipped && capturedEpoch == _sessionEpoch) {
       try {
         await _clientsRepository.syncWithCloud();
       } catch (_) {}
       try {
         await _templatesRepository.syncWithCloud();
       } catch (_) {}
+    }
+
+    if (capturedEpoch != _sessionEpoch) {
+      state = state.copyWith(isSyncing: false);
+      return result;
     }
 
     state = state.copyWith(

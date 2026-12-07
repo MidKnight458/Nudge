@@ -1341,12 +1341,27 @@ class $SyncMetadataTable extends SyncMetadata
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _onboardingCompletedMeta =
+      const VerificationMeta('onboardingCompleted');
+  @override
+  late final GeneratedColumn<bool> onboardingCompleted = GeneratedColumn<bool>(
+    'onboarding_completed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("onboarding_completed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     syncToken,
     lastSyncTimestamp,
     lastAccountUid,
+    onboardingCompleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1387,6 +1402,15 @@ class $SyncMetadataTable extends SyncMetadata
         ),
       );
     }
+    if (data.containsKey('onboarding_completed')) {
+      context.handle(
+        _onboardingCompletedMeta,
+        onboardingCompleted.isAcceptableOrUnknown(
+          data['onboarding_completed']!,
+          _onboardingCompletedMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1412,6 +1436,10 @@ class $SyncMetadataTable extends SyncMetadata
         DriftSqlType.string,
         data['${effectivePrefix}last_account_uid'],
       ),
+      onboardingCompleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}onboarding_completed'],
+      )!,
     );
   }
 
@@ -1427,11 +1455,13 @@ class SyncMetadataRecord extends DataClass
   final String? syncToken;
   final DateTime? lastSyncTimestamp;
   final String? lastAccountUid;
+  final bool onboardingCompleted;
   const SyncMetadataRecord({
     required this.id,
     this.syncToken,
     this.lastSyncTimestamp,
     this.lastAccountUid,
+    required this.onboardingCompleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1446,6 +1476,7 @@ class SyncMetadataRecord extends DataClass
     if (!nullToAbsent || lastAccountUid != null) {
       map['last_account_uid'] = Variable<String>(lastAccountUid);
     }
+    map['onboarding_completed'] = Variable<bool>(onboardingCompleted);
     return map;
   }
 
@@ -1461,6 +1492,7 @@ class SyncMetadataRecord extends DataClass
       lastAccountUid: lastAccountUid == null && nullToAbsent
           ? const Value.absent()
           : Value(lastAccountUid),
+      onboardingCompleted: Value(onboardingCompleted),
     );
   }
 
@@ -1476,6 +1508,9 @@ class SyncMetadataRecord extends DataClass
         json['lastSyncTimestamp'],
       ),
       lastAccountUid: serializer.fromJson<String?>(json['lastAccountUid']),
+      onboardingCompleted: serializer.fromJson<bool>(
+        json['onboardingCompleted'],
+      ),
     );
   }
   @override
@@ -1486,6 +1521,7 @@ class SyncMetadataRecord extends DataClass
       'syncToken': serializer.toJson<String?>(syncToken),
       'lastSyncTimestamp': serializer.toJson<DateTime?>(lastSyncTimestamp),
       'lastAccountUid': serializer.toJson<String?>(lastAccountUid),
+      'onboardingCompleted': serializer.toJson<bool>(onboardingCompleted),
     };
   }
 
@@ -1494,6 +1530,7 @@ class SyncMetadataRecord extends DataClass
     Value<String?> syncToken = const Value.absent(),
     Value<DateTime?> lastSyncTimestamp = const Value.absent(),
     Value<String?> lastAccountUid = const Value.absent(),
+    bool? onboardingCompleted,
   }) => SyncMetadataRecord(
     id: id ?? this.id,
     syncToken: syncToken.present ? syncToken.value : this.syncToken,
@@ -1503,6 +1540,7 @@ class SyncMetadataRecord extends DataClass
     lastAccountUid: lastAccountUid.present
         ? lastAccountUid.value
         : this.lastAccountUid,
+    onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
   );
   SyncMetadataRecord copyWithCompanion(SyncMetadataCompanion data) {
     return SyncMetadataRecord(
@@ -1514,6 +1552,9 @@ class SyncMetadataRecord extends DataClass
       lastAccountUid: data.lastAccountUid.present
           ? data.lastAccountUid.value
           : this.lastAccountUid,
+      onboardingCompleted: data.onboardingCompleted.present
+          ? data.onboardingCompleted.value
+          : this.onboardingCompleted,
     );
   }
 
@@ -1523,14 +1564,20 @@ class SyncMetadataRecord extends DataClass
           ..write('id: $id, ')
           ..write('syncToken: $syncToken, ')
           ..write('lastSyncTimestamp: $lastSyncTimestamp, ')
-          ..write('lastAccountUid: $lastAccountUid')
+          ..write('lastAccountUid: $lastAccountUid, ')
+          ..write('onboardingCompleted: $onboardingCompleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, syncToken, lastSyncTimestamp, lastAccountUid);
+  int get hashCode => Object.hash(
+    id,
+    syncToken,
+    lastSyncTimestamp,
+    lastAccountUid,
+    onboardingCompleted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1538,7 +1585,8 @@ class SyncMetadataRecord extends DataClass
           other.id == this.id &&
           other.syncToken == this.syncToken &&
           other.lastSyncTimestamp == this.lastSyncTimestamp &&
-          other.lastAccountUid == this.lastAccountUid);
+          other.lastAccountUid == this.lastAccountUid &&
+          other.onboardingCompleted == this.onboardingCompleted);
 }
 
 class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
@@ -1546,29 +1594,35 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
   final Value<String?> syncToken;
   final Value<DateTime?> lastSyncTimestamp;
   final Value<String?> lastAccountUid;
+  final Value<bool> onboardingCompleted;
   const SyncMetadataCompanion({
     this.id = const Value.absent(),
     this.syncToken = const Value.absent(),
     this.lastSyncTimestamp = const Value.absent(),
     this.lastAccountUid = const Value.absent(),
+    this.onboardingCompleted = const Value.absent(),
   });
   SyncMetadataCompanion.insert({
     this.id = const Value.absent(),
     this.syncToken = const Value.absent(),
     this.lastSyncTimestamp = const Value.absent(),
     this.lastAccountUid = const Value.absent(),
+    this.onboardingCompleted = const Value.absent(),
   });
   static Insertable<SyncMetadataRecord> custom({
     Expression<int>? id,
     Expression<String>? syncToken,
     Expression<DateTime>? lastSyncTimestamp,
     Expression<String>? lastAccountUid,
+    Expression<bool>? onboardingCompleted,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (syncToken != null) 'sync_token': syncToken,
       if (lastSyncTimestamp != null) 'last_sync_timestamp': lastSyncTimestamp,
       if (lastAccountUid != null) 'last_account_uid': lastAccountUid,
+      if (onboardingCompleted != null)
+        'onboarding_completed': onboardingCompleted,
     });
   }
 
@@ -1577,12 +1631,14 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     Value<String?>? syncToken,
     Value<DateTime?>? lastSyncTimestamp,
     Value<String?>? lastAccountUid,
+    Value<bool>? onboardingCompleted,
   }) {
     return SyncMetadataCompanion(
       id: id ?? this.id,
       syncToken: syncToken ?? this.syncToken,
       lastSyncTimestamp: lastSyncTimestamp ?? this.lastSyncTimestamp,
       lastAccountUid: lastAccountUid ?? this.lastAccountUid,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
 
@@ -1601,6 +1657,9 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     if (lastAccountUid.present) {
       map['last_account_uid'] = Variable<String>(lastAccountUid.value);
     }
+    if (onboardingCompleted.present) {
+      map['onboarding_completed'] = Variable<bool>(onboardingCompleted.value);
+    }
     return map;
   }
 
@@ -1610,7 +1669,8 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
           ..write('id: $id, ')
           ..write('syncToken: $syncToken, ')
           ..write('lastSyncTimestamp: $lastSyncTimestamp, ')
-          ..write('lastAccountUid: $lastAccountUid')
+          ..write('lastAccountUid: $lastAccountUid, ')
+          ..write('onboardingCompleted: $onboardingCompleted')
           ..write(')'))
         .toString();
   }
@@ -4144,6 +4204,7 @@ typedef $$SyncMetadataTableCreateCompanionBuilder =
       Value<String?> syncToken,
       Value<DateTime?> lastSyncTimestamp,
       Value<String?> lastAccountUid,
+      Value<bool> onboardingCompleted,
     });
 typedef $$SyncMetadataTableUpdateCompanionBuilder =
     SyncMetadataCompanion Function({
@@ -4151,6 +4212,7 @@ typedef $$SyncMetadataTableUpdateCompanionBuilder =
       Value<String?> syncToken,
       Value<DateTime?> lastSyncTimestamp,
       Value<String?> lastAccountUid,
+      Value<bool> onboardingCompleted,
     });
 
 class $$SyncMetadataTableFilterComposer
@@ -4179,6 +4241,11 @@ class $$SyncMetadataTableFilterComposer
 
   ColumnFilters<String> get lastAccountUid => $composableBuilder(
     column: $table.lastAccountUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get onboardingCompleted => $composableBuilder(
+    column: $table.onboardingCompleted,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4211,6 +4278,11 @@ class $$SyncMetadataTableOrderingComposer
     column: $table.lastAccountUid,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get onboardingCompleted => $composableBuilder(
+    column: $table.onboardingCompleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncMetadataTableAnnotationComposer
@@ -4235,6 +4307,11 @@ class $$SyncMetadataTableAnnotationComposer
 
   GeneratedColumn<String> get lastAccountUid => $composableBuilder(
     column: $table.lastAccountUid,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get onboardingCompleted => $composableBuilder(
+    column: $table.onboardingCompleted,
     builder: (column) => column,
   );
 }
@@ -4278,11 +4355,13 @@ class $$SyncMetadataTableTableManager
                 Value<String?> syncToken = const Value.absent(),
                 Value<DateTime?> lastSyncTimestamp = const Value.absent(),
                 Value<String?> lastAccountUid = const Value.absent(),
+                Value<bool> onboardingCompleted = const Value.absent(),
               }) => SyncMetadataCompanion(
                 id: id,
                 syncToken: syncToken,
                 lastSyncTimestamp: lastSyncTimestamp,
                 lastAccountUid: lastAccountUid,
+                onboardingCompleted: onboardingCompleted,
               ),
           createCompanionCallback:
               ({
@@ -4290,11 +4369,13 @@ class $$SyncMetadataTableTableManager
                 Value<String?> syncToken = const Value.absent(),
                 Value<DateTime?> lastSyncTimestamp = const Value.absent(),
                 Value<String?> lastAccountUid = const Value.absent(),
+                Value<bool> onboardingCompleted = const Value.absent(),
               }) => SyncMetadataCompanion.insert(
                 id: id,
                 syncToken: syncToken,
                 lastSyncTimestamp: lastSyncTimestamp,
                 lastAccountUid: lastAccountUid,
+                onboardingCompleted: onboardingCompleted,
               ),
           withReferenceMapper: (p0) => p0
               .map(

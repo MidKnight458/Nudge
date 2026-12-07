@@ -4,6 +4,7 @@ import 'package:animations/animations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
@@ -23,6 +24,8 @@ import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
+import 'package:nudge/features/updates/presentation/app_update_controller.dart';
+import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
 
 /// Main offline-first Pixel M3 Expressive agenda screen.
 class AgendaScreen extends ConsumerStatefulWidget {
@@ -83,7 +86,10 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
     final isMultiWorker = prefs.isMultiWorkerActive;
     final rawWorkerFilter = ref.watch(selectedWorkerFilterProvider);
     final effectiveWorkerFilter =
-        (isMultiWorker && prefs.workerById(rawWorkerFilter) != null)
+        (isMultiWorker &&
+            rawWorkerFilter != null &&
+            (rawWorkerFilter == AppConstants.unassignedWorkerFilterId ||
+                prefs.workerById(rawWorkerFilter) != null))
         ? rawWorkerFilter
         : null;
 
@@ -97,16 +103,26 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
 
     final authState = ref.watch(authControllerProvider);
     final syncState = ref.watch(syncControllerProvider);
+    final updateState = ref.watch(appUpdateControllerProvider);
     final upcomingDay =
         ref.watch(nextUpcomingDayProvider).valueOrNull ??
         (date: null, appointments: const <AppointmentEntity>[]);
+
+    bool matchesWorkerFilter(AppointmentEntity appt) {
+      if (effectiveWorkerFilter == null) {
+        return true;
+      }
+      if (effectiveWorkerFilter == AppConstants.unassignedWorkerFilterId) {
+        return prefs.workerById(appt.workerId) == null;
+      }
+      return appt.workerId == effectiveWorkerFilter;
+    }
 
     final markedDates = <DateTime>{};
     final dateDotColors = <DateTime, List<Color>>{};
     final seenColorsByDay = <DateTime, Set<int>>{};
     for (final appt in windowAppointments) {
-      if (effectiveWorkerFilter != null &&
-          appt.workerId != effectiveWorkerFilter) {
+      if (!matchesWorkerFilter(appt)) {
         continue;
       }
       final dayKey = DateFormatters.startOfDay(appt.startTime);
@@ -128,11 +144,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
         dayAppointmentsAsync.valueOrNull ?? const <AppointmentEntity>[];
     final filteredDayAppointments = effectiveWorkerFilter == null
         ? allDayAppointments
-        : allDayAppointments
-              .where(
-                (AppointmentEntity a) => a.workerId == effectiveWorkerFilter,
-              )
-              .toList(growable: false);
+        : allDayAppointments.where(matchesWorkerFilter).toList(growable: false);
 
     final tomorrowList =
         tomorrowAppointmentsAsync.valueOrNull ?? const <AppointmentEntity>[];
@@ -191,6 +203,19 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
       ),
       body: Column(
         children: [
+          if (updateState.availableUpdate != null &&
+              !updateState.dismissedBanner)
+            _AppUpdateAvailableBanner(
+              versionLabel: updateState.availableUpdate!.version.display,
+              onUpdateTap: () {
+                HapticFeedback.lightImpact();
+                AppUpdateDialog.show(context);
+              },
+              onDismissTap: () {
+                HapticFeedback.lightImpact();
+                ref.read(appUpdateControllerProvider.notifier).dismissBanner();
+              },
+            ),
           if (!syncState.isOnline || pendingSyncCount > 0)
             _OfflineOrPendingBanner(
               isOnline: syncState.isOnline,
@@ -315,7 +340,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                             AppointmentFormSheet.show(
                               context,
                               initialDate: selectedDate,
-                              initialWorkerId: effectiveWorkerFilter,
+                              initialWorkerId:
+                                  effectiveWorkerFilter ==
+                                      AppConstants.unassignedWorkerFilterId
+                                  ? null
+                                  : effectiveWorkerFilter,
                             );
                           },
                           onJumpToUpcomingDate: upcomingDay.date == null
@@ -359,6 +388,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                           return AppointmentCard(
                             appointment: appointment,
                             worker: assignedWorker,
+                            showUnassignedBadge:
+                                isMultiWorker && assignedWorker == null,
                             onTap: () => AppointmentFormSheet.show(
                               context,
                               initialDate: selectedDate,
@@ -390,7 +421,10 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
           AppointmentFormSheet.show(
             context,
             initialDate: selectedDate,
-            initialWorkerId: effectiveWorkerFilter,
+            initialWorkerId:
+                effectiveWorkerFilter == AppConstants.unassignedWorkerFilterId
+                ? null
+                : effectiveWorkerFilter,
           );
         },
         icon: const Icon(Icons.add_rounded),
@@ -534,10 +568,29 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
-                        onPressed: auth.isLoading
+                        onPressed: auth.isLoading || sync.isSyncing
                             ? null
                             : () async {
                                 HapticFeedback.lightImpact();
+                                if (pending > 0) {
+                                  final choice =
+                                      await _confirmSwitchWithPending(
+                                        context,
+                                        pending,
+                                      );
+                                  if (choice == null || !context.mounted) {
+                                    return;
+                                  }
+                                  if (choice ==
+                                      _PendingSwitchAction.syncFirst) {
+                                    await sheetRef
+                                        .read(syncControllerProvider.notifier)
+                                        .syncNow(silent: false);
+                                    if (!context.mounted) {
+                                      return;
+                                    }
+                                  }
+                                }
                                 final switched = await sheetRef
                                     .read(authControllerProvider.notifier)
                                     .switchAccount();
@@ -865,6 +918,13 @@ class _WorkerFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final validIds = workers.map((WorkerProfile w) => w.id).toSet();
+    final unassignedCount = dayAppointments
+        .where(
+          (AppointmentEntity a) =>
+              a.workerId == null || !validIds.contains(a.workerId),
+        )
+        .length;
     return SizedBox(
       height: 44,
       child: ListView(
@@ -902,12 +962,145 @@ class _WorkerFilterBar extends StatelessWidget {
                 ),
               ),
             ),
+          if (unassignedCount > 0 ||
+              selectedWorkerId == AppConstants.unassignedWorkerFilterId)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text('${l10n.unassignedWorkerLabel} ($unassignedCount)'),
+                selected:
+                    selectedWorkerId == AppConstants.unassignedWorkerFilterId,
+                onSelected: (_) => onSelectWorker(
+                  selectedWorkerId == AppConstants.unassignedWorkerFilterId
+                      ? null
+                      : AppConstants.unassignedWorkerFilterId,
+                ),
+              ),
+            ),
           IconButton(
             tooltip: l10n.manageWorkersTooltip,
             onPressed: onManageTap,
             icon: const Icon(Icons.tune_rounded, size: 18),
           ),
         ],
+      ),
+    );
+  }
+}
+
+enum _PendingSwitchAction { syncFirst, switchWithoutSync }
+
+Future<_PendingSwitchAction?> _confirmSwitchWithPending(
+  BuildContext context,
+  int pendingCount,
+) {
+  final l10n = context.l10n;
+  return showDialog<_PendingSwitchAction>(
+    context: context,
+    builder: (BuildContext dialogContext) {
+      return AlertDialog(
+        title: Text(l10n.switchAccountPendingTitle),
+        content: Text(l10n.switchAccountPendingBody(pendingCount)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext)
+                    .pop(_PendingSwitchAction.switchWithoutSync),
+            child: Text(l10n.switchWithoutSyncing),
+          ),
+          FilledButton.icon(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_PendingSwitchAction.syncFirst),
+            icon: const Icon(Icons.sync_rounded, size: 18),
+            label: Text(l10n.syncFirstAndSwitch),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _AppUpdateAvailableBanner extends StatelessWidget {
+  const _AppUpdateAvailableBanner({
+    required this.versionLabel,
+    required this.onUpdateTap,
+    required this.onDismissTap,
+  });
+
+  final String versionLabel;
+  final VoidCallback onUpdateTap;
+  final VoidCallback onDismissTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      decoration: BoxDecoration(
+        color: colorScheme.primaryContainer,
+        borderRadius: PixelShapes.inputBorderRadius,
+      ),
+      child: InkWell(
+        borderRadius: PixelShapes.inputBorderRadius,
+        onTap: onUpdateTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+          child: Row(
+            children: [
+              Icon(
+                Icons.system_update_rounded,
+                size: 20,
+                color: colorScheme.onPrimaryContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.updateAvailableBannerTitle(versionLabel),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      l10n.updateAvailableBannerSubtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onPrimaryContainer.withValues(
+                          alpha: 0.85,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: onUpdateTap,
+                child: Text(
+                  l10n.updateActionButton,
+                  style: TextStyle(color: colorScheme.onPrimaryContainer),
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: onDismissTap,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1082,6 +1275,9 @@ class _EmptyDayView extends StatelessWidget {
             AppointmentCard(
               appointment: appointment,
               worker: resolveWorker?.call(appointment.workerId),
+              showUnassignedBadge:
+                  resolveWorker != null &&
+                  resolveWorker!(appointment.workerId) == null,
               onTap: () => onEditUpcomingTap?.call(appointment),
               onWhatsAppTap: () => onWhatsAppUpcomingTap?.call(appointment),
               onUnconfirmTap: appointment.reminderSent

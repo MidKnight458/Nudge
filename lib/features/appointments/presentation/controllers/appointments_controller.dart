@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/database/app_database.dart';
 import 'package:nudge/core/network/connectivity_service.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
@@ -76,17 +77,29 @@ final nextUpcomingDayProvider =
       final repository = ref.watch(appointmentsRepositoryProvider);
       final prefs = ref.watch(appPreferencesProvider).valueOrNull;
       final rawWorkerFilter = ref.watch(selectedWorkerFilterProvider);
-      final effectiveWorkerFilter =
-          (prefs != null &&
-              prefs.isMultiWorkerActive &&
-              prefs.workerById(rawWorkerFilter) != null)
-          ? rawWorkerFilter
-          : null;
+      final validWorkerIds = prefs == null
+          ? const <String>{}
+          : prefs.workers.map((w) => w.id).toSet();
+      final isValidFilter =
+          prefs != null &&
+          prefs.isMultiWorkerActive &&
+          rawWorkerFilter != null &&
+          (rawWorkerFilter == AppConstants.unassignedWorkerFilterId ||
+              validWorkerIds.contains(rawWorkerFilter));
+      final effectiveWorkerFilter = isValidFilter ? rawWorkerFilter : null;
       return repository.watchNextUpcomingDayAppointments(
         selectedDate,
         workerId: effectiveWorkerFilter,
+        validWorkerIds: validWorkerIds,
       );
     });
+
+/// Reactive flag indicating whether the initial onboarding flow completed.
+final onboardingCompletedProvider = StreamProvider<bool>((Ref ref) {
+  return ref
+      .watch(localAppointmentsDatasourceProvider)
+      .watchOnboardingCompleted();
+});
 
 /// Reactive stream of all active appointments ordered newest first.
 final allActiveAppointmentsProvider = StreamProvider<List<AppointmentEntity>>((

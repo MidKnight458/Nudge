@@ -728,6 +728,37 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                         })
                         .toList(growable: false),
                   ),
+                  if (effectiveWorkerId == null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest,
+                        borderRadius: PixelShapes.inputBorderRadius,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.person_off_outlined,
+                            size: 16,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.unassignedFormHint,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 14),
                 Row(

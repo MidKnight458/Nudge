@@ -82,9 +82,13 @@ class ReminderTemplatesRepository {
 
   /// Applies incoming Cloud Firestore templates when newer than local copies.
   Future<void> applyCloudTemplates(
-    List<CloudTemplateDocument> cloudTemplates,
-  ) async {
+    List<CloudTemplateDocument> cloudTemplates, {
+    String? expectedUserId,
+  }) async {
     if (cloudTemplates.isEmpty) {
+      return;
+    }
+    if (expectedUserId != null && _userIdProvider?.call() != expectedUserId) {
       return;
     }
 
@@ -146,11 +150,17 @@ class ReminderTemplatesRepository {
     }
 
     final remoteList = await firestore.fetchTemplates(uid);
+    if (_userIdProvider?.call() != uid) {
+      return;
+    }
     final remoteById = <String, CloudTemplateDocument>{
       for (final item in remoteList) item.id: item,
     };
 
-    await applyCloudTemplates(remoteList);
+    await applyCloudTemplates(remoteList, expectedUserId: uid);
+    if (_userIdProvider?.call() != uid) {
+      return;
+    }
 
     final localRows = await _db.select(_db.reminderTemplates).get();
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);

@@ -58,6 +58,16 @@ abstract final class AppConstants {
   static const String defaultClientLabelSingular = 'Cliente';
   static const int defaultSlotDurationMinutes = 30;
 
+  /// Sentinel filter ID representing appointments without an assigned/active worker.
+  static const String unassignedWorkerFilterId = '__unassigned__';
+
+  /// GitHub Releases metadata used by the in-app Android self-updater.
+  static const String githubRepoOwner = 'MidKnight458';
+  static const String githubRepoName = 'Nudge';
+  static const String githubLatestReleaseApiUrl =
+      'https://api.github.com/repos/MidKnight458/Nudge/releases/latest';
+  static const String fallbackAppVersion = '1.7.0';
+
   /// Default initial sync lookback window when no `syncToken` is stored.
   static const Duration initialSyncLookback = Duration(days: 30);
 

@@ -160,6 +160,20 @@ class GoogleAuthRepositoryImpl implements AuthRepository {
     } catch (_) {}
   }
 
+  bool _matchesFirebaseAccount(GoogleSignInAccount googleAccount) {
+    final firebaseEmail = _firebaseAuth?.currentUser?.email
+        ?.trim()
+        .toLowerCase();
+    final googleEmail = googleAccount.email.trim().toLowerCase();
+    if (firebaseEmail != null &&
+        firebaseEmail.isNotEmpty &&
+        googleEmail.isNotEmpty &&
+        firebaseEmail != googleEmail) {
+      return false;
+    }
+    return true;
+  }
+
   @override
   Future<AuthenticatedCalendarClient?> openCalendarClient({
     bool requestScopeIfNeeded = false,
@@ -172,7 +186,7 @@ class GoogleAuthRepositoryImpl implements AuthRepository {
         return null;
       }
     }
-    if (account == null) {
+    if (account == null || !_matchesFirebaseAccount(account)) {
       return null;
     }
 
@@ -212,7 +226,7 @@ class GoogleAuthRepositoryImpl implements AuthRepository {
         return null;
       }
     }
-    if (account == null) {
+    if (account == null || !_matchesFirebaseAccount(account)) {
       return null;
     }
 

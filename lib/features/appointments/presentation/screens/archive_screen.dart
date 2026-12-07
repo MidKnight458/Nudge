@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
@@ -100,7 +101,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     final effectiveWorkerFilter =
         (isMultiWorker &&
             _selectedWorkerFilter != null &&
-            prefs.workerById(_selectedWorkerFilter) != null)
+            (_selectedWorkerFilter == AppConstants.unassignedWorkerFilterId ||
+                prefs.workerById(_selectedWorkerFilter) != null))
         ? _selectedWorkerFilter
         : null;
 
@@ -113,11 +115,20 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
       now: now,
       searchQuery: _searchQuery,
     );
+    final hasUnassignedInPeriod =
+        isMultiWorker &&
+        periodFiltered.any(
+          (AppointmentEntity a) => prefs.workerById(a.workerId) == null,
+        );
     final filtered = effectiveWorkerFilter == null
         ? periodFiltered
         : periodFiltered
               .where(
-                (AppointmentEntity a) => a.workerId == effectiveWorkerFilter,
+                (AppointmentEntity a) =>
+                    effectiveWorkerFilter ==
+                        AppConstants.unassignedWorkerFilterId
+                    ? prefs.workerById(a.workerId) == null
+                    : a.workerId == effectiveWorkerFilter,
               )
               .toList(growable: false);
     final sections = ArchiveFilter.groupAppointments(filtered, _mode);
@@ -253,6 +264,27 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                       },
                     ),
                   ],
+                  if (hasUnassignedInPeriod ||
+                      effectiveWorkerFilter ==
+                          AppConstants.unassignedWorkerFilterId) ...[
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text(l10n.unassignedWorkerLabel),
+                      selected:
+                          effectiveWorkerFilter ==
+                          AppConstants.unassignedWorkerFilterId,
+                      onSelected: (_) {
+                        HapticFeedback.lightImpact();
+                        setState(() {
+                          _selectedWorkerFilter =
+                              effectiveWorkerFilter ==
+                                  AppConstants.unassignedWorkerFilterId
+                              ? null
+                              : AppConstants.unassignedWorkerFilterId;
+                        });
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -373,27 +405,34 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                             ),
                           ),
                           for (final appt in section.appointments) ...[
-                            AppointmentCard(
-                              appointment: appt,
-                              worker: isMultiWorker
-                                  ? prefs.workerById(appt.workerId)
-                                  : null,
-                              onTap: () => AppointmentFormSheet.show(
-                                context,
-                                initialDate: DateFormatters.startOfDay(
-                                  appt.startTime,
-                                ),
-                                existing: appt,
-                              ),
-                              onWhatsAppTap: () =>
-                                  _sendConfirmation(context, appt),
-                              onUnconfirmTap: appt.reminderSent
-                                  ? () => AppointmentCard.unconfirmWithUndo(
-                                      context,
-                                      ref,
-                                      appt,
-                                    )
-                                  : null,
+                            Builder(
+                              builder: (BuildContext context) {
+                                final assignedWorker = isMultiWorker
+                                    ? prefs.workerById(appt.workerId)
+                                    : null;
+                                return AppointmentCard(
+                                  appointment: appt,
+                                  worker: assignedWorker,
+                                  showUnassignedBadge:
+                                      isMultiWorker && assignedWorker == null,
+                                  onTap: () => AppointmentFormSheet.show(
+                                    context,
+                                    initialDate: DateFormatters.startOfDay(
+                                      appt.startTime,
+                                    ),
+                                    existing: appt,
+                                  ),
+                                  onWhatsAppTap: () =>
+                                      _sendConfirmation(context, appt),
+                                  onUnconfirmTap: appt.reminderSent
+                                      ? () => AppointmentCard.unconfirmWithUndo(
+                                          context,
+                                          ref,
+                                          appt,
+                                        )
+                                      : null,
+                                );
+                              },
                             ),
                             const SizedBox(height: 10),
                           ],

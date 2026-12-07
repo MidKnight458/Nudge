@@ -71,7 +71,11 @@ abstract interface class AppointmentsRepository {
   );
 
   Stream<({DateTime? date, List<AppointmentEntity> appointments})>
-  watchNextUpcomingDayAppointments(DateTime afterDay, {String? workerId});
+  watchNextUpcomingDayAppointments(
+    DateTime afterDay, {
+    String? workerId,
+    Set<String>? validWorkerIds,
+  });
 
   Stream<List<AppointmentEntity>> watchAllActiveAppointments();
 
@@ -92,5 +96,8 @@ abstract interface class AppointmentsRepository {
 
   Future<SyncResult> synchronize({bool interactive = false});
 
-  Future<int> applyCloudSnapshot(List<CloudAppointmentDocument> documents);
+  Future<int> applyCloudSnapshot(
+    List<CloudAppointmentDocument> documents, {
+    String? expectedUserId,
+  });
 }

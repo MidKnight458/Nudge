@@ -759,7 +759,11 @@ class LocalAppointmentsDatasource {
 
   /// Watches all appointments for the earliest future day strictly after [afterDay].
   Stream<({DateTime? date, List<AppointmentEntity> appointments})>
-  watchNextUpcomingDayAppointments(DateTime afterDay, {String? workerId}) {
+  watchNextUpcomingDayAppointments(
+    DateTime afterDay, {
+    String? workerId,
+    Set<String>? validWorkerIds,
+  }) {
     final localAfter = afterDay.toLocal();
     final nextDayStart = DateTime(
       localAfter.year,
@@ -767,13 +771,17 @@ class LocalAppointmentsDatasource {
       localAfter.day + 1,
     );
     final cleanWorkerId = workerId?.trim();
+    final filterUnassigned =
+        cleanWorkerId == AppConstants.unassignedWorkerFilterId;
     final query = _baseJoinedQuery()
       ..where(
         _db.appointments.syncStatus
                 .equals(AppConstants.syncStatusPendingDelete)
                 .not() &
             _db.appointments.startTime.isBiggerOrEqualValue(nextDayStart) &
-            (cleanWorkerId != null && cleanWorkerId.isNotEmpty
+            (!filterUnassigned &&
+                    cleanWorkerId != null &&
+                    cleanWorkerId.isNotEmpty
                 ? _db.appointments.workerId.equals(cleanWorkerId)
                 : const Constant(true)),
       )
@@ -786,7 +794,21 @@ class LocalAppointmentsDatasource {
       if (rows.isEmpty) {
         return (date: null, appointments: const <AppointmentEntity>[]);
       }
-      final items = rows.map(_mapJoinedRow).toList(growable: false);
+      var items = rows.map(_mapJoinedRow).toList(growable: false);
+      if (filterUnassigned) {
+        items = items
+            .where((AppointmentEntity appt) {
+              final wId = appt.workerId?.trim();
+              if (wId == null || wId.isEmpty) {
+                return true;
+              }
+              return validWorkerIds != null && !validWorkerIds.contains(wId);
+            })
+            .toList(growable: false);
+        if (items.isEmpty) {
+          return (date: null, appointments: const <AppointmentEntity>[]);
+        }
+      }
       final firstLocal = items.first.startTime.toLocal();
       final targetDate = DateTime(
         firstLocal.year,
@@ -805,6 +827,30 @@ class LocalAppointmentsDatasource {
     });
   }
 
+  /// Watches whether the initial onboarding flow has been completed.
+  Stream<bool> watchOnboardingCompleted() {
+    final query = _db.select(_db.syncMetadata)
+      ..where((m) => m.id.equals(1))
+      ..limit(1);
+    return query.watchSingleOrNull().map(
+      (SyncMetadataRecord? row) => row?.onboardingCompleted ?? false,
+    );
+  }
+
+  /// Returns whether the initial onboarding flow has been completed.
+  Future<bool> isOnboardingCompleted() async {
+    final metadata = await getSyncMetadata();
+    return metadata.onboardingCompleted;
+  }
+
+  /// Persists whether the user has completed initial onboarding.
+  Future<void> setOnboardingCompleted(bool completed) async {
+    await getSyncMetadata();
+    await (_db.update(_db.syncMetadata)..where((m) => m.id.equals(1))).write(
+      SyncMetadataCompanion(onboardingCompleted: Value(completed)),
+    );
+  }
+
   Future<String?> getLastAccountUid() async {
     final metadata = await getSyncMetadata();
     return metadata.lastAccountUid;
@@ -817,10 +863,18 @@ class LocalAppointmentsDatasource {
     );
   }
 
-  /// Clears user-scoped SQLite tables when switching to a different Google UID.
+  /// Clears user-scoped SQLite tables when switching to a different Google UID,
+  /// preserving [SyncMetadata.onboardingCompleted] across account changes.
   Future<void> clearAllLocalUserData() async {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
     await _db.transaction(() async {
+      final metadata =
+          await (_db.select(_db.syncMetadata)
+                ..where((m) => m.id.equals(1))
+                ..limit(1))
+              .getSingleOrNull();
+      final preserveOnboarding = metadata?.onboardingCompleted ?? false;
+
       await _db.delete(_db.clientAttachments).go();
       await _db.delete(_db.appointments).go();
       await _db.delete(_db.clients).go();
@@ -829,11 +883,12 @@ class LocalAppointmentsDatasource {
       await _db
           .into(_db.syncMetadata)
           .insertOnConflictUpdate(
-            const SyncMetadataCompanion(
-              id: Value(1),
-              syncToken: Value(null),
-              lastSyncTimestamp: Value(null),
-              lastAccountUid: Value(null),
+            SyncMetadataCompanion(
+              id: const Value(1),
+              syncToken: const Value(null),
+              lastSyncTimestamp: const Value(null),
+              lastAccountUid: const Value(null),
+              onboardingCompleted: Value(preserveOnboarding),
             ),
           );
       await _db

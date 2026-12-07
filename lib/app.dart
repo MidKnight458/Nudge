@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
+import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
+import 'package:nudge/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 
 /// Root application widget with Monet dynamic color theming, system-driven
 /// EN/ES localization, and edge-to-edge system bar contrast handling.
@@ -66,8 +72,48 @@ class NudgeApp extends StatelessWidget {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: const HomeShellScreen(),
+          home: const _AppEntryGate(),
         );
+      },
+    );
+  }
+}
+
+class _AppEntryGate extends ConsumerStatefulWidget {
+  const _AppEntryGate();
+
+  @override
+  ConsumerState<_AppEntryGate> createState() => _AppEntryGateState();
+}
+
+class _AppEntryGateState extends ConsumerState<_AppEntryGate> {
+  bool _updateCheckScheduled = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final onboardingAsync = ref.watch(onboardingCompletedProvider);
+
+    return onboardingAsync.when(
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (_, __) => const HomeShellScreen(),
+      data: (bool completed) {
+        if (!completed) {
+          return const OnboardingScreen();
+        }
+        if (!_updateCheckScheduled) {
+          _updateCheckScheduled = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              unawaited(
+                ref
+                    .read(appUpdateControllerProvider.notifier)
+                    .checkOnceSilently(),
+              );
+            }
+          });
+        }
+        return const HomeShellScreen();
       },
     );
   }

@@ -893,6 +893,150 @@ class AppLocalizations {
       ? 'Schedule conflict: $workerName already has "$title" ($timeRange).'
       : 'Horario ocupado: $workerName ya tiene "$title" ($timeRange).';
 
+  // Unassigned worker labels
+  String get unassignedWorkerLabel => isEnglish ? 'Unassigned' : 'Sin asignar';
+  String get unassignedFormHint => isEnglish
+      ? 'Unassigned — tap a worker above to assign it.'
+      : 'Sin asignar — toca un agente arriba para asignarla.';
+
+  // Account switching safety warning
+  String get switchAccountPendingTitle => isEnglish
+      ? 'Pending changes on this account'
+      : 'Cambios pendientes en esta cuenta';
+  String switchAccountPendingBody(int count) => isEnglish
+      ? 'You have $count unsynced local change(s). Switching Google accounts clears local data on this device to load the new account.'
+      : 'Tienes $count cambio(s) local(es) sin subir. Cambiar de cuenta borrará los datos locales de este dispositivo para cargar la nueva cuenta.';
+  String get syncFirstAndSwitch =>
+      isEnglish ? 'Sync & switch' : 'Sincronizar y cambiar';
+  String get switchWithoutSyncing =>
+      isEnglish ? 'Switch anyway' : 'Cambiar sin subir';
+
+  // In-app GitHub updates
+  String get appUpdatesSectionTitle =>
+      isEnglish ? 'App updates' : 'Actualizaciones de la app';
+  String get appUpdatesSectionSubtitle => isEnglish
+      ? 'Check for new releases published directly on Nudge GitHub Releases.'
+      : 'Busca nuevas versiones publicadas directamente en GitHub Releases de Nudge.';
+  String currentVersionLabel(String version) =>
+      isEnglish ? 'Installed version: $version' : 'Versión instalada: $version';
+  String get checkForUpdatesButton =>
+      isEnglish ? 'Check for updates' : 'Buscar actualizaciones';
+  String get checkingForUpdates =>
+      isEnglish ? 'Checking updates...' : 'Buscando actualizaciones...';
+  String get appUpToDateMessage => isEnglish
+      ? 'You are on the latest version.'
+      : 'Ya tienes la última versión.';
+  String updateAvailableBannerTitle(String version) => isEnglish
+      ? 'Update $version available'
+      : 'Actualización $version disponible';
+  String get updateAvailableBannerSubtitle => isEnglish
+      ? 'Tap to see release notes and download APK from GitHub.'
+      : 'Toca para ver novedades y descargar el APK desde GitHub.';
+  String get updateActionButton => isEnglish ? 'Update' : 'Actualizar';
+  String updateDialogTitle(String version) =>
+      isEnglish ? 'Update to $version' : 'Actualizar a $version';
+  String get releaseNotesHeading =>
+      isEnglish ? 'What is new' : 'Novedades de esta versión';
+  String get noReleaseNotesFallback => isEnglish
+      ? 'Includes improvements and bug fixes from GitHub Releases.'
+      : 'Incluye mejoras y correcciones publicadas en GitHub Releases.';
+  String get downloadAndInstallButton =>
+      isEnglish ? 'Download & install' : 'Descargar e instalar';
+  String downloadingUpdateProgress(
+    int percent,
+    String downloadedMb,
+    String totalMb,
+  ) => isEnglish
+      ? 'Downloading APK… $percent% ($downloadedMb / $totalMb MB)'
+      : 'Descargando APK… $percent% ($downloadedMb / $totalMb MB)';
+  String get installNowButton =>
+      isEnglish ? 'Install APK now' : 'Instalar APK ahora';
+  String get installPermissionRequiredMessage => isEnglish
+      ? 'Allow installing unknown apps for Nudge in Android settings, then return and tap "Install APK now".'
+      : 'Habilita el permiso "Instalar apps desconocidas" para Nudge en Ajustes de Android y luego regresa para tocar "Instalar APK ahora".';
+  String get openInstallPermissionSettingsButton =>
+      isEnglish ? 'Open Android permission' : 'Abrir permiso en Android';
+  String get openOnGitHubButton =>
+      isEnglish ? 'Open on GitHub' : 'Abrir en GitHub';
+  String get updateCheckFailedError => isEnglish
+      ? 'Could not check GitHub Releases. Verify your internet connection.'
+      : 'No se pudo consultar GitHub Releases. Verifica tu conexión.';
+  String get updateDownloadFailedError => isEnglish
+      ? 'Could not download the APK installer from GitHub.'
+      : 'No se pudo descargar el APK desde GitHub.';
+  String get updateInstallLaunchError => isEnglish
+      ? 'Could not open the Android package installer.'
+      : 'No se pudo abrir el instalador de Android.';
+  String get updatesAndroidOnlyMessage => isEnglish
+      ? 'Automatic APK updates are only available on Android.'
+      : 'Las actualizaciones automáticas por APK solo están disponibles en Android.';
+
+  // Initial onboarding wizard
+  String onboardingStepCounter(int current, int total) =>
+      isEnglish ? 'Step $current of $total' : 'Paso $current de $total';
+  String get onboardingSkip => isEnglish ? 'Skip' : 'Omitir';
+  String get onboardingNext => isEnglish ? 'Next' : 'Siguiente';
+  String get onboardingBack => isEnglish ? 'Back' : 'Atrás';
+  String get onboardingFinish =>
+      isEnglish ? 'Start using Nudge' : 'Comenzar a usar Nudge';
+  String get onboardingWelcomeTitle =>
+      isEnglish ? 'Welcome to Nudge' : 'Te damos la bienvenida a Nudge';
+  String get onboardingWelcomeSubtitle => isEnglish
+      ? 'Organize your appointments offline-first, sync across devices, and send WhatsApp confirmations in one tap.'
+      : 'Organiza tus citas incluso sin internet, sincroniza entre dispositivos y envía confirmaciones por WhatsApp en un toque.';
+  String get onboardingFeatureAgendaTitle =>
+      isEnglish ? 'Clear visual agenda & archive' : 'Agenda visual y archivo';
+  String get onboardingFeatureAgendaBody => isEnglish
+      ? 'Custom schedules, vacation/non-working days, and full appointment history.'
+      : 'Horarios personalizados, días inhábiles/vacaciones e historial completo de citas.';
+  String get onboardingFeatureWhatsAppTitle => isEnglish
+      ? 'One-tap WhatsApp confirmations'
+      : 'Confirmaciones por WhatsApp';
+  String get onboardingFeatureWhatsAppBody => isEnglish
+      ? 'Send editable templates for tomorrow or individual appointments.'
+      : 'Envía plantillas editables para mañana o citas individuales sin APIs externas.';
+  String get onboardingFeatureWorkersTitle => isEnglish
+      ? 'Solo or multi-worker mode'
+      : 'Modo individual o multi-agente';
+  String get onboardingFeatureWorkersBody => isEnglish
+      ? 'Work solo or coordinate multiple workers with distinct Google Calendar colors.'
+      : 'Trabaja de forma individual o con varios agentes y colores en Google Calendar.';
+  String get onboardingFeatureSyncTitle => isEnglish
+      ? 'Your data stays in your Google account'
+      : 'Tus datos en tu cuenta de Google';
+  String get onboardingFeatureSyncBody => isEnglish
+      ? 'Syncs with Cloud Firestore, Google Calendar ("Nudge"), Contacts, and Drive.'
+      : 'Sincroniza con Firestore, Google Calendar ("Nudge"), Contactos y Google Drive.';
+  String get onboardingAccountTitle =>
+      isEnglish ? 'Connect your Google account' : 'Conecta tu cuenta de Google';
+  String get onboardingAccountSubtitle => isEnglish
+      ? 'Link your account to sync across devices and back up appointments, client files, and settings.'
+      : 'Vincula tu cuenta para sincronizar entre dispositivos y respaldar citas, archivos de clientes y ajustes.';
+  String get onboardingAccountConnectedTitle =>
+      isEnglish ? 'Google account connected' : 'Cuenta de Google conectada';
+  String get onboardingAccountConnectedSubtitle => isEnglish
+      ? 'Your agenda and settings will sync automatically.'
+      : 'Tu agenda y ajustes se sincronizarán automáticamente.';
+  String get onboardingContinueOffline => isEnglish
+      ? 'You can also skip this for now and connect a Google account later from the top-right avatar.'
+      : 'También puedes continuar sin cuenta por ahora y conectarla después desde el avatar superior derecho.';
+  String get onboardingWorkspaceTitle =>
+      isEnglish ? 'Adapt Nudge to your business' : 'Adapta Nudge a tu negocio';
+  String get onboardingWorkspaceSubtitle => isEnglish
+      ? 'Choose how you call your contacts and whether you work solo or with several workers.'
+      : 'Elige cómo llamar a tus contactos y si trabajas solo o con varios agentes.';
+  String get onboardingSetupMoreTitle => isEnglish
+      ? 'Services, hours & holidays'
+      : 'Servicios, horarios y días inhábiles';
+  String get onboardingSetupMoreSubtitle => isEnglish
+      ? 'Define recurring services, time slots, or vacation dates. Everything can be adjusted anytime in Settings.'
+      : 'Configura servicios frecuentes, horarios o periodos vacacionales. Todo se puede ajustar luego en Ajustes.';
+  String get replayOnboardingTitle =>
+      isEnglish ? 'Initial setup guide' : 'Guía de configuración inicial';
+  String get replayOnboardingSubtitle => isEnglish
+      ? 'Review the welcome tour and initial customization steps'
+      : 'Volver a ver el recorrido de bienvenida y configuración inicial';
+
   static String _capitalize(String value) {
     if (value.isEmpty) {
       return value;

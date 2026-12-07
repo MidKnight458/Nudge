@@ -1,7 +1,7 @@
 name: nudge
 description: "Gestión de citas estilo Pixel con sincronización de Google Calendar y recordatorios rápidos por WhatsApp."
 publish_to: 'none'
-version: 1.6.0+14
+version: 1.7.0+15
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
@@ -60,3 +60,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/nudge_logo.png
