@@ -66,7 +66,7 @@ abstract final class AppConstants {
   static const String githubRepoName = 'Nudge';
   static const String githubLatestReleaseApiUrl =
       'https://api.github.com/repos/MidKnight458/Nudge/releases/latest';
-  static const String fallbackAppVersion = '1.7.1';
+  static const String fallbackAppVersion = '1.8.0';
 
   /// Default initial sync lookback window when no `syncToken` is stored.
   static const Duration initialSyncLookback = Duration(days: 30);

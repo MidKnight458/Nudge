@@ -53,6 +53,11 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
     if (contact == null || !mounted) {
       return;
     }
+    final targetClientId = contact.clientId;
+    if (targetClientId != null) {
+      await ClientDetailScreen.push(context, targetClientId);
+      return;
+    }
     final saved = await ref
         .read(clientsRepositoryProvider)
         .createOrUpdateClient(

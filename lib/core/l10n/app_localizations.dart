@@ -1048,6 +1048,14 @@ class AppLocalizations {
       ? 'Review the welcome tour and initial customization steps'
       : 'Volver a ver el recorrido de bienvenida y configuración inicial';
 
+  // Shared-phone contacts & booked slot indicators
+  String get deviceContactsSectionTitle =>
+      isEnglish ? 'Device contacts' : 'Contactos del teléfono';
+  String sharedPhoneNotice(String names, String singularLower) => isEnglish
+      ? 'Shared phone with $names. It will be saved as a separate $singularLower.'
+      : 'Teléfono compartido con $names. Se guardará como $singularLower independiente.';
+  String get slotOccupiedBadge => isEnglish ? 'Booked' : 'Ocupado';
+
   static String _capitalize(String value) {
     if (value.isEmpty) {
       return value;

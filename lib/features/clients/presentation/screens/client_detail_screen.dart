@@ -594,6 +594,8 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                                 ),
                                 initialContact: ContactEntity(
                                   id: client.googleContactId,
+                                  clientId: client.id,
+                                  clientSyncId: client.syncId,
                                   displayName: client.name,
                                   rawPhone: client.rawPhone,
                                   phoneE164: client.phoneE164,

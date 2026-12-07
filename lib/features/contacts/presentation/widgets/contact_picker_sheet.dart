@@ -7,7 +7,10 @@ import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
+import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
+import 'package:nudge/features/clients/data/clients_repository.dart';
+import 'package:nudge/features/clients/domain/entities/client_entity.dart';
 import 'package:nudge/features/contacts/domain/contacts_repository.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
@@ -201,10 +204,58 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
     final colorScheme = theme.colorScheme;
     final state = ref.watch(contactsControllerProvider);
     final prefs = ref.watch(appPreferencesProvider).valueOrNull;
+    final pluralLabel =
+        prefs?.clientLabelPlural ?? AppConstants.defaultClientLabelPlural;
     final singularLabel =
         prefs?.clientLabelSingular ?? AppConstants.defaultClientLabelSingular;
     final singularLower = singularLabel.toLowerCase();
-    final filtered = state.filteredContacts;
+    final savedClients =
+        ref.watch(clientsListProvider).valueOrNull ?? const <ClientEntity>[];
+    final normalizedQuery = TextNormalizer.normalizeForSearch(
+      state.searchQuery,
+    );
+    final digitsQuery = normalizedQuery.replaceAll(RegExp(r'[^0-9]'), '');
+    final matchingSaved = savedClients
+        .where((ClientEntity client) {
+          if (normalizedQuery.isEmpty) {
+            return true;
+          }
+          return TextNormalizer.containsNormalized(
+                client.name,
+                normalizedQuery,
+              ) ||
+              TextNormalizer.containsNormalized(
+                client.rawPhone,
+                normalizedQuery,
+              ) ||
+              (digitsQuery.isNotEmpty &&
+                  client.phoneE164.contains(digitsQuery));
+        })
+        .toList(growable: false);
+    final savedContacts = matchingSaved
+        .map(
+          (ClientEntity c) => ContactEntity(
+            id: c.googleContactId,
+            clientId: c.id,
+            clientSyncId: c.syncId,
+            displayName: c.name,
+            rawPhone: c.rawPhone,
+            phoneE164: c.phoneE164,
+            isGoogleAccount: c.googleContactId != null,
+          ),
+        )
+        .toList(growable: false);
+    final savedKeys = <String>{
+      for (final c in savedContacts)
+        '${TextNormalizer.normalizeForSearch(c.displayName)}|${c.phoneE164}',
+    };
+    final filtered = state.filteredContacts
+        .where(
+          (ContactEntity c) => !savedKeys.contains(
+            '${TextNormalizer.normalizeForSearch(c.displayName)}|${c.phoneE164}',
+          ),
+        )
+        .toList(growable: false);
     final activeCountry =
         _manualCountryOverride ?? state.inferredDefaultCountry;
     final viewInsets = MediaQuery.viewInsetsOf(context);
@@ -307,6 +358,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                         theme: theme,
                         colorScheme: colorScheme,
                         state: state,
+                        savedClients: savedClients,
                         singularLower: singularLower,
                         activeCountry: activeCountry,
                       ),
@@ -348,8 +400,11 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                       theme: theme,
                       colorScheme: colorScheme,
                       state: state,
-                      filtered: filtered,
+                      savedContacts: savedContacts,
+                      filteredDeviceContacts: filtered,
                       scrollController: scrollController,
+                      pluralLabel: pluralLabel,
+                      singularLabel: singularLabel,
                       singularLower: singularLower,
                     ),
                   ),
@@ -367,6 +422,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
     required ThemeData theme,
     required ColorScheme colorScheme,
     required ContactsState state,
+    required List<ClientEntity> savedClients,
     required String singularLower,
     required IsoCode activeCountry,
   }) {
@@ -378,6 +434,12 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
         : (googleAccounts.isNotEmpty ? googleAccounts.first : null);
     final dialCode = PhoneSanitizer.dialCodeFor(activeCountry);
     final flag = PhoneSanitizer.flagEmojiFor(activeCountry);
+    final sharedPhoneMatches =
+        (_manualPhonePreview == null || _manualPhonePreview!.isEmpty)
+        ? const <ClientEntity>[]
+        : savedClients
+              .where((ClientEntity c) => c.phoneE164 == _manualPhonePreview)
+              .toList(growable: false);
 
     return Form(
       key: _manualFormKey,
@@ -498,6 +560,40 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                     ),
                   ),
           ),
+          if (sharedPhoneMatches.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: colorScheme.secondaryContainer.withValues(alpha: 0.65),
+                borderRadius: PixelShapes.inputBorderRadius,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.group_outlined,
+                    size: 18,
+                    color: colorScheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.sharedPhoneNotice(
+                        sharedPhoneMatches
+                            .map((ClientEntity c) => c.name)
+                            .join(', '),
+                        singularLower,
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Card(
             child: Column(
@@ -572,205 +668,285 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
     );
   }
 
+  Widget _buildPermissionCard({
+    required AppLocalizations l10n,
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required ContactsState state,
+    required String singularLower,
+  }) {
+    final isPermanent =
+        state.permissionState == ContactsPermissionState.permanentlyDenied;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Icon(Icons.contacts_outlined, size: 44, color: colorScheme.primary),
+            const SizedBox(height: 12),
+            Text(
+              l10n.contactsPermissionTitle,
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.contactsPermissionBody,
+              style: theme.textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                if (isPermanent) {
+                  openAppSettings();
+                } else {
+                  ref
+                      .read(contactsControllerProvider.notifier)
+                      .requestPermissionAndLoad();
+                }
+              },
+              icon: Icon(
+                isPermanent
+                    ? Icons.settings_outlined
+                    : Icons.verified_user_outlined,
+              ),
+              label: Text(
+                isPermanent ? l10n.openSettings : l10n.grantPermission,
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _manualMode = true),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: Text(l10n.enterEntityManually(singularLower)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContactTileCard({
+    required AppLocalizations l10n,
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required ContactEntity contact,
+    String? badgeLabel,
+  }) {
+    final initial = contact.displayName.isNotEmpty
+        ? contact.displayName[0].toUpperCase()
+        : '?';
+    final effectiveBadge =
+        badgeLabel ?? (contact.isGoogleAccount ? 'Google' : null);
+
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: CircleAvatar(
+          backgroundColor: (contact.clientId != null || contact.isGoogleAccount)
+              ? colorScheme.primaryContainer
+              : colorScheme.surfaceContainerHighest,
+          foregroundColor: (contact.clientId != null || contact.isGoogleAccount)
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onSurfaceVariant,
+          child: Text(initial, style: theme.textTheme.titleMedium),
+        ),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                contact.displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            if (effectiveBadge != null) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: contact.clientId != null
+                      ? colorScheme.tertiaryContainer
+                      : colorScheme.secondaryContainer,
+                  borderRadius: PixelShapes.pillBorderRadius,
+                ),
+                child: Text(
+                  effectiveBadge,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: contact.clientId != null
+                        ? colorScheme.onTertiaryContainer
+                        : colorScheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        subtitle: Text(
+          contact.phoneE164.isNotEmpty
+              ? PhoneSanitizer.formatForDisplay(contact.phoneE164)
+              : l10n.noPhone,
+          style: theme.textTheme.bodyMedium,
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          Navigator.of(context).pop(contact);
+        },
+      ),
+    );
+  }
+
   Widget _buildContactsBody({
     required BuildContext context,
     required AppLocalizations l10n,
     required ThemeData theme,
     required ColorScheme colorScheme,
     required ContactsState state,
-    required List<ContactEntity> filtered,
+    required List<ContactEntity> savedContacts,
+    required List<ContactEntity> filteredDeviceContacts,
     required ScrollController scrollController,
+    required String pluralLabel,
+    required String singularLabel,
     required String singularLower,
   }) {
-    if (state.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (savedContacts.isEmpty) {
+      if (state.isLoading) {
+        return const Center(child: CircularProgressIndicator());
+      }
 
-    if (state.permissionState != ContactsPermissionState.granted) {
-      final isPermanent =
-          state.permissionState == ContactsPermissionState.permanentlyDenied;
-      return ListView(
-        controller: scrollController,
-        padding: const EdgeInsets.all(24),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.contacts_outlined,
-                    size: 44,
-                    color: colorScheme.primary,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.contactsPermissionTitle,
-                    style: theme.textTheme.titleMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.contactsPermissionBody,
-                    style: theme.textTheme.bodyMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      if (isPermanent) {
-                        openAppSettings();
-                      } else {
-                        ref
-                            .read(contactsControllerProvider.notifier)
-                            .requestPermissionAndLoad();
-                      }
-                    },
-                    icon: Icon(
-                      isPermanent
-                          ? Icons.settings_outlined
-                          : Icons.verified_user_outlined,
-                    ),
-                    label: Text(
-                      isPermanent ? l10n.openSettings : l10n.grantPermission,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => setState(() => _manualMode = true),
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: Text(l10n.enterEntityManually(singularLower)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    if (state.errorMessage != null) {
-      return Center(
-        child: Padding(
+      if (state.permissionState != ContactsPermissionState.granted) {
+        return ListView(
+          controller: scrollController,
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(state.errorMessage!, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => ref
-                    .read(contactsControllerProvider.notifier)
-                    .loadContacts(),
-                child: Text(l10n.retry),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (filtered.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.person_search_rounded,
-                size: 44,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                l10n.noValidContactsFound,
-                style: theme.textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 14),
-              FilledButton.tonalIcon(
-                onPressed: () => setState(() => _manualMode = true),
-                icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: Text(l10n.createManualEntity(singularLower)),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      itemCount: filtered.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (BuildContext context, int index) {
-        final contact = filtered[index];
-        final initial = contact.displayName.isNotEmpty
-            ? contact.displayName[0].toUpperCase()
-            : '?';
-
-        return Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 6,
+          children: [
+            _buildPermissionCard(
+              l10n: l10n,
+              theme: theme,
+              colorScheme: colorScheme,
+              state: state,
+              singularLower: singularLower,
             ),
-            leading: CircleAvatar(
-              backgroundColor: contact.isGoogleAccount
-                  ? colorScheme.primaryContainer
-                  : colorScheme.surfaceContainerHighest,
-              foregroundColor: contact.isGoogleAccount
-                  ? colorScheme.onPrimaryContainer
-                  : colorScheme.onSurfaceVariant,
-              child: Text(initial, style: theme.textTheme.titleMedium),
-            ),
-            title: Row(
+          ],
+        );
+      }
+
+      if (state.errorMessage != null) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Text(
-                    contact.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
+                Text(state.errorMessage!, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => ref
+                      .read(contactsControllerProvider.notifier)
+                      .loadContacts(),
+                  child: Text(l10n.retry),
                 ),
-                if (contact.isGoogleAccount) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.secondaryContainer,
-                      borderRadius: PixelShapes.pillBorderRadius,
-                    ),
-                    child: Text(
-                      'Google',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSecondaryContainer,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
-            subtitle: Text(
-              PhoneSanitizer.formatForDisplay(contact.phoneE164),
-              style: theme.textTheme.bodyMedium,
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () {
-              HapticFeedback.lightImpact();
-              Navigator.of(context).pop(contact);
-            },
           ),
         );
-      },
+      }
+
+      if (filteredDeviceContacts.isEmpty) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.person_search_rounded,
+                  size: 44,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l10n.noValidContactsFound,
+                  style: theme.textTheme.titleMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                FilledButton.tonalIcon(
+                  onPressed: () => setState(() => _manualMode = true),
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: Text(l10n.createManualEntity(singularLower)),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
+    return ListView(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      children: [
+        if (savedContacts.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+            child: Text(
+              pluralLabel,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          for (final contact in savedContacts) ...[
+            _buildContactTileCard(
+              l10n: l10n,
+              theme: theme,
+              colorScheme: colorScheme,
+              contact: contact,
+              badgeLabel: singularLabel,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+        if (state.permissionState == ContactsPermissionState.granted &&
+            filteredDeviceContacts.isNotEmpty) ...[
+          if (savedContacts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+              child: Text(
+                l10n.deviceContactsSectionTitle,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          for (final contact in filteredDeviceContacts) ...[
+            _buildContactTileCard(
+              l10n: l10n,
+              theme: theme,
+              colorScheme: colorScheme,
+              contact: contact,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ] else if (savedContacts.isNotEmpty &&
+            state.permissionState != ContactsPermissionState.granted) ...[
+          const SizedBox(height: 8),
+          _buildPermissionCard(
+            l10n: l10n,
+            theme: theme,
+            colorScheme: colorScheme,
+            state: state,
+            singularLower: singularLower,
+          ),
+        ],
+      ],
     );
   }
 }

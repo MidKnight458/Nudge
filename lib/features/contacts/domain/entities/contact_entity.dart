@@ -4,6 +4,8 @@ import 'package:nudge/core/utils/text_normalizer.dart';
 class ContactEntity {
   const ContactEntity({
     this.id,
+    this.clientId,
+    this.clientSyncId,
     required this.displayName,
     required this.rawPhone,
     required this.phoneE164,
@@ -12,6 +14,8 @@ class ContactEntity {
   });
 
   final String? id;
+  final int? clientId;
+  final String? clientSyncId;
   final String displayName;
   final String rawPhone;
   final String phoneE164;
@@ -43,6 +47,8 @@ class ContactEntity {
     if (identical(this, other)) return true;
     return other is ContactEntity &&
         other.id == id &&
+        other.clientId == clientId &&
+        other.clientSyncId == clientSyncId &&
         other.displayName == displayName &&
         other.rawPhone == rawPhone &&
         other.phoneE164 == phoneE164 &&
@@ -53,6 +59,8 @@ class ContactEntity {
   @override
   int get hashCode => Object.hash(
     id,
+    clientId,
+    clientSyncId,
     displayName,
     rawPhone,
     phoneE164,

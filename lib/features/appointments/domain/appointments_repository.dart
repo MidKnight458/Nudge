@@ -4,6 +4,8 @@ import 'package:nudge/features/appointments/domain/entities/appointment_entity.d
 /// Input payload used when creating or updating an appointment.
 class AppointmentInput {
   const AppointmentInput({
+    this.clientId,
+    this.clientSyncId,
     required this.clientName,
     required this.clientRawPhone,
     required this.clientPhoneE164,
@@ -15,6 +17,8 @@ class AppointmentInput {
     required this.endTime,
   });
 
+  final int? clientId;
+  final String? clientSyncId;
   final String clientName;
   final String clientRawPhone;
   final String clientPhoneE164;

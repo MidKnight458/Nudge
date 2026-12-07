@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/database/app_database.dart';
+import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
@@ -75,15 +76,51 @@ class LocalAppointmentsDatasource {
     );
   }
 
-  /// Finds or inserts a client record matching Google Contact ID or E.164 phone.
+  Future<Client?> getClientById(int clientId) {
+    return (_db.select(_db.clients)
+          ..where((c) => c.id.equals(clientId))
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  Future<void> markClientSynced(int clientId) async {
+    await (_db.update(_db.clients)..where((c) => c.id.equals(clientId))).write(
+      const ClientsCompanion(syncStatus: Value(AppConstants.syncStatusSynced)),
+    );
+  }
+
+  bool _sameNormalizedName(String a, String b) {
+    final normA = TextNormalizer.normalizeForSearch(a);
+    final normB = TextNormalizer.normalizeForSearch(b);
+    return normA.isNotEmpty && normB.isNotEmpty && normA == normB;
+  }
+
+  Future<bool> _isGoogleContactIdTakenByOther(
+    String googleContactId, {
+    int? excludeClientId,
+  }) async {
+    final holder =
+        await (_db.select(_db.clients)
+              ..where((c) => c.googleContactId.equals(googleContactId))
+              ..limit(1))
+            .getSingleOrNull();
+    return holder != null && holder.id != excludeClientId;
+  }
+
+  /// Finds or inserts a client record without merging distinct people sharing
+  /// the same phone number.
   Future<int> upsertClient({
+    int? existingClientId,
+    String? syncId,
     required String name,
     required String rawPhone,
     required String phoneE164,
     String? googleContactId,
     bool markAsSynced = false,
+    DateTime? remoteLastModified,
   }) async {
-    final cleanContactId = googleContactId?.trim().isEmpty == true
+    final cleanSyncId = syncId?.trim().isEmpty == true ? null : syncId?.trim();
+    var cleanContactId = googleContactId?.trim().isEmpty == true
         ? null
         : googleContactId?.trim();
     final cleanName = name.trim();
@@ -92,33 +129,64 @@ class LocalAppointmentsDatasource {
     final now = _truncateUtcSeconds(DateTime.now());
 
     Client? existing;
-    if (cleanContactId != null) {
+    if (existingClientId != null) {
+      existing = await getClientById(existingClientId);
+    }
+
+    if (existing == null && cleanSyncId != null) {
       existing =
           await (_db.select(_db.clients)
-                ..where((c) => c.googleContactId.equals(cleanContactId))
+                ..where((c) => c.syncId.equals(cleanSyncId))
                 ..limit(1))
               .getSingleOrNull();
     }
 
-    if (existing == null && cleanE164.isNotEmpty) {
-      existing =
+    if (existing == null && cleanContactId != null) {
+      final candidate =
           await (_db.select(_db.clients)
-                ..where((c) => c.phoneE164.equals(cleanE164))
+                ..where((c) => c.googleContactId.equals(cleanContactId!))
                 ..limit(1))
               .getSingleOrNull();
+      if (candidate != null) {
+        if (cleanName.isEmpty ||
+            _sameNormalizedName(candidate.name, cleanName)) {
+          existing = candidate;
+        } else {
+          // Another client owns this device Google Contact ID under a different name.
+          cleanContactId = null;
+        }
+      }
     }
 
-    if (existing == null && cleanE164.isEmpty) {
-      existing =
-          await (_db.select(_db.clients)
-                ..where(
-                  (c) => c.name.equals(cleanName) & c.phoneE164.equals(''),
-                )
-                ..limit(1))
-              .getSingleOrNull();
+    if (existing == null) {
+      final candidates = await (_db.select(
+        _db.clients,
+      )..where((c) => c.phoneE164.equals(cleanE164))).get();
+      final activeCandidates = candidates
+          .where((c) => c.syncStatus != AppConstants.syncStatusPendingDelete)
+          .toList(growable: false);
+      final pool = activeCandidates.isNotEmpty ? activeCandidates : candidates;
+
+      if (cleanName.isNotEmpty) {
+        for (final row in pool) {
+          if (_sameNormalizedName(row.name, cleanName)) {
+            existing = row;
+            break;
+          }
+        }
+      } else if (cleanE164.isNotEmpty && pool.length == 1) {
+        existing = pool.single;
+      }
     }
 
     if (existing != null) {
+      if (markAsSynced &&
+          remoteLastModified != null &&
+          (existing.syncStatus != AppConstants.syncStatusSynced ||
+              _secondsAfter(existing.lastModified, remoteLastModified))) {
+        return existing.id;
+      }
+
       final resolvedRawPhone = cleanRawPhone.isNotEmpty
           ? cleanRawPhone
           : existing.rawPhone;
@@ -126,7 +194,15 @@ class LocalAppointmentsDatasource {
           ? cleanE164
           : existing.phoneE164;
       final resolvedName = cleanName.isNotEmpty ? cleanName : existing.name;
-      final resolvedContactId = cleanContactId ?? existing.googleContactId;
+      var resolvedContactId = cleanContactId ?? existing.googleContactId;
+      if (resolvedContactId != null &&
+          resolvedContactId != existing.googleContactId &&
+          await _isGoogleContactIdTakenByOther(
+            resolvedContactId,
+            excludeClientId: existing.id,
+          )) {
+        resolvedContactId = existing.googleContactId;
+      }
 
       final changed =
           resolvedRawPhone != existing.rawPhone ||
@@ -157,14 +233,31 @@ class LocalAppointmentsDatasource {
       return existing.id;
     }
 
+    var resolvedNewSyncId = cleanSyncId;
+    if (resolvedNewSyncId != null) {
+      final taken =
+          await (_db.select(_db.clients)
+                ..where((c) => c.syncId.equals(resolvedNewSyncId!))
+                ..limit(1))
+              .getSingleOrNull();
+      if (taken != null) {
+        resolvedNewSyncId = null;
+      }
+    }
+    resolvedNewSyncId ??= 'client-${generateAppointmentSyncId()}';
+
+    var safeContactId = cleanContactId;
+    if (safeContactId != null &&
+        await _isGoogleContactIdTakenByOther(safeContactId)) {
+      safeContactId = null;
+    }
+
     return _db
         .into(_db.clients)
         .insert(
           ClientsCompanion.insert(
-            syncId: cleanE164.isNotEmpty
-                ? 'phone-$cleanE164'
-                : generateAppointmentSyncId(),
-            googleContactId: Value(cleanContactId),
+            syncId: resolvedNewSyncId,
+            googleContactId: Value(safeContactId),
             name: cleanName.isNotEmpty ? cleanName : 'Cliente',
             rawPhone: cleanRawPhone,
             phoneE164: cleanE164,
@@ -184,6 +277,8 @@ class LocalAppointmentsDatasource {
   ) async {
     return _db.transaction(() async {
       final clientId = await upsertClient(
+        existingClientId: input.clientId,
+        syncId: input.clientSyncId,
         name: input.clientName,
         rawPhone: input.clientRawPhone,
         phoneE164: input.clientPhoneE164,
@@ -222,6 +317,8 @@ class LocalAppointmentsDatasource {
   ) async {
     return _db.transaction(() async {
       final clientId = await upsertClient(
+        existingClientId: input.clientId,
+        syncId: input.clientSyncId,
         name: input.clientName,
         rawPhone: input.clientRawPhone,
         phoneE164: input.clientPhoneE164,
@@ -477,11 +574,13 @@ class LocalAppointmentsDatasource {
           }
 
           final clientId = await upsertClient(
+            syncId: doc.clientSyncId,
             name: doc.clientName.isNotEmpty ? doc.clientName : 'Cliente',
             rawPhone: doc.clientRawPhone,
             phoneE164: doc.clientPhoneE164,
             googleContactId: doc.clientGoogleContactId,
             markAsSynced: true,
+            remoteLastModified: modifiedUtc,
           );
 
           final cleanTitle = doc.title.trim();
@@ -521,11 +620,13 @@ class LocalAppointmentsDatasource {
           upserted++;
         } else {
           final clientId = await upsertClient(
+            syncId: doc.clientSyncId,
             name: doc.clientName.isNotEmpty ? doc.clientName : 'Cliente',
             rawPhone: doc.clientRawPhone,
             phoneE164: doc.clientPhoneE164,
             googleContactId: doc.clientGoogleContactId,
             markAsSynced: true,
+            remoteLastModified: modifiedUtc,
           );
 
           await _db
@@ -698,6 +799,7 @@ class LocalAppointmentsDatasource {
       googleCalendarEventId: appointment.googleCalendarEventId,
       workerId: appointment.workerId,
       clientId: client.id,
+      clientSyncId: client.syncId,
       clientName: client.name,
       clientRawPhone: client.rawPhone,
       clientPhoneE164: client.phoneE164,

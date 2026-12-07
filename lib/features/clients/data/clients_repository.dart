@@ -6,6 +6,7 @@ import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/database/app_database.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/network/connectivity_service.dart';
+import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
 import 'package:nudge/features/appointments/data/local_appointments_datasource.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
@@ -159,6 +160,7 @@ class ClientsRepository {
               googleCalendarEventId: appt.googleCalendarEventId,
               workerId: appt.workerId,
               clientId: client.id,
+              clientSyncId: client.syncId,
               clientName: client.name,
               clientRawPhone: client.rawPhone,
               clientPhoneE164: client.phoneE164,
@@ -240,22 +242,52 @@ class ClientsRepository {
                 ..limit(1))
               .getSingleOrNull();
       if (current != null) {
+        var resolvedContactId = cleanContactId ?? current.googleContactId;
+        if (resolvedContactId != null &&
+            resolvedContactId != current.googleContactId &&
+            await _isGoogleContactIdTakenByOther(
+              resolvedContactId,
+              excludeClientId: current.id,
+            )) {
+          resolvedContactId = current.googleContactId;
+        }
+        final profileChanged =
+            current.name != cleanName ||
+            current.rawPhone != cleanRawPhone ||
+            current.phoneE164 != cleanE164;
         final nextStatus =
             current.syncStatus == AppConstants.syncStatusPendingCreate
             ? AppConstants.syncStatusPendingCreate
             : AppConstants.syncStatusPendingUpdate;
-        await (_db.update(
-          _db.clients,
-        )..where((c) => c.id.equals(current.id))).write(
-          ClientsCompanion(
-            name: Value(cleanName),
-            rawPhone: Value(cleanRawPhone),
-            phoneE164: Value(cleanE164),
-            googleContactId: Value(cleanContactId ?? current.googleContactId),
-            syncStatus: Value(nextStatus),
-            lastModified: Value(now),
-          ),
-        );
+        await _db.transaction(() async {
+          await (_db.update(
+            _db.clients,
+          )..where((c) => c.id.equals(current.id))).write(
+            ClientsCompanion(
+              name: Value(cleanName),
+              rawPhone: Value(cleanRawPhone),
+              phoneE164: Value(cleanE164),
+              googleContactId: Value(resolvedContactId),
+              syncStatus: Value(nextStatus),
+              lastModified: Value(now),
+            ),
+          );
+          if (profileChanged) {
+            await (_db.update(_db.appointments)..where(
+                  (a) =>
+                      a.clientId.equals(current.id) &
+                      a.syncStatus.equals(AppConstants.syncStatusSynced),
+                ))
+                .write(
+                  AppointmentsCompanion(
+                    syncStatus: const Value(
+                      AppConstants.syncStatusPendingUpdate,
+                    ),
+                    lastModified: Value(now),
+                  ),
+                );
+          }
+        });
         resolvedId = current.id;
       } else {
         resolvedId = await _localAppointments.upsertClient(
@@ -597,12 +629,27 @@ class ClientsRepository {
                   ..limit(1))
                 .getSingleOrNull();
 
-        if (existing == null && doc.phoneE164.isNotEmpty) {
-          existing =
-              await (_db.select(_db.clients)
-                    ..where((c) => c.phoneE164.equals(doc.phoneE164))
-                    ..limit(1))
-                  .getSingleOrNull();
+        if (existing == null &&
+            doc.phoneE164.isNotEmpty &&
+            doc.name.trim().isNotEmpty) {
+          final targetNormName = TextNormalizer.normalizeForSearch(doc.name);
+          final phoneMatches = await (_db.select(
+            _db.clients,
+          )..where((c) => c.phoneE164.equals(doc.phoneE164))).get();
+          final orderedMatches = <Client>[
+            ...phoneMatches.where(
+              (c) => c.syncStatus != AppConstants.syncStatusPendingDelete,
+            ),
+            ...phoneMatches.where(
+              (c) => c.syncStatus == AppConstants.syncStatusPendingDelete,
+            ),
+          ];
+          for (final row in orderedMatches) {
+            if (TextNormalizer.normalizeForSearch(row.name) == targetNormName) {
+              existing = row;
+              break;
+            }
+          }
         }
 
         if (doc.deleted) {
@@ -632,8 +679,15 @@ class ClientsRepository {
             continue;
           }
 
-          final cleanContactId =
-              doc.googleContactId ?? existing.googleContactId;
+          var cleanContactId = doc.googleContactId ?? existing.googleContactId;
+          if (cleanContactId != null &&
+              cleanContactId != existing.googleContactId &&
+              await _isGoogleContactIdTakenByOther(
+                cleanContactId,
+                excludeClientId: existing.id,
+              )) {
+            cleanContactId = existing.googleContactId;
+          }
           final sameData =
               existing.syncId == doc.syncId &&
               existing.name == doc.name.trim() &&
@@ -661,12 +715,17 @@ class ClientsRepository {
             ),
           );
         } else {
+          var safeContactId = _trimOrNull(doc.googleContactId);
+          if (safeContactId != null &&
+              await _isGoogleContactIdTakenByOther(safeContactId)) {
+            safeContactId = null;
+          }
           await _db
               .into(_db.clients)
               .insert(
                 ClientsCompanion.insert(
                   syncId: doc.syncId,
-                  googleContactId: Value(doc.googleContactId),
+                  googleContactId: Value(safeContactId),
                   name: doc.name.trim(),
                   rawPhone: doc.rawPhone,
                   phoneE164: doc.phoneE164,
@@ -1061,6 +1120,18 @@ class ClientsRepository {
     return cleaned.length > 80
         ? cleaned.substring(cleaned.length - 80)
         : cleaned;
+  }
+
+  Future<bool> _isGoogleContactIdTakenByOther(
+    String googleContactId, {
+    int? excludeClientId,
+  }) async {
+    final holder =
+        await (_db.select(_db.clients)
+              ..where((c) => c.googleContactId.equals(googleContactId))
+              ..limit(1))
+            .getSingleOrNull();
+    return holder != null && holder.id != excludeClientId;
   }
 
   String? _trimOrNull(String? value) {

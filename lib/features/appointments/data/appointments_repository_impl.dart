@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:googleapis/calendar/v3.dart' as calendar;
+import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/network/connectivity_service.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
@@ -100,6 +101,34 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
   /// Waits until all queued local/cloud repository operations settle.
   Future<void> waitForIdle() => _enqueue(() async {});
 
+  Future<void> _pushClientIfPending(String userId, int clientId) async {
+    final clientRow = await _local.getClientById(clientId);
+    if (clientRow == null ||
+        clientRow.syncStatus == AppConstants.syncStatusSynced ||
+        clientRow.syncStatus == AppConstants.syncStatusPendingDelete) {
+      return;
+    }
+    if (!_isStillActiveUser(userId)) {
+      return;
+    }
+    await _firestore.upsertClient(
+      userId,
+      CloudClientDocument(
+        syncId: clientRow.syncId,
+        googleContactId: clientRow.googleContactId,
+        name: clientRow.name,
+        rawPhone: clientRow.rawPhone,
+        phoneE164: clientRow.phoneE164,
+        generalNotes: clientRow.generalNotes,
+        deleted: false,
+        lastModified: clientRow.lastModified,
+      ),
+    );
+    if (_isStillActiveUser(userId)) {
+      await _local.markClientSynced(clientRow.id);
+    }
+  }
+
   @override
   Future<AppointmentEntity> createAppointment(AppointmentInput input) async {
     final created = await _local.createAppointmentOffline(input);
@@ -118,6 +147,10 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
           return created;
         }
         final effective = mirrored.entity;
+        await _pushClientIfPending(user.id, effective.clientId);
+        if (!_isStillActiveUser(user.id)) {
+          return created;
+        }
         await _firestore.upsertAppointment(
           user.id,
           CloudAppointmentDocument.fromEntity(effective),
@@ -160,6 +193,10 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
           return updated;
         }
         final effective = mirrored.entity;
+        await _pushClientIfPending(user.id, effective.clientId);
+        if (!_isStillActiveUser(user.id)) {
+          return updated;
+        }
         await _firestore.upsertAppointment(
           user.id,
           CloudAppointmentDocument.fromEntity(effective),
@@ -362,6 +399,10 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
               return SyncResult(skippedReason: l10n.signInToSyncSkipped);
             }
             calendarWarning ??= mirrored.warning;
+            await _pushClientIfPending(syncUid, mirrored.entity.clientId);
+            if (!_isStillActiveUser(syncUid)) {
+              return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+            }
             await _firestore.upsertAppointment(
               syncUid,
               CloudAppointmentDocument.fromEntity(mirrored.entity),
@@ -394,6 +435,10 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
               return SyncResult(skippedReason: l10n.signInToSyncSkipped);
             }
             calendarWarning ??= mirrored.warning;
+            await _pushClientIfPending(syncUid, mirrored.entity.clientId);
+            if (!_isStillActiveUser(syncUid)) {
+              return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+            }
             await _firestore.upsertAppointment(
               syncUid,
               CloudAppointmentDocument.fromEntity(mirrored.entity),
@@ -461,6 +506,10 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
           }
         }
 
+        await _pushClientIfPending(syncUid, effective.clientId);
+        if (!_isStillActiveUser(syncUid)) {
+          return SyncResult(skippedReason: l10n.signInToSyncSkipped);
+        }
         await _firestore.upsertAppointment(
           syncUid,
           CloudAppointmentDocument.fromEntity(effective),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -14,6 +15,8 @@ import 'package:nudge/features/appointments/data/local_appointments_datasource.d
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
+import 'package:nudge/features/clients/data/clients_repository.dart';
+import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/domain/reminder_template.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
@@ -1779,7 +1782,149 @@ void main() {
       final cloudB = await firestore.fetchAppointments(userB.id);
       expect(cloudB.map((e) => e.clientName), <String>['Cliente B Cloud']);
     });
+
+    test('keeps distinct people sharing a family phone separate when switching appointment client and refreshing', () async {
+      final driveA = _NoOpDriveDatasource();
+      final clientsRepoA = ClientsRepository(
+        dbA,
+        localAppointmentsDatasource: localA,
+        firestoreDatasource: firestore,
+        driveDatasource: driveA,
+        currentUserId: () => testUser.id,
+        isOnline: () => connectivityA.isOnline,
+      );
+
+      final dbB = AppDatabase(NativeDatabase.memory());
+      final localB = LocalAppointmentsDatasource(dbB);
+      final repoB = AppointmentsRepositoryImpl(
+        localDatasource: localB,
+        remoteDatasource: calendarMirror,
+        firestoreDatasource: firestore,
+        connectivityService: _FakeConnectivityService(initialOnline: true),
+        authRepository: _FakeAuthRepository(initialUser: testUser),
+        nowProvider: () => DateTime(2026, 11, 28, 8, 5),
+      );
+      final clientsRepoB = ClientsRepository(
+        dbB,
+        localAppointmentsDatasource: localB,
+        firestoreDatasource: firestore,
+        driveDatasource: driveA,
+        currentUserId: () => testUser.id,
+        isOnline: () => Future<bool>.value(true),
+      );
+
+      try {
+        const sharedPhoneRaw = '461 123 4567';
+        const sharedPhoneE164 = '524611234567';
+
+        // 1. Two family members sharing the same phone & even the same Google contact ID.
+        final apptMateo = await repoA.createAppointment(
+          AppointmentInput(
+            clientName: 'Mateo Ruiz',
+            clientRawPhone: sharedPhoneRaw,
+            clientPhoneE164: sharedPhoneE164,
+            clientGoogleContactId: 'google_family_contact',
+            title: 'Consulta A',
+            startTime: DateTime(2026, 11, 29, 10, 0),
+            endTime: DateTime(2026, 11, 29, 11, 0),
+          ),
+        );
+        final apptSofia = await repoA.createAppointment(
+          AppointmentInput(
+            clientName: 'Sofía Ruiz',
+            clientRawPhone: sharedPhoneRaw,
+            clientPhoneE164: sharedPhoneE164,
+            clientGoogleContactId: 'google_family_contact',
+            title: 'Consulta B',
+            startTime: DateTime(2026, 11, 29, 12, 0),
+            endTime: DateTime(2026, 11, 29, 13, 0),
+          ),
+        );
+
+        expect(apptMateo.clientId, isNot(apptSofia.clientId));
+        expect(apptMateo.clientSyncId, isNot(apptSofia.clientSyncId));
+
+        var clientsA = await clientsRepoA.watchClients().first;
+        expect(clientsA, hasLength(2));
+
+        // 2. Reassign the first appointment from Mateo -> Sofía, then refresh/sync both repos.
+        final reassigned = await repoA.updateAppointment(
+          apptMateo,
+          AppointmentInput(
+            clientId: apptSofia.clientId,
+            clientSyncId: apptSofia.clientSyncId,
+            clientName: 'Sofía Ruiz',
+            clientRawPhone: sharedPhoneRaw,
+            clientPhoneE164: sharedPhoneE164,
+            clientGoogleContactId: 'google_family_contact',
+            title: 'Consulta A corregida',
+            startTime: DateTime(2026, 11, 29, 10, 0),
+            endTime: DateTime(2026, 11, 29, 11, 0),
+          ),
+        );
+        expect(reassigned.clientName, 'Sofía Ruiz');
+        expect(reassigned.clientId, apptSofia.clientId);
+
+        // Simulate manual pull-to-refresh (Calendar reconcile + Firestore pull + Clients sync).
+        await repoA.synchronize();
+        await clientsRepoA.syncWithCloud();
+
+        final afterRefresh = await localA.getAppointmentById(apptMateo.id);
+        expect(afterRefresh, isNotNull);
+        expect(afterRefresh!.clientName, 'Sofía Ruiz');
+        expect(afterRefresh.clientId, apptSofia.clientId);
+
+        // Mateo still exists independently and was not overwritten or deleted.
+        clientsA = await clientsRepoA.watchClients().first;
+        expect(clientsA.map((c) => c.name).toSet(), <String>{
+          'Mateo Ruiz',
+          'Sofía Ruiz',
+        });
+
+        // Device B syncs from cloud (clients + appointments) and sees exact state.
+        await clientsRepoB.syncWithCloud();
+        await repoB.synchronize();
+
+        final activeB = await localB.getAllActiveAppointments();
+        expect(activeB, hasLength(2));
+        expect(
+          activeB.every((AppointmentEntity a) => a.clientName == 'Sofía Ruiz'),
+          isTrue,
+        );
+        final clientsB = await clientsRepoB.watchClients().first;
+        expect(clientsB.map((c) => c.name).toSet(), <String>{
+          'Mateo Ruiz',
+          'Sofía Ruiz',
+        });
+      } finally {
+        await dbB.close();
+      }
+    });
   });
+}
+
+class _NoOpDriveDatasource implements GoogleDriveFilesDatasource {
+  @override
+  Future<void> deleteFile(String driveFileId) async {}
+
+  @override
+  Future<File> downloadFile({
+    required String driveFileId,
+    required File destination,
+    bool requestScopeIfNeeded = true,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<String> uploadFile({
+    required File file,
+    required String fileName,
+    required String mimeType,
+    bool requestScopeIfNeeded = false,
+  }) {
+    throw UnimplementedError();
+  }
 }
 
 class _SwitchingCalendarProxy implements GoogleCalendarDatasource {

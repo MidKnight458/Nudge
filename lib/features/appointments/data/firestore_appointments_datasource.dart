@@ -12,6 +12,7 @@ class CloudAppointmentDocument {
     required this.syncId,
     this.googleCalendarEventId,
     this.workerId,
+    this.clientSyncId,
     required this.clientName,
     required this.clientRawPhone,
     required this.clientPhoneE164,
@@ -33,6 +34,7 @@ class CloudAppointmentDocument {
       syncId: entity.syncId,
       googleCalendarEventId: entity.googleCalendarEventId,
       workerId: entity.workerId,
+      clientSyncId: entity.clientSyncId,
       clientName: entity.clientName,
       clientRawPhone: entity.clientRawPhone,
       clientPhoneE164: entity.clientPhoneE164,
@@ -69,6 +71,7 @@ class CloudAppointmentDocument {
         data['googleCalendarEventId'] as String?,
       ),
       workerId: _trimOrNull(data['workerId'] as String?),
+      clientSyncId: _trimOrNull(data['clientSyncId'] as String?),
       clientName: (data['clientName'] as String?) ?? '',
       clientRawPhone: (data['clientRawPhone'] as String?) ?? '',
       clientPhoneE164: (data['clientPhoneE164'] as String?) ?? '',
@@ -88,6 +91,7 @@ class CloudAppointmentDocument {
   final String syncId;
   final String? googleCalendarEventId;
   final String? workerId;
+  final String? clientSyncId;
   final String clientName;
   final String clientRawPhone;
   final String clientPhoneE164;
@@ -105,6 +109,7 @@ class CloudAppointmentDocument {
       'syncId': syncId,
       'googleCalendarEventId': googleCalendarEventId,
       'workerId': workerId,
+      'clientSyncId': clientSyncId,
       'clientName': clientName,
       'clientRawPhone': clientRawPhone,
       'clientPhoneE164': clientPhoneE164,

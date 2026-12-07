@@ -97,6 +97,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
           : AppConstants.defaultSlotDurationMinutes;
       _selectedContact = ContactEntity(
         id: existing.clientGoogleContactId,
+        clientId: existing.clientId,
+        clientSyncId: existing.clientSyncId,
         displayName: existing.clientName,
         rawPhone: existing.clientRawPhone,
         phoneE164: existing.clientPhoneE164,
@@ -295,6 +297,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     try {
       final contact = _selectedContact!;
       final input = AppointmentInput(
+        clientId: contact.clientId,
+        clientSyncId: contact.clientSyncId,
         clientName: contact.displayName,
         clientRawPhone: contact.rawPhone,
         clientPhoneE164: contact.phoneE164,
@@ -482,8 +486,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
           )
         : null;
     final selectedStartMinutes = _toMinutesOfDay(_startTime);
-    final occupiedSlotsCount =
-        prefs.schedule.slotMinutesFromMidnight.length - availableSlots.length;
+    final allSlots = prefs.schedule.slotMinutesFromMidnight;
+    final availableSlotsSet = availableSlots.toSet();
+    final occupiedSlotsCount = allSlots.length - availableSlots.length;
 
     return Padding(
       padding: EdgeInsets.only(bottom: viewInsets.bottom),
@@ -862,7 +867,62 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  if (availableSlots.isEmpty)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: allSlots
+                        .map((int slotMinutes) {
+                          final isOccupied = !availableSlotsSet.contains(
+                            slotMinutes,
+                          );
+                          final selected =
+                              !isOccupied &&
+                              selectedStartMinutes == slotMinutes;
+                          final chip = ChoiceChip(
+                            label: Text(
+                              ScheduleConfig.formatMinutesOfDay(slotMinutes),
+                              style: isOccupied
+                                  ? theme.textTheme.labelLarge?.copyWith(
+                                      color: colorScheme.onSurfaceVariant
+                                          .withValues(alpha: 0.45),
+                                      decoration: TextDecoration.lineThrough,
+                                      decorationColor: colorScheme
+                                          .onSurfaceVariant
+                                          .withValues(alpha: 0.45),
+                                    )
+                                  : null,
+                            ),
+                            selected: selected,
+                            disabledColor: colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.45),
+                            side: isOccupied
+                                ? BorderSide(
+                                    color: colorScheme.outlineVariant
+                                        .withValues(alpha: 0.35),
+                                  )
+                                : null,
+                            onSelected: isOccupied
+                                ? null
+                                : (_) {
+                                    HapticFeedback.lightImpact();
+                                    _applyStartAndDuration(
+                                      slotMinutes,
+                                      effectiveDuration,
+                                    );
+                                  },
+                          );
+                          if (!isOccupied) {
+                            return chip;
+                          }
+                          return Tooltip(
+                            message: l10n.slotOccupiedBadge,
+                            child: chip,
+                          );
+                        })
+                        .toList(growable: false),
+                  ),
+                  if (availableSlots.isEmpty) ...[
+                    const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -890,31 +950,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                           ),
                         ],
                       ),
-                    )
-                  else
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: availableSlots
-                          .map((int slotMinutes) {
-                            final selected =
-                                selectedStartMinutes == slotMinutes;
-                            return ChoiceChip(
-                              label: Text(
-                                ScheduleConfig.formatMinutesOfDay(slotMinutes),
-                              ),
-                              selected: selected,
-                              onSelected: (_) {
-                                HapticFeedback.lightImpact();
-                                _applyStartAndDuration(
-                                  slotMinutes,
-                                  effectiveDuration,
-                                );
-                              },
-                            );
-                          })
-                          .toList(growable: false),
                     ),
+                  ],
                   const SizedBox(height: 6),
                   Text(
                     l10n.selectedTimeRangeLabel(

@@ -270,5 +270,84 @@ void main() {
         }
       },
     );
+
+    test('keeps two distinct clients sharing one phone number isolated across devices and renames', () async {
+      final dbA = AppDatabase(NativeDatabase.memory());
+      final dbB = AppDatabase(NativeDatabase.memory());
+      final firestore = _InMemoryClientsFirestore();
+      final drive = _InMemoryGoogleDriveDatasource();
+      final tempDirA = await Directory.systemTemp.createTemp('nudge_shared_a_');
+      final tempDirB = await Directory.systemTemp.createTemp('nudge_shared_b_');
+
+      try {
+        final repoA = ClientsRepository(
+          dbA,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(dbA),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_shared',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirA,
+        );
+        final repoB = ClientsRepository(
+          dbB,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(dbB),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_shared',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirB,
+        );
+
+        final sofia = await repoA.createOrUpdateClient(
+          name: 'Sofía Hernández',
+          rawPhone: '461 123 4567',
+          phoneE164: '524611234567',
+          googleContactId: 'gcontact_family',
+        );
+        final mateo = await repoA.createOrUpdateClient(
+          name: 'Mateo Hernández',
+          rawPhone: '461 123 4567',
+          phoneE164: '524611234567',
+          googleContactId: 'gcontact_family',
+        );
+
+        expect(sofia.id, isNot(mateo.id));
+        expect(sofia.syncId, isNot(mateo.syncId));
+
+        await repoA.updateGeneralNotes(sofia.id, 'Paciente pediátrica');
+        await repoA.updateGeneralNotes(mateo.id, 'Control dental');
+
+        await repoA.createOrUpdateClient(
+          existingClientId: mateo.id,
+          name: 'Mateo H. López',
+          rawPhone: '461 123 4567',
+          phoneE164: '524611234567',
+          googleContactId: 'gcontact_family',
+        );
+
+        await repoA.syncWithCloud();
+        await repoB.syncWithCloud();
+
+        final clientsA = await repoA.watchClients().first;
+        final clientsB = await repoB.watchClients().first;
+        expect(clientsA, hasLength(2));
+        expect(clientsB, hasLength(2));
+
+        final sofiaB = clientsB.firstWhere((c) => c.syncId == sofia.syncId);
+        final mateoB = clientsB.firstWhere((c) => c.syncId == mateo.syncId);
+        expect(sofiaB.name, 'Sofía Hernández');
+        expect(sofiaB.generalNotes, 'Paciente pediátrica');
+        expect(mateoB.name, 'Mateo H. López');
+        expect(mateoB.generalNotes, 'Control dental');
+        expect(sofiaB.phoneE164, '524611234567');
+        expect(mateoB.phoneE164, '524611234567');
+      } finally {
+        await dbA.close();
+        await dbB.close();
+        if (await tempDirA.exists()) await tempDirA.delete(recursive: true);
+        if (await tempDirB.exists()) await tempDirB.delete(recursive: true);
+      }
+    });
   });
 }

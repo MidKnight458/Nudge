@@ -77,6 +77,15 @@ void main() {
       );
       expect(es.onboardingVacationsTitle, 'Vacaciones y días inhábiles');
       expect(en.onboardingVacationsTitle, 'Vacations & non-working days');
+      expect(es.deviceContactsSectionTitle, 'Contactos del teléfono');
+      expect(en.deviceContactsSectionTitle, 'Device contacts');
+      expect(es.sharedPhoneNotice('Sofía', 'paciente'), contains('Sofía'));
+      expect(
+        en.sharedPhoneNotice('Sophia', 'patient'),
+        contains('separate patient'),
+      );
+      expect(es.slotOccupiedBadge, 'Ocupado');
+      expect(en.slotOccupiedBadge, 'Booked');
     });
 
     test('formats dates in Spanish and English depending on active locale', () {

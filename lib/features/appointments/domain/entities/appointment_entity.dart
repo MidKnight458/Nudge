@@ -51,6 +51,7 @@ class AppointmentEntity {
     this.googleCalendarEventId,
     this.workerId,
     required this.clientId,
+    this.clientSyncId,
     required this.clientName,
     required this.clientRawPhone,
     required this.clientPhoneE164,
@@ -69,6 +70,7 @@ class AppointmentEntity {
   final String? googleCalendarEventId;
   final String? workerId;
   final int clientId;
+  final String? clientSyncId;
   final String clientName;
   final String clientRawPhone;
   final String clientPhoneE164;
@@ -91,6 +93,7 @@ class AppointmentEntity {
     String? workerId,
     bool clearWorkerId = false,
     int? clientId,
+    String? clientSyncId,
     String? clientName,
     String? clientRawPhone,
     String? clientPhoneE164,
@@ -112,6 +115,7 @@ class AppointmentEntity {
           : (googleCalendarEventId ?? this.googleCalendarEventId),
       workerId: clearWorkerId ? null : (workerId ?? this.workerId),
       clientId: clientId ?? this.clientId,
+      clientSyncId: clientSyncId ?? this.clientSyncId,
       clientName: clientName ?? this.clientName,
       clientRawPhone: clientRawPhone ?? this.clientRawPhone,
       clientPhoneE164: clientPhoneE164 ?? this.clientPhoneE164,
