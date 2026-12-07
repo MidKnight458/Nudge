@@ -70,6 +70,13 @@ void main() {
       expect(en.appUpdatesSectionTitle, 'App updates');
       expect(es.onboardingWelcomeTitle, 'Te damos la bienvenida a Nudge');
       expect(en.onboardingWelcomeTitle, 'Welcome to Nudge');
+      expect(es.onboardingFeatureVacationsTitle, 'Vacaciones y días inhábiles');
+      expect(
+        en.onboardingFeatureVacationsTitle,
+        'Vacations & non-working days',
+      );
+      expect(es.onboardingVacationsTitle, 'Vacaciones y días inhábiles');
+      expect(en.onboardingVacationsTitle, 'Vacations & non-working days');
     });
 
     test('formats dates in Spanish and English depending on active locale', () {

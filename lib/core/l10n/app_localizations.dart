@@ -987,8 +987,14 @@ class AppLocalizations {
   String get onboardingFeatureAgendaTitle =>
       isEnglish ? 'Clear visual agenda & archive' : 'Agenda visual y archivo';
   String get onboardingFeatureAgendaBody => isEnglish
-      ? 'Custom schedules, vacation/non-working days, and full appointment history.'
-      : 'Horarios personalizados, días inhábiles/vacaciones e historial completo de citas.';
+      ? 'Custom schedules, slot availability, and full appointment history.'
+      : 'Horarios personalizados, disponibilidad e historial completo de citas.';
+  String get onboardingFeatureVacationsTitle => isEnglish
+      ? 'Vacations & non-working days'
+      : 'Vacaciones y días inhábiles';
+  String get onboardingFeatureVacationsBody => isEnglish
+      ? 'Mark holidays or vacation ranges in your calendar while keeping scheduling flexible.'
+      : 'Marca festivos o vacaciones en el calendario sin perder flexibilidad para agendar.';
   String get onboardingFeatureWhatsAppTitle => isEnglish
       ? 'One-tap WhatsApp confirmations'
       : 'Confirmaciones por WhatsApp';
@@ -1025,12 +1031,17 @@ class AppLocalizations {
   String get onboardingWorkspaceSubtitle => isEnglish
       ? 'Choose how you call your contacts and whether you work solo or with several workers.'
       : 'Elige cómo llamar a tus contactos y si trabajas solo o con varios agentes.';
-  String get onboardingSetupMoreTitle => isEnglish
-      ? 'Services, hours & holidays'
-      : 'Servicios, horarios y días inhábiles';
+  String get onboardingSetupMoreTitle =>
+      isEnglish ? 'Services & schedules' : 'Servicios y horarios';
   String get onboardingSetupMoreSubtitle => isEnglish
-      ? 'Define recurring services, time slots, or vacation dates. Everything can be adjusted anytime in Settings.'
-      : 'Configura servicios frecuentes, horarios o periodos vacacionales. Todo se puede ajustar luego en Ajustes.';
+      ? 'Define recurring services and available time slots. Everything can be adjusted anytime in Settings.'
+      : 'Configura servicios frecuentes y horarios disponibles. Todo se puede ajustar luego en Ajustes.';
+  String get onboardingVacationsTitle => isEnglish
+      ? 'Vacations & non-working days'
+      : 'Vacaciones y días inhábiles';
+  String get onboardingVacationsSubtitle => isEnglish
+      ? 'Add upcoming vacations or holidays now so they appear dimmed on your calendar. You can update them anytime in Settings.'
+      : 'Agrega tus próximas vacaciones o días inhábiles para verlos atenuados en el calendario. Puedes cambiarlos luego en Ajustes.';
   String get replayOnboardingTitle =>
       isEnglish ? 'Initial setup guide' : 'Guía de configuración inicial';
   String get replayOnboardingSubtitle => isEnglish

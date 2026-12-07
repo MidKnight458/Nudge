@@ -7,7 +7,7 @@ import 'package:nudge/features/appointments/presentation/controllers/appointment
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/settings/presentation/widgets/settings_customization_sections.dart';
 
-/// Guided 4-step onboarding setup for new users, reusing the exact same
+/// Guided 5-step onboarding setup for new users, reusing the exact same
 /// customization cards as `SettingsScreen` so any future app capability
 /// configured in Settings stays aligned here automatically.
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -28,7 +28,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  static const int _totalSteps = 4;
+  static const int _totalSteps = 5;
   late final PageController _pageController;
   int _currentPage = 0;
   bool _finishing = false;
@@ -136,6 +136,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 _AccountStepPage(),
                 _WorkspaceStepPage(),
                 _ScheduleAndServicesStepPage(),
+                _VacationsStepPage(),
               ],
             ),
           ),
@@ -258,6 +259,12 @@ class _WelcomeStepPage extends StatelessWidget {
           icon: Icons.calendar_month_rounded,
           title: l10n.onboardingFeatureAgendaTitle,
           subtitle: l10n.onboardingFeatureAgendaBody,
+        ),
+        const SizedBox(height: 10),
+        _FeatureHighlightTile(
+          icon: Icons.beach_access_rounded,
+          title: l10n.onboardingFeatureVacationsTitle,
+          subtitle: l10n.onboardingFeatureVacationsBody,
         ),
         const SizedBox(height: 10),
         _FeatureHighlightTile(
@@ -599,6 +606,44 @@ class _ScheduleAndServicesStepPage extends StatelessWidget {
         const ServicesCustomizationCard(),
         const SizedBox(height: 14),
         const ScheduleCustomizationCard(),
+      ],
+    );
+  }
+}
+
+class _VacationsStepPage extends StatelessWidget {
+  const _VacationsStepPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.onboardingVacationsTitle,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.onboardingVacationsSubtitle,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 14),
         const NonWorkingPeriodsCustomizationCard(),
       ],
