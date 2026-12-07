@@ -22,6 +22,7 @@ import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
+import 'package:url_launcher/url_launcher.dart';
 
 /// Client/patient detail screen with general notes, Drive-synced files (photos
 /// and PDFs), and full appointment history.
@@ -48,6 +49,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
   bool _notesInitialized = false;
   bool _isSavingNotes = false;
   bool _isUploadingAttachment = false;
+  bool _isSyncingDrive = false;
 
   @override
   void dispose() {
@@ -372,6 +374,72 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     }
   }
 
+  Future<void> _syncDriveFolder(ClientEntity client) async {
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    setState(() => _isSyncingDrive = true);
+    try {
+      final count = await ref
+          .read(clientsRepositoryProvider)
+          .syncDriveForClient(client);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count > 0
+                ? l10n.driveFilesSyncedMessage(count)
+                : l10n.driveAlreadyUpToDateMessage,
+          ),
+        ),
+      );
+    } on DriveSyncUnavailableException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.driveFolderSyncError)));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncingDrive = false);
+      }
+    }
+  }
+
+  Future<void> _openDriveFolder(ClientEntity client) async {
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    try {
+      final folderId = await ref
+          .read(clientsRepositoryProvider)
+          .ensureDriveFolderForClient(client);
+      final uri = Uri.https('drive.google.com', '/drive/folders/$folderId');
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.driveOpenFolderError)));
+      }
+    } on DriveSyncUnavailableException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.driveOpenFolderError)));
+      }
+    }
+  }
+
   Future<void> _openAttachment(ClientAttachmentEntity attachment) async {
     final l10n = context.l10n;
     await HapticFeedback.lightImpact();
@@ -403,10 +471,13 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
           },
         );
       } else {
-        final result = await OpenFilex.open(
-          file.path,
-          type: attachment.mimeType,
-        );
+        final effectiveMime =
+            GoogleDriveFilesDatasourceImpl.isExportableGoogleDocMime(
+              attachment.mimeType,
+            )
+            ? 'application/pdf'
+            : attachment.mimeType;
+        final result = await OpenFilex.open(file.path, type: effectiveMime);
         if (result.type != ResultType.done && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(l10n.cannotOpenFileMessage(result.message))),
@@ -685,7 +756,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               ),
                             ),
                           ),
-                          if (_isUploadingAttachment)
+                          if (_isUploadingAttachment || _isSyncingDrive)
                             const SizedBox(
                               width: 18,
                               height: 18,
@@ -698,6 +769,18 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                         l10n.attachedFilesSubtitle,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        l10n.driveFolderPathLabel(
+                          '${AppConstants.driveFolderName} / '
+                          '${prefs?.clientLabelPlural ?? AppConstants.defaultClientLabelPlural} / '
+                          '${GoogleDriveFilesDatasourceImpl.sanitizeFolderName(client.name)}',
+                        ),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -736,6 +819,21 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               size: 18,
                             ),
                             label: Text(l10n.pdfFileButton),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _isSyncingDrive
+                                ? null
+                                : () => _syncDriveFolder(client),
+                            icon: const Icon(Icons.sync_rounded, size: 18),
+                            label: Text(l10n.syncDriveFolderButton),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => _openDriveFolder(client),
+                            icon: const Icon(
+                              Icons.folder_open_outlined,
+                              size: 18,
+                            ),
+                            label: Text(l10n.openDriveFolderButton),
                           ),
                         ],
                       ),

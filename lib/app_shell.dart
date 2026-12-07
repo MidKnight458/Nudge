@@ -9,66 +9,233 @@ import 'package:nudge/features/clients/presentation/screens/clients_screen.dart'
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
 
-/// Top-level Pixel Material 3 navigation shell connecting Agenda, Archive,
-/// Clients, and Settings.
+/// Top-level Pixel Material 3 navigation shell connecting Schedule/Agenda,
+/// Archive, Clients, and Settings, with system back navigation and Android
+/// predictive-back gesture preview back to Schedule/Agenda.
 class HomeShellScreen extends ConsumerStatefulWidget {
-  const HomeShellScreen({super.key});
+  const HomeShellScreen({super.key, this.initialIndex = 0, this.tabsOverride});
+
+  final int initialIndex;
+  final List<Widget>? tabsOverride;
 
   @override
   ConsumerState<HomeShellScreen> createState() => _HomeShellScreenState();
 }
 
-class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
-  int _selectedIndex = 0;
+class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
+    with WidgetsBindingObserver {
+  static const List<Widget> _defaultTabs = <Widget>[
+    AgendaScreen(),
+    ArchiveScreen(),
+    ClientsScreen(),
+    SettingsScreen(),
+  ];
+
+  late int _selectedIndex;
+  double _backPreviewProgress = 0.0;
+  SwipeEdge _backSwipeEdge = SwipeEdge.left;
+  bool _backGestureActive = false;
+
+  List<Widget> get _tabs => widget.tabsOverride ?? _defaultTabs;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedIndex = widget.initialIndex.clamp(0, _defaultTabs.length - 1);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  bool get _canInterceptTabPredictiveBack {
+    if (!mounted || _selectedIndex == 0) {
+      return false;
+    }
+    return ModalRoute.of(context)?.isCurrent ?? false;
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (backEvent.isButtonEvent || !_canInterceptTabPredictiveBack) {
+      return false;
+    }
+    setState(() {
+      _backGestureActive = true;
+      _backPreviewProgress = backEvent.progress;
+      _backSwipeEdge = backEvent.swipeEdge;
+    });
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!_backGestureActive || !mounted) {
+      return;
+    }
+    setState(() {
+      _backPreviewProgress = backEvent.progress;
+      _backSwipeEdge = backEvent.swipeEdge;
+    });
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_backGestureActive || !mounted) {
+      return;
+    }
+    setState(() {
+      _backGestureActive = false;
+      _backPreviewProgress = 0.0;
+    });
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_backGestureActive || !mounted) {
+      return;
+    }
+    HapticFeedback.lightImpact();
+    setState(() {
+      _backGestureActive = false;
+      _backPreviewProgress = 0.0;
+      _selectedIndex = 0;
+    });
+  }
+
+  void _switchToTab(int index) {
+    if (index == _selectedIndex) {
+      return;
+    }
+    HapticFeedback.lightImpact();
+    setState(() {
+      _backGestureActive = false;
+      _backPreviewProgress = 0.0;
+      _selectedIndex = index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final colorScheme = Theme.of(context).colorScheme;
     final prefs = ref.watch(appPreferencesProvider).valueOrNull;
     final clientsLabel =
         prefs?.clientLabelPlural ?? AppConstants.defaultClientLabelPlural;
+    final tabs = _tabs;
+    final previewActive =
+        _backGestureActive && _backPreviewProgress > 0 && _selectedIndex != 0;
+    final t = previewActive ? _backPreviewProgress.clamp(0.0, 1.0) : 0.0;
+    final swipeDirection = _backSwipeEdge == SwipeEdge.left ? 1.0 : -1.0;
 
-    return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: const <Widget>[
-          AgendaScreen(),
-          ArchiveScreen(),
-          ClientsScreen(),
-          SettingsScreen(),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (int index) {
-          if (index == _selectedIndex) {
-            return;
-          }
-          HapticFeedback.lightImpact();
-          setState(() => _selectedIndex = index);
-        },
-        destinations: <NavigationDestination>[
-          NavigationDestination(
-            icon: const Icon(Icons.calendar_month_outlined),
-            selectedIcon: const Icon(Icons.calendar_month_rounded),
-            label: l10n.navAgenda,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.history_outlined),
-            selectedIcon: const Icon(Icons.history_rounded),
-            label: l10n.navArchive,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.people_outline_rounded),
-            selectedIcon: const Icon(Icons.people_rounded),
-            label: clientsLabel,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.tune_outlined),
-            selectedIcon: const Icon(Icons.tune_rounded),
-            label: l10n.navSettings,
-          ),
-        ],
+    return PopScope(
+      canPop: _selectedIndex == 0,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop || _selectedIndex == 0) {
+          return;
+        }
+        HapticFeedback.lightImpact();
+        setState(() {
+          _backGestureActive = false;
+          _backPreviewProgress = 0.0;
+          _selectedIndex = 0;
+        });
+      },
+      child: Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              if (i == 0)
+                Offstage(
+                  offstage: _selectedIndex != 0 && !previewActive,
+                  child: TickerMode(
+                    enabled: _selectedIndex == 0,
+                    child: Transform.scale(
+                      scale: _selectedIndex == 0 ? 1.0 : (0.96 + 0.04 * t),
+                      child: Opacity(
+                        opacity: _selectedIndex == 0 ? 1.0 : (0.72 + 0.28 * t),
+                        child: tabs[0],
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Offstage(
+                  offstage: _selectedIndex != i,
+                  child: TickerMode(
+                    enabled: _selectedIndex == i,
+                    child: Transform.translate(
+                      offset: (_selectedIndex == i && previewActive)
+                          ? Offset(swipeDirection * 28.0 * t, 0)
+                          : Offset.zero,
+                      child: Transform.scale(
+                        scale: (_selectedIndex == i && previewActive)
+                            ? (1.0 - 0.12 * t)
+                            : 1.0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              (_selectedIndex == i && previewActive)
+                                  ? 28.0 * t
+                                  : 0.0,
+                            ),
+                            boxShadow: (_selectedIndex == i && previewActive)
+                                ? <BoxShadow>[
+                                    BoxShadow(
+                                      color: colorScheme.shadow.withValues(
+                                        alpha: 0.22 * t,
+                                      ),
+                                      blurRadius: 24.0,
+                                      spreadRadius: 2.0,
+                                    ),
+                                  ]
+                                : const <BoxShadow>[],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              (_selectedIndex == i && previewActive)
+                                  ? 28.0 * t
+                                  : 0.0,
+                            ),
+                            child: tabs[i],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: _switchToTab,
+          destinations: <NavigationDestination>[
+            NavigationDestination(
+              icon: const Icon(Icons.calendar_month_outlined),
+              selectedIcon: const Icon(Icons.calendar_month_rounded),
+              label: l10n.navAgenda,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.history_outlined),
+              selectedIcon: const Icon(Icons.history_rounded),
+              label: l10n.navArchive,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.people_outline_rounded),
+              selectedIcon: const Icon(Icons.people_rounded),
+              label: clientsLabel,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.tune_outlined),
+              selectedIcon: const Icon(Icons.tune_rounded),
+              label: l10n.navSettings,
+            ),
+          ],
+        ),
       ),
     );
   }

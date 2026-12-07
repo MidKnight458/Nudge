@@ -60,6 +60,24 @@ class ClientAttachments extends Table {
   DateTimeColumn get lastModified => dateTime()();
 }
 
+/// File attachment (image or PDF) associated with a worker/agent profile
+/// and synchronized via Google Drive + Cloud Firestore metadata.
+class WorkerAttachments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get syncId => text().unique()();
+  TextColumn get workerId => text()();
+  TextColumn get fileName => text()();
+  TextColumn get mimeType => text()();
+  IntColumn get sizeBytes => integer().withDefault(const Constant(0))();
+  TextColumn get localPath => text().nullable()();
+  TextColumn get driveFileId => text().nullable()();
+  TextColumn get syncStatus => text().withDefault(
+    const Constant(AppConstants.syncStatusPendingCreate),
+  )();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get lastModified => dateTime()();
+}
+
 /// Singleton settings row storing custom client labels, services, and schedule.
 @DataClassName('AppSettingsRecord')
 class AppSettings extends Table {
@@ -116,6 +134,7 @@ class ReminderTemplates extends Table {
     SyncMetadata,
     ReminderTemplates,
     ClientAttachments,
+    WorkerAttachments,
     AppSettings,
   ],
 )
@@ -123,7 +142,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -221,6 +240,10 @@ class AppDatabase extends _$AppDatabase {
           'onboarding_completed',
           'INTEGER NOT NULL DEFAULT 1',
         );
+      }
+
+      if (from < 6) {
+        await m.createTable(workerAttachments);
       }
     },
     beforeOpen: (OpeningDetails details) async {

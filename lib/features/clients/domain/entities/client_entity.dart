@@ -1,4 +1,5 @@
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
+import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 
 /// Client / patient profile persisted locally and synced with Cloud Firestore.
 class ClientEntity {
@@ -104,7 +105,8 @@ class ClientAttachmentEntity {
 
   bool get isPdf {
     return mimeType.toLowerCase() == 'application/pdf' ||
-        fileName.toLowerCase().endsWith('.pdf');
+        fileName.toLowerCase().endsWith('.pdf') ||
+        GoogleDriveFilesDatasourceImpl.isExportableGoogleDocMime(mimeType);
   }
 
   bool get isSyncedToDrive => driveFileId != null && driveFileId!.isNotEmpty;

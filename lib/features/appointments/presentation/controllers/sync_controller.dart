@@ -8,8 +8,10 @@ import 'package:nudge/features/appointments/domain/appointments_repository.dart'
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/clients/data/clients_repository.dart';
+import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
 
 /// UI state reflecting connectivity and cloud synchronization status.
 class SyncUiState {
@@ -56,6 +58,8 @@ class SyncController extends Notifier<SyncUiState> {
   StreamSubscription<List<CloudClientDocument>>? _clientsCloudSubscription;
   StreamSubscription<List<CloudAttachmentDocument>>?
   _attachmentsCloudSubscription;
+  StreamSubscription<List<CloudWorkerAttachmentDocument>>?
+  _workerAttachmentsCloudSubscription;
   StreamSubscription<CloudSettingsDocument?>? _settingsCloudSubscription;
   String? _activeCloudUid;
   int _sessionEpoch = 0;
@@ -98,6 +102,7 @@ class SyncController extends Notifier<SyncUiState> {
         _sessionEpoch++;
         _stopRealtimeListeners();
         ref.read(googleCalendarDatasourceProvider).clearCachedCalendar();
+        ref.read(googleDriveFilesDatasourceProvider).clearFolderCache();
         ref.read(selectedWorkerFilterProvider.notifier).state = null;
         final repo = ref.read(appointmentsRepositoryProvider);
         if (repo is AppointmentsRepositoryImpl) {
@@ -130,6 +135,9 @@ class SyncController extends Notifier<SyncUiState> {
 
   SettingsRepository get _settingsRepository =>
       ref.read(settingsRepositoryProvider);
+
+  WorkerAttachmentsRepository get _workerAttachmentsRepository =>
+      ref.read(workerAttachmentsRepositoryProvider);
 
   Future<void> _enqueueSessionTransition(Future<void> Function() action) {
     final next = _sessionQueue.then((_) => action());
@@ -181,8 +189,10 @@ class SyncController extends Notifier<SyncUiState> {
           return;
         }
         ref.read(googleCalendarDatasourceProvider).clearCachedCalendar();
+        ref.read(googleDriveFilesDatasourceProvider).clearFolderCache();
         ref.read(selectedWorkerFilterProvider.notifier).state = null;
         await _clientsRepository.clearLocalAttachmentFiles();
+        await _workerAttachmentsRepository.clearLocalAttachmentFiles();
         await local.clearAllLocalUserData();
         state = state.copyWith(clearLastSyncAt: true, clearError: true);
       }
@@ -258,6 +268,20 @@ class SyncController extends Notifier<SyncUiState> {
           );
         }, onError: (_) {});
 
+    _workerAttachmentsCloudSubscription = _firestoreDatasource
+        .watchWorkerAttachments(uid)
+        .listen((List<CloudWorkerAttachmentDocument> documents) {
+          if (!isCurrentSession()) {
+            return;
+          }
+          unawaited(
+            _workerAttachmentsRepository.applyCloudAttachments(
+              documents,
+              expectedUserId: uid,
+            ),
+          );
+        }, onError: (_) {});
+
     _settingsCloudSubscription = _firestoreDatasource.watchSettings(uid).listen(
       (CloudSettingsDocument? document) {
         if (!isCurrentSession()) {
@@ -283,6 +307,8 @@ class SyncController extends Notifier<SyncUiState> {
     _clientsCloudSubscription = null;
     _attachmentsCloudSubscription?.cancel();
     _attachmentsCloudSubscription = null;
+    _workerAttachmentsCloudSubscription?.cancel();
+    _workerAttachmentsCloudSubscription = null;
     _settingsCloudSubscription?.cancel();
     _settingsCloudSubscription = null;
     _activeCloudUid = null;
@@ -325,9 +351,15 @@ class SyncController extends Notifier<SyncUiState> {
     }
 
     final result = await _repository.synchronize(interactive: !silent);
+    var discoveredAttachmentChanges = 0;
     if (!result.wasSkipped && capturedEpoch == _sessionEpoch) {
       try {
-        await _clientsRepository.syncWithCloud();
+        discoveredAttachmentChanges += await _clientsRepository.syncWithCloud();
+      } catch (_) {}
+      try {
+        final prefs = await _settingsRepository.getPreferences();
+        discoveredAttachmentChanges += await _workerAttachmentsRepository
+            .syncWithCloud(workers: prefs.workers);
       } catch (_) {}
       try {
         await _templatesRepository.syncWithCloud();
@@ -339,17 +371,33 @@ class SyncController extends Notifier<SyncUiState> {
       return result;
     }
 
+    final effectiveResult = discoveredAttachmentChanges > 0
+        ? SyncResult(
+            pushedCreated: result.pushedCreated,
+            pushedUpdated: result.pushedUpdated,
+            pushedDeleted: result.pushedDeleted,
+            pulledUpserted: result.pulledUpserted + discoveredAttachmentChanges,
+            pulledDeleted: result.pulledDeleted,
+            calendarBackfilled: result.calendarBackfilled,
+            usedFullResync: result.usedFullResync,
+            syncedAt: result.syncedAt ?? DateTime.now(),
+            skippedReason: result.skippedReason,
+            errorMessage: result.errorMessage,
+          )
+        : result;
+
     state = state.copyWith(
       isSyncing: false,
-      lastResult: result,
-      lastSyncAt: result.syncedAt ?? state.lastSyncAt,
-      lastError: result.hasError
-          ? result.errorMessage
-          : (silent ? null : result.skippedReason),
-      clearError: !result.hasError && (silent || !result.wasSkipped),
+      lastResult: effectiveResult,
+      lastSyncAt: effectiveResult.syncedAt ?? state.lastSyncAt,
+      lastError: effectiveResult.hasError
+          ? effectiveResult.errorMessage
+          : (silent ? null : effectiveResult.skippedReason),
+      clearError:
+          !effectiveResult.hasError && (silent || !effectiveResult.wasSkipped),
     );
 
-    return result;
+    return effectiveResult;
   }
 }
 

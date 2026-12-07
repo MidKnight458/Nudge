@@ -12,7 +12,9 @@ import 'package:nudge/features/appointments/presentation/controllers/appointment
 import 'package:nudge/features/appointments/presentation/controllers/sync_controller.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
+import 'package:nudge/features/settings/presentation/screens/worker_detail_screen.dart';
 
 /// Shared Pixel Material 3 customization section cards used by BOTH
 /// [SettingsScreen] and [OnboardingScreen] so new features and setting changes
@@ -453,6 +455,7 @@ class MultiWorkerCustomizationCard extends ConsumerWidget {
                         id: existing?.id ?? generateAppointmentSyncId(),
                         name: trimmed,
                         colorId: selectedColorId,
+                        notes: existing?.notes ?? '',
                       ),
                     );
                   },
@@ -535,6 +538,9 @@ class MultiWorkerCustomizationCard extends ConsumerWidget {
         .where((WorkerProfile w) => w.id != worker.id)
         .toList(growable: false);
     await ref
+        .read(workerAttachmentsRepositoryProvider)
+        .deleteAttachmentsForWorker(worker.id);
+    await ref
         .read(settingsRepositoryProvider)
         .saveMultiWorkerSettings(
           enabled: prefs.multiWorkerEnabled,
@@ -553,6 +559,9 @@ class MultiWorkerCustomizationCard extends ConsumerWidget {
         AppPreferencesEntity(
           updatedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
         );
+    final attachmentCounts =
+        ref.watch(workerAttachmentCountsProvider).valueOrNull ??
+        const <String, int>{};
 
     return SettingsSectionCard(
       icon: Icons.groups_outlined,
@@ -620,51 +629,75 @@ class MultiWorkerCustomizationCard extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             for (final worker in prefs.workers)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: Color(worker.colorValue),
-                  foregroundColor: Colors.white,
-                  child: Text(
-                    worker.name.isNotEmpty ? worker.name[0].toUpperCase() : 'A',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                title: Text(worker.name),
-                subtitle: Text(
-                  l10n.workerColorName(
-                    WorkerColorPalette.byColorId(worker.colorId),
-                  ),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: l10n.edit,
-                      onPressed: () => _openWorkerDialog(
-                        context,
-                        ref,
-                        prefs,
-                        existing: worker,
-                      ),
-                      icon: const Icon(Icons.edit_outlined),
+              Builder(
+                builder: (BuildContext context) {
+                  final fileCount = attachmentCounts[worker.id] ?? 0;
+                  final subtitleParts = <String>[
+                    l10n.workerColorName(
+                      WorkerColorPalette.byColorId(worker.colorId),
                     ),
-                    IconButton(
-                      tooltip: l10n.delete,
-                      onPressed: prefs.workers.length <= 1
-                          ? null
-                          : () => _deleteWorker(context, ref, prefs, worker),
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        color: prefs.workers.length <= 1
-                            ? colorScheme.onSurfaceVariant.withValues(
-                                alpha: 0.38,
-                              )
-                            : colorScheme.error,
+                    if (fileCount > 0) l10n.attachmentsCount(fileCount),
+                    if (worker.notes.trim().isNotEmpty)
+                      l10n.workerHasNotesBadge,
+                  ];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      WorkerDetailScreen.push(context, worker.id);
+                    },
+                    leading: CircleAvatar(
+                      backgroundColor: Color(worker.colorValue),
+                      foregroundColor: Colors.white,
+                      child: Text(
+                        worker.name.isNotEmpty
+                            ? worker.name[0].toUpperCase()
+                            : 'A',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
-                  ],
-                ),
+                    title: Text(worker.name),
+                    subtitle: Text(subtitleParts.join(' · ')),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: l10n.workerNotesAndFilesTooltip,
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            WorkerDetailScreen.push(context, worker.id);
+                          },
+                          icon: const Icon(Icons.folder_outlined),
+                        ),
+                        IconButton(
+                          tooltip: l10n.edit,
+                          onPressed: () => _openWorkerDialog(
+                            context,
+                            ref,
+                            prefs,
+                            existing: worker,
+                          ),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: l10n.delete,
+                          onPressed: prefs.workers.length <= 1
+                              ? null
+                              : () =>
+                                    _deleteWorker(context, ref, prefs, worker),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: prefs.workers.length <= 1
+                                ? colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.38,
+                                  )
+                                : colorScheme.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             const SizedBox(height: 6),
             Align(

@@ -289,6 +289,9 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
       <String, Map<String, CloudClientDocument>>{};
   final Map<String, Map<String, CloudAttachmentDocument>> _attachmentsByUid =
       <String, Map<String, CloudAttachmentDocument>>{};
+  final Map<String, Map<String, CloudWorkerAttachmentDocument>>
+  _workerAttachmentsByUid =
+      <String, Map<String, CloudWorkerAttachmentDocument>>{};
   final Map<String, CloudSettingsDocument> _settingsByUid =
       <String, CloudSettingsDocument>{};
 
@@ -303,6 +306,9 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
   final Map<String, StreamController<List<CloudAttachmentDocument>>>
   _attachmentControllers =
       <String, StreamController<List<CloudAttachmentDocument>>>{};
+  final Map<String, StreamController<List<CloudWorkerAttachmentDocument>>>
+  _workerAttachmentControllers =
+      <String, StreamController<List<CloudWorkerAttachmentDocument>>>{};
   final Map<String, StreamController<CloudSettingsDocument?>>
   _settingsControllers = <String, StreamController<CloudSettingsDocument?>>{};
 
@@ -326,6 +332,13 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
         uid,
         () => <String, CloudAttachmentDocument>{},
       );
+
+  Map<String, CloudWorkerAttachmentDocument> _userWorkerAttachments(
+    String uid,
+  ) => _workerAttachmentsByUid.putIfAbsent(
+    uid,
+    () => <String, CloudWorkerAttachmentDocument>{},
+  );
 
   StreamController<List<CloudAppointmentDocument>> _appointmentController(
     String uid,
@@ -358,6 +371,14 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
     return _attachmentControllers.putIfAbsent(
       uid,
       () => StreamController<List<CloudAttachmentDocument>>.broadcast(),
+    );
+  }
+
+  StreamController<List<CloudWorkerAttachmentDocument>>
+  _workerAttachmentController(String uid) {
+    return _workerAttachmentControllers.putIfAbsent(
+      uid,
+      () => StreamController<List<CloudWorkerAttachmentDocument>>.broadcast(),
     );
   }
 
@@ -504,6 +525,7 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
     String userId, {
     required String syncId,
     required DateTime deletedAt,
+    String? driveFileId,
   }) async {
     final store = _userAttachments(userId);
     final prev = store[syncId];
@@ -513,7 +535,7 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
       fileName: prev?.fileName ?? '',
       mimeType: prev?.mimeType ?? 'application/octet-stream',
       sizeBytes: prev?.sizeBytes ?? 0,
-      driveFileId: prev?.driveFileId,
+      driveFileId: driveFileId ?? prev?.driveFileId,
       deleted: true,
       createdAt:
           prev?.createdAt ??
@@ -521,6 +543,53 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
       lastModified: deletedAt.toUtc(),
     );
     _attachmentController(userId).add(store.values.toList(growable: false));
+  }
+
+  @override
+  Stream<List<CloudWorkerAttachmentDocument>> watchWorkerAttachments(
+    String userId,
+  ) => _workerAttachmentController(userId).stream;
+
+  @override
+  Future<List<CloudWorkerAttachmentDocument>> fetchWorkerAttachments(
+    String userId,
+  ) async => _userWorkerAttachments(userId).values.toList(growable: false);
+
+  @override
+  Future<void> upsertWorkerAttachment(
+    String userId,
+    CloudWorkerAttachmentDocument document,
+  ) async {
+    final store = _userWorkerAttachments(userId);
+    store[document.syncId] = document;
+    _workerAttachmentController(userId)
+        .add(store.values.toList(growable: false));
+  }
+
+  @override
+  Future<void> markWorkerAttachmentDeleted(
+    String userId, {
+    required String syncId,
+    required DateTime deletedAt,
+    String? driveFileId,
+  }) async {
+    final store = _userWorkerAttachments(userId);
+    final prev = store[syncId];
+    store[syncId] = CloudWorkerAttachmentDocument(
+      syncId: syncId,
+      workerId: prev?.workerId ?? '',
+      fileName: prev?.fileName ?? '',
+      mimeType: prev?.mimeType ?? 'application/octet-stream',
+      sizeBytes: prev?.sizeBytes ?? 0,
+      driveFileId: driveFileId ?? prev?.driveFileId,
+      deleted: true,
+      createdAt:
+          prev?.createdAt ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      lastModified: deletedAt.toUtc(),
+    );
+    _workerAttachmentController(userId)
+        .add(store.values.toList(growable: false));
   }
 
   @override
@@ -551,6 +620,9 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
       await controller.close();
     }
     for (final controller in _attachmentControllers.values) {
+      await controller.close();
+    }
+    for (final controller in _workerAttachmentControllers.values) {
       await controller.close();
     }
     for (final controller in _settingsControllers.values) {
@@ -1905,12 +1977,39 @@ void main() {
 
 class _NoOpDriveDatasource implements GoogleDriveFilesDatasource {
   @override
+  void clearFolderCache() {}
+
+  @override
+  Future<String> ensureRootFolder({bool requestScopeIfNeeded = false}) async =>
+      'root';
+
+  @override
+  Future<String> ensureEntityFolder(
+    DriveFolderDescriptor folder, {
+    bool requestScopeIfNeeded = false,
+  }) async => 'folder';
+
+  @override
+  Future<List<DriveRemoteSubfolder>> listCategorySubfolders({
+    required DriveEntityCategory category,
+    required String categoryFolderName,
+    bool requestScopeIfNeeded = false,
+  }) async => const <DriveRemoteSubfolder>[];
+
+  @override
+  Future<List<DriveRemoteFile>> listFilesInFolder(
+    String folderId, {
+    bool requestScopeIfNeeded = false,
+  }) async => const <DriveRemoteFile>[];
+
+  @override
   Future<void> deleteFile(String driveFileId) async {}
 
   @override
   Future<File> downloadFile({
     required String driveFileId,
     required File destination,
+    String? mimeType,
     bool requestScopeIfNeeded = true,
   }) {
     throw UnimplementedError();
@@ -1921,6 +2020,7 @@ class _NoOpDriveDatasource implements GoogleDriveFilesDatasource {
     required File file,
     required String fileName,
     required String mimeType,
+    DriveFolderDescriptor? folder,
     bool requestScopeIfNeeded = false,
   }) {
     throw UnimplementedError();

@@ -37,8 +37,32 @@ void main() {
       final es = AppLocalizations.forLocale(const Locale('es'));
       final en = AppLocalizations.forLocale(const Locale('en'));
 
+      expect(es.navAgenda, 'Agenda');
+      expect(en.navAgenda, 'Schedule');
+      expect(
+        es.syncSummaryMessage(pushed: 0, pulled: 0, calendarBackfilled: 0),
+        'Agenda al día.',
+      );
+      expect(
+        en.syncSummaryMessage(pushed: 0, pulled: 0, calendarBackfilled: 0),
+        'Schedule up to date.',
+      );
       expect(es.navArchive, 'Archivo');
       expect(en.navArchive, 'Archive');
+      expect(
+        es.driveIntegrationsSectionTitle,
+        'Almacenamiento en Google Drive',
+      );
+      expect(en.driveIntegrationsSectionTitle, 'Google Drive storage');
+      expect(es.syncDriveFolderButton, 'Sincronizar Drive');
+      expect(en.syncDriveFolderButton, 'Sync Drive');
+      expect(es.workerProfileTitle, 'Perfil del agente');
+      expect(en.workerProfileTitle, 'Worker profile');
+      expect(
+        es.settingsIntegrationsTileTitle,
+        'Google Calendar y Google Drive',
+      );
+      expect(en.settingsIntegrationsTileTitle, 'Google Calendar & Drive');
       expect(es.readyLabel, 'Listo');
       expect(en.readyLabel, 'Ready');
       expect(es.syncContactsTooltip, 'Sincronizar contactos');

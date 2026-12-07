@@ -14,12 +14,19 @@ abstract final class AppConstants {
   static const String calendarScope =
       'https://www.googleapis.com/auth/calendar';
 
-  /// Google Drive scope restricted to files created by Nudge.
+  /// Google Drive scope restricted to files created/opened by Nudge.
   static const String driveFileScope =
       'https://www.googleapis.com/auth/drive.file';
 
-  /// Root folder created in the user's Google Drive for client attachments.
+  /// Read-only Google Drive scope so files manually placed inside Nudge folders
+  /// can be listed and downloaded inside the app.
+  static const String driveReadonlyScope =
+      'https://www.googleapis.com/auth/drive.readonly';
+
+  /// Root folder created in the user's Google Drive for organized files.
   static const String driveFolderName = 'Nudge';
+  static const String driveWorkersFolderNameEs = 'Agentes';
+  static const String driveWorkersFolderNameEn = 'Workers';
 
   /// Dedicated secondary Google Calendar name & description.
   static const String nudgeCalendarName = 'Nudge';
@@ -66,7 +73,7 @@ abstract final class AppConstants {
   static const String githubRepoName = 'Nudge';
   static const String githubLatestReleaseApiUrl =
       'https://api.github.com/repos/MidKnight458/Nudge/releases/latest';
-  static const String fallbackAppVersion = '1.8.0';
+  static const String fallbackAppVersion = '1.9.0';
 
   /// Default initial sync lookback window when no `syncToken` is stored.
   static const Duration initialSyncLookback = Duration(days: 30);

@@ -978,6 +978,7 @@ class LocalAppointmentsDatasource {
       final preserveOnboarding = metadata?.onboardingCompleted ?? false;
 
       await _db.delete(_db.clientAttachments).go();
+      await _db.delete(_db.workerAttachments).go();
       await _db.delete(_db.appointments).go();
       await _db.delete(_db.clients).go();
       await _db.delete(_db.appSettings).go();

@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudge/core/database/app_database.dart';
+import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
 import 'package:nudge/features/appointments/data/local_appointments_datasource.dart';
 import 'package:nudge/features/clients/data/clients_repository.dart';
@@ -13,17 +14,151 @@ import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 
 class _InMemoryGoogleDriveDatasource implements GoogleDriveFilesDatasource {
   final Map<String, Uint8List> _files = <String, Uint8List>{};
+  final Map<String, String> _foldersByKey = <String, String>{};
+  final Map<String, DriveRemoteSubfolder> _subfoldersById =
+      <String, DriveRemoteSubfolder>{};
+  final Map<String, DriveEntityCategory> _categoryByFolderId =
+      <String, DriveEntityCategory>{};
+  final Map<String, String> _categoryNameByFolderId = <String, String>{};
+  final Map<String, List<DriveRemoteFile>> _filesByFolderId =
+      <String, List<DriveRemoteFile>>{};
+  DriveFolderDescriptor? lastUploadedFolder;
   int _counter = 1;
+  int _folderCounter = 1;
+
+  @override
+  void clearFolderCache() {}
+
+  @override
+  Future<String> ensureRootFolder({bool requestScopeIfNeeded = false}) async =>
+      'drive_root_nudge';
+
+  @override
+  Future<String> ensureEntityFolder(
+    DriveFolderDescriptor folder, {
+    bool requestScopeIfNeeded = false,
+  }) async {
+    final key =
+        '${folder.category.name}|${folder.categoryFolderName}|${folder.entitySyncId}';
+    final existing = _foldersByKey[key];
+    if (existing != null) {
+      return existing;
+    }
+    final id = 'folder_${_folderCounter++}';
+    _foldersByKey[key] = id;
+    _categoryByFolderId[id] = folder.category;
+    _categoryNameByFolderId[id] = folder.categoryFolderName;
+    _subfoldersById[id] = DriveRemoteSubfolder(
+      id: id,
+      name: GoogleDriveFilesDatasourceImpl.sanitizeFolderName(
+        folder.entityName,
+      ),
+      entitySyncId: folder.entitySyncId,
+    );
+    _filesByFolderId.putIfAbsent(id, () => <DriveRemoteFile>[]);
+    return id;
+  }
+
+  String addManualFile({
+    required String categoryFolderName,
+    required String entityFolderName,
+    required String fileName,
+    required Uint8List bytes,
+    String mimeType = 'application/pdf',
+  }) {
+    String? folderId;
+    final normCategory = TextNormalizer.normalizeForSearch(categoryFolderName);
+    final normTarget = TextNormalizer.normalizeForSearch(entityFolderName);
+    for (final entry in _subfoldersById.entries) {
+      final catName = _categoryNameByFolderId[entry.key] ?? '';
+      if (_categoryByFolderId[entry.key] == DriveEntityCategory.clients &&
+          TextNormalizer.normalizeForSearch(catName) == normCategory &&
+          TextNormalizer.normalizeForSearch(entry.value.name) == normTarget) {
+        folderId = entry.key;
+        break;
+      }
+    }
+    if (folderId == null) {
+      folderId = 'folder_${_folderCounter++}';
+      _categoryByFolderId[folderId] = DriveEntityCategory.clients;
+      _categoryNameByFolderId[folderId] = categoryFolderName;
+      _subfoldersById[folderId] = DriveRemoteSubfolder(
+        id: folderId,
+        name: entityFolderName,
+      );
+      _filesByFolderId[folderId] = <DriveRemoteFile>[];
+    }
+
+    final driveId = 'manual_${_counter++}';
+    _files[driveId] = bytes;
+    _filesByFolderId[folderId]!.add(
+      DriveRemoteFile(
+        id: driveId,
+        name: fileName,
+        mimeType: mimeType,
+        sizeBytes: bytes.length,
+        createdAt: DateTime.now().toUtc(),
+        modifiedAt: DateTime.now().toUtc(),
+      ),
+    );
+    return driveId;
+  }
+
+  @override
+  Future<List<DriveRemoteSubfolder>> listCategorySubfolders({
+    required DriveEntityCategory category,
+    required String categoryFolderName,
+    bool requestScopeIfNeeded = false,
+  }) async {
+    final normCat = TextNormalizer.normalizeForSearch(categoryFolderName);
+    return _subfoldersById.entries
+        .where(
+          (e) =>
+              _categoryByFolderId[e.key] == category &&
+              TextNormalizer.normalizeForSearch(
+                    _categoryNameByFolderId[e.key] ?? '',
+                  ) ==
+                  normCat,
+        )
+        .map((e) => e.value)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<DriveRemoteFile>> listFilesInFolder(
+    String folderId, {
+    bool requestScopeIfNeeded = false,
+  }) async {
+    return List<DriveRemoteFile>.of(
+      _filesByFolderId[folderId] ?? const <DriveRemoteFile>[],
+    );
+  }
 
   @override
   Future<String> uploadFile({
     required File file,
     required String fileName,
     required String mimeType,
+    DriveFolderDescriptor? folder,
     bool requestScopeIfNeeded = false,
   }) async {
+    lastUploadedFolder = folder;
     final id = 'drive_${_counter++}';
-    _files[id] = await file.readAsBytes();
+    final bytes = await file.readAsBytes();
+    _files[id] = bytes;
+    if (folder != null) {
+      final folderId = await ensureEntityFolder(folder);
+      _filesByFolderId[folderId]!.add(
+        DriveRemoteFile(
+          id: id,
+          name: fileName,
+          mimeType: mimeType,
+          sizeBytes: bytes.length,
+          createdAt: DateTime.now().toUtc(),
+          modifiedAt: DateTime.now().toUtc(),
+        ),
+      );
+    }
     return id;
   }
 
@@ -31,6 +166,7 @@ class _InMemoryGoogleDriveDatasource implements GoogleDriveFilesDatasource {
   Future<File> downloadFile({
     required String driveFileId,
     required File destination,
+    String? mimeType,
     bool requestScopeIfNeeded = true,
   }) async {
     final bytes = _files[driveFileId];
@@ -45,6 +181,9 @@ class _InMemoryGoogleDriveDatasource implements GoogleDriveFilesDatasource {
   @override
   Future<void> deleteFile(String driveFileId) async {
     _files.remove(driveFileId);
+    for (final list in _filesByFolderId.values) {
+      list.removeWhere((DriveRemoteFile f) => f.id == driveFileId);
+    }
   }
 }
 
@@ -108,6 +247,7 @@ class _InMemoryClientsFirestore implements FirestoreSyncDatasource {
     String userId, {
     required String syncId,
     required DateTime deletedAt,
+    String? driveFileId,
   }) async {
     final prev = _attachments[syncId];
     _attachments[syncId] = CloudAttachmentDocument(
@@ -116,7 +256,7 @@ class _InMemoryClientsFirestore implements FirestoreSyncDatasource {
       fileName: prev?.fileName ?? '',
       mimeType: prev?.mimeType ?? 'application/pdf',
       sizeBytes: prev?.sizeBytes ?? 0,
-      driveFileId: prev?.driveFileId,
+      driveFileId: driveFileId ?? prev?.driveFileId,
       deleted: true,
       createdAt:
           prev?.createdAt ??
@@ -174,6 +314,30 @@ class _InMemoryClientsFirestore implements FirestoreSyncDatasource {
     String userId,
     CloudTemplateDocument document,
   ) async {}
+
+  @override
+  Future<List<CloudWorkerAttachmentDocument>> fetchWorkerAttachments(
+    String userId,
+  ) async => const <CloudWorkerAttachmentDocument>[];
+
+  @override
+  Stream<List<CloudWorkerAttachmentDocument>> watchWorkerAttachments(
+    String userId,
+  ) => const Stream<List<CloudWorkerAttachmentDocument>>.empty();
+
+  @override
+  Future<void> upsertWorkerAttachment(
+    String userId,
+    CloudWorkerAttachmentDocument document,
+  ) async {}
+
+  @override
+  Future<void> markWorkerAttachmentDeleted(
+    String userId, {
+    required String syncId,
+    required DateTime deletedAt,
+    String? driveFileId,
+  }) async {}
 }
 
 void main() {
@@ -347,6 +511,114 @@ void main() {
         await dbB.close();
         if (await tempDirA.exists()) await tempDirA.delete(recursive: true);
         if (await tempDirB.exists()) await tempDirB.delete(recursive: true);
+      }
+    });
+
+    test('organizes uploads into client subfolders, discovers manual Drive files, and honors tombstones', () async {
+      final dbA = AppDatabase(NativeDatabase.memory());
+      final dbB = AppDatabase(NativeDatabase.memory());
+      final firestore = _InMemoryClientsFirestore();
+      final drive = _InMemoryGoogleDriveDatasource();
+      final tempDirA = await Directory.systemTemp.createTemp('nudge_drv_a_');
+      final tempDirB = await Directory.systemTemp.createTemp('nudge_drv_b_');
+      final sourceDir = await Directory.systemTemp.createTemp('nudge_drv_s_');
+
+      try {
+        final repoA = ClientsRepository(
+          dbA,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(dbA),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_1',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirA,
+          clientsFolderNameProvider: () async => 'Pacientes',
+        );
+        final repoB = ClientsRepository(
+          dbB,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(dbB),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_1',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirB,
+          clientsFolderNameProvider: () async => 'Pacientes',
+        );
+
+        final clientA = await repoA.createOrUpdateClient(
+          name: 'Camila / Reyes',
+          rawPhone: '5511122233',
+          phoneE164: '5215511122233',
+        );
+
+        final src = File('${sourceDir.path}/historia.pdf');
+        await src.writeAsBytes(Uint8List.fromList(<int>[10, 20, 30]));
+        final uploaded = await repoA.addAttachment(
+          client: clientA,
+          sourceFile: src,
+          originalFileName: 'historia.pdf',
+          mimeType: 'application/pdf',
+        );
+        expect(uploaded.warning, isNull);
+        expect(drive.lastUploadedFolder?.categoryFolderName, 'Pacientes');
+        expect(drive.lastUploadedFolder?.entitySyncId, clientA.syncId);
+        expect(drive.lastUploadedFolder?.entityName, 'Camila / Reyes');
+
+        // User manually drops a file into Drive under Nudge/Pacientes/Camila Reyes/
+        final manualDriveId = drive.addManualFile(
+          categoryFolderName: 'Pacientes',
+          entityFolderName: 'Camila Reyes',
+          fileName: 'radiografia_manual.pdf',
+          bytes: Uint8List.fromList(<int>[99, 98, 97, 96]),
+        );
+
+        final discovered = await repoA.syncWithCloud();
+        expect(discovered, 1);
+
+        final listA = await repoA.watchAttachmentsForClient(clientA.id).first;
+        expect(
+          listA.map((a) => a.fileName),
+          containsAll(<String>['historia.pdf', 'radiografia_manual.pdf']),
+        );
+        final manualA = listA.firstWhere(
+          (a) => a.fileName == 'radiografia_manual.pdf',
+        );
+        expect(manualA.driveFileId, manualDriveId);
+
+        // Second device receives it via Firestore + downloads bytes on demand.
+        await repoB.syncWithCloud();
+        final clientsB = await repoB.watchClients().first;
+        final listB = await repoB
+            .watchAttachmentsForClient(clientsB.single.id)
+            .first;
+        final manualB = listB.firstWhere(
+          (a) => a.fileName == 'radiografia_manual.pdf',
+        );
+        final localCopy = await repoB.ensureLocalAttachmentFile(manualB);
+        expect(await localCopy.readAsBytes(), <int>[99, 98, 97, 96]);
+
+        // Simulate user deleting the manually-uploaded attachment while a copy
+        // could still be reported by Drive: tombstone prevents resurrection.
+        await repoA.deleteAttachment(manualA);
+        final tombstone = firestore._attachments[manualA.syncId];
+        expect(tombstone?.deleted, isTrue);
+        expect(tombstone?.driveFileId, manualDriveId);
+
+        final rediscovered = await repoA.syncWithCloud();
+        expect(rediscovered, 0);
+        final afterDeleteA = await repoA
+            .watchAttachmentsForClient(clientA.id)
+            .first;
+        expect(
+          afterDeleteA.any((a) => a.driveFileId == manualDriveId),
+          isFalse,
+        );
+      } finally {
+        await dbA.close();
+        await dbB.close();
+        if (await tempDirA.exists()) await tempDirA.delete(recursive: true);
+        if (await tempDirB.exists()) await tempDirB.delete(recursive: true);
+        if (await sourceDir.exists()) await sourceDir.delete(recursive: true);
       }
     });
   });

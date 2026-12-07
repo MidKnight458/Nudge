@@ -288,6 +288,66 @@ class CloudAttachmentDocument {
   }
 }
 
+/// Worker/agent attachment metadata stored in `users/{uid}/worker_attachments/{syncId}`.
+class CloudWorkerAttachmentDocument {
+  const CloudWorkerAttachmentDocument({
+    required this.syncId,
+    required this.workerId,
+    required this.fileName,
+    required this.mimeType,
+    required this.sizeBytes,
+    this.driveFileId,
+    required this.deleted,
+    required this.createdAt,
+    required this.lastModified,
+  });
+
+  factory CloudWorkerAttachmentDocument.fromMap(
+    Map<String, dynamic> data, {
+    String? documentId,
+  }) {
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    final rawSyncId = (data['syncId'] as String?)?.trim();
+    return CloudWorkerAttachmentDocument(
+      syncId: (rawSyncId != null && rawSyncId.isNotEmpty)
+          ? rawSyncId
+          : (documentId ?? ''),
+      workerId: (data['workerId'] as String?)?.trim() ?? '',
+      fileName: (data['fileName'] as String?) ?? '',
+      mimeType: (data['mimeType'] as String?) ?? 'application/octet-stream',
+      sizeBytes: (data['sizeBytes'] as num?)?.toInt() ?? 0,
+      driveFileId: _trimOrNull(data['driveFileId'] as String?),
+      deleted: (data['deleted'] as bool?) ?? false,
+      createdAt: _parseUtcDateTime(data['createdAt']) ?? epoch,
+      lastModified: _parseUtcDateTime(data['lastModified']) ?? epoch,
+    );
+  }
+
+  final String syncId;
+  final String workerId;
+  final String fileName;
+  final String mimeType;
+  final int sizeBytes;
+  final String? driveFileId;
+  final bool deleted;
+  final DateTime createdAt;
+  final DateTime lastModified;
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'syncId': syncId,
+      'workerId': workerId,
+      'fileName': fileName,
+      'mimeType': mimeType,
+      'sizeBytes': sizeBytes,
+      'driveFileId': driveFileId,
+      'deleted': deleted,
+      'createdAt': Timestamp.fromDate(createdAt.toUtc()),
+      'lastModified': Timestamp.fromDate(lastModified.toUtc()),
+    };
+  }
+}
+
 /// User settings payload stored in `users/{uid}/settings/preferences`.
 class CloudSettingsDocument {
   const CloudSettingsDocument({
@@ -459,6 +519,27 @@ abstract interface class FirestoreSyncDatasource {
     String userId, {
     required String syncId,
     required DateTime deletedAt,
+    String? driveFileId,
+  });
+
+  Stream<List<CloudWorkerAttachmentDocument>> watchWorkerAttachments(
+    String userId,
+  );
+
+  Future<List<CloudWorkerAttachmentDocument>> fetchWorkerAttachments(
+    String userId,
+  );
+
+  Future<void> upsertWorkerAttachment(
+    String userId,
+    CloudWorkerAttachmentDocument document,
+  );
+
+  Future<void> markWorkerAttachmentDeleted(
+    String userId, {
+    required String syncId,
+    required DateTime deletedAt,
+    String? driveFileId,
   });
 
   Stream<CloudSettingsDocument?> watchSettings(String userId);
@@ -519,6 +600,16 @@ class FirestoreSyncDatasourceImpl implements FirestoreSyncDatasource {
         .collection('users')
         .doc(userId)
         .collection('client_attachments');
+  }
+
+  CollectionReference<Map<String, dynamic>> _workerAttachmentsCollection(
+    FirebaseFirestore firestore,
+    String userId,
+  ) {
+    return firestore
+        .collection('users')
+        .doc(userId)
+        .collection('worker_attachments');
   }
 
   DocumentReference<Map<String, dynamic>> _settingsDoc(
@@ -790,6 +881,7 @@ class FirestoreSyncDatasourceImpl implements FirestoreSyncDatasource {
     String userId, {
     required String syncId,
     required DateTime deletedAt,
+    String? driveFileId,
   }) async {
     final firestore = _firestore;
     if (firestore == null || userId.isEmpty) {
@@ -801,6 +893,96 @@ class FirestoreSyncDatasourceImpl implements FirestoreSyncDatasource {
         'syncId': syncId,
         'deleted': true,
         'lastModified': Timestamp.fromDate(deletedAt.toUtc()),
+        if (driveFileId != null && driveFileId.isNotEmpty)
+          'driveFileId': driveFileId,
+      },
+      SetOptions(merge: true),
+    );
+  }
+
+  @override
+  Stream<List<CloudWorkerAttachmentDocument>> watchWorkerAttachments(
+    String userId,
+  ) {
+    final firestore = _firestore;
+    if (firestore == null || userId.isEmpty) {
+      return const Stream<List<CloudWorkerAttachmentDocument>>.empty();
+    }
+
+    return _workerAttachmentsCollection(firestore, userId).snapshots().map(
+      (QuerySnapshot<Map<String, dynamic>> snapshot) => snapshot.docs
+          .map(
+            (QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+                CloudWorkerAttachmentDocument.fromMap(
+                  doc.data(),
+                  documentId: doc.id,
+                ),
+          )
+          .where((CloudWorkerAttachmentDocument doc) => doc.syncId.isNotEmpty)
+          .toList(growable: false),
+    );
+  }
+
+  @override
+  Future<List<CloudWorkerAttachmentDocument>> fetchWorkerAttachments(
+    String userId,
+  ) async {
+    final firestore = _firestore;
+    if (firestore == null || userId.isEmpty) {
+      return const <CloudWorkerAttachmentDocument>[];
+    }
+
+    final snapshot = await _workerAttachmentsCollection(
+      firestore,
+      userId,
+    ).get();
+    return snapshot.docs
+        .map(
+          (QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+              CloudWorkerAttachmentDocument.fromMap(
+                doc.data(),
+                documentId: doc.id,
+              ),
+        )
+        .where((CloudWorkerAttachmentDocument doc) => doc.syncId.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> upsertWorkerAttachment(
+    String userId,
+    CloudWorkerAttachmentDocument document,
+  ) async {
+    final firestore = _firestore;
+    if (firestore == null || userId.isEmpty) {
+      return;
+    }
+
+    await _workerAttachmentsCollection(
+      firestore,
+      userId,
+    ).doc(document.syncId).set(document.toMap(), SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> markWorkerAttachmentDeleted(
+    String userId, {
+    required String syncId,
+    required DateTime deletedAt,
+    String? driveFileId,
+  }) async {
+    final firestore = _firestore;
+    if (firestore == null || userId.isEmpty) {
+      return;
+    }
+
+    await _workerAttachmentsCollection(firestore, userId).doc(syncId).set(
+      <String, dynamic>{
+        'syncId': syncId,
+        'deleted': true,
+        'lastModified': Timestamp.fromDate(deletedAt.toUtc()),
+        if (driveFileId != null && driveFileId.isNotEmpty)
+          'driveFileId': driveFileId,
       },
       SetOptions(merge: true),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
@@ -58,7 +59,7 @@ class AppLocalizations {
   }
 
   // Navigation & shell
-  String get navAgenda => 'Agenda';
+  String get navAgenda => isEnglish ? 'Schedule' : 'Agenda';
   String get navArchive => isEnglish ? 'Archive' : 'Archivo';
   String get navSettings => isEnglish ? 'Settings' : 'Ajustes';
 
@@ -115,7 +116,7 @@ class AppLocalizations {
     required int calendarBackfilled,
   }) {
     if (pushed == 0 && pulled == 0 && calendarBackfilled == 0) {
-      return isEnglish ? 'Agenda up to date.' : 'Agenda al día.';
+      return isEnglish ? 'Schedule up to date.' : 'Agenda al día.';
     }
     if (pushed == 0 && pulled == 0 && calendarBackfilled > 0) {
       if (isEnglish) {
@@ -484,8 +485,8 @@ class AppLocalizations {
   String attachedFilesTitle(int count) =>
       isEnglish ? 'Attached files ($count)' : 'Archivos adjuntos ($count)';
   String get attachedFilesSubtitle => isEnglish
-      ? 'Photos or PDFs stored on this device and backed up to your Google Drive.'
-      : 'Fotos o PDFs guardados en el dispositivo y respaldados en tu Google Drive.';
+      ? 'Photos, PDFs, or documents stored on this device and organized in Google Drive subfolders.'
+      : 'Fotos, PDFs o documentos guardados aquí y organizados por subcarpetas en Google Drive.';
   String get cameraButton => isEnglish ? 'Camera' : 'Cámara';
   String get galleryButton => isEnglish ? 'Gallery' : 'Galería';
   String get pdfFileButton => isEnglish ? 'PDF / File' : 'PDF / Archivo';
@@ -619,7 +620,7 @@ class AppLocalizations {
       : 'Edita el mensaje de confirmación que se enviará por WhatsApp.';
 
   String get connectAccountToVerifyCalendar => isEnglish
-      ? 'Connect your Google account in Agenda to verify the calendar.'
+      ? 'Connect your Google account in Schedule to verify the calendar.'
       : 'Conecta tu cuenta de Google en Agenda para verificar el calendario.';
   String calendarVerifiedBackfilled(int count) {
     if (isEnglish) {
@@ -645,7 +646,7 @@ class AppLocalizations {
       ? 'Could not verify the "Nudge" calendar.'
       : 'No se pudo verificar el calendario "Nudge".';
   String get connectAccountToShareCalendar => isEnglish
-      ? 'Connect your Google account in Agenda to share the calendar.'
+      ? 'Connect your Google account in Schedule to share the calendar.'
       : 'Conecta tu cuenta de Google en Agenda para compartir el calendario.';
   String get shareCalendarDialogTitle =>
       isEnglish ? 'Share "Nudge" calendar' : 'Compartir calendario "Nudge"';
@@ -849,7 +850,7 @@ class AppLocalizations {
   String get enableMultiWorkerTitle =>
       isEnglish ? 'Enable multiple workers' : 'Activar varios agentes';
   String get enableMultiWorkerSubtitle => isEnglish
-      ? 'Assign appointments per worker and filter the agenda by worker'
+      ? 'Assign appointments per worker and filter the schedule by worker'
       : 'Asigna citas por agente y filtra la agenda y colores en Google Calendar';
   String get workerCountLabel =>
       isEnglish ? 'Number of workers' : 'Cantidad de agentes';
@@ -985,7 +986,7 @@ class AppLocalizations {
       ? 'Organize your appointments offline-first, sync across devices, and send WhatsApp confirmations in one tap.'
       : 'Organiza tus citas incluso sin internet, sincroniza entre dispositivos y envía confirmaciones por WhatsApp en un toque.';
   String get onboardingFeatureAgendaTitle =>
-      isEnglish ? 'Clear visual agenda & archive' : 'Agenda visual y archivo';
+      isEnglish ? 'Clear visual schedule & archive' : 'Agenda visual y archivo';
   String get onboardingFeatureAgendaBody => isEnglish
       ? 'Custom schedules, slot availability, and full appointment history.'
       : 'Horarios personalizados, disponibilidad e historial completo de citas.';
@@ -1005,14 +1006,14 @@ class AppLocalizations {
       ? 'Solo or multi-worker mode'
       : 'Modo individual o multi-agente';
   String get onboardingFeatureWorkersBody => isEnglish
-      ? 'Work solo or coordinate multiple workers with distinct Google Calendar colors.'
-      : 'Trabaja de forma individual o con varios agentes y colores en Google Calendar.';
+      ? 'Work solo or coordinate multiple workers with colors, notes, and files in Drive.'
+      : 'Trabaja individual o con varios agentes, colores en Calendar, notas y archivos en Drive.';
   String get onboardingFeatureSyncTitle => isEnglish
       ? 'Your data stays in your Google account'
       : 'Tus datos en tu cuenta de Google';
   String get onboardingFeatureSyncBody => isEnglish
-      ? 'Syncs with Cloud Firestore, Google Calendar ("Nudge"), Contacts, and Drive.'
-      : 'Sincroniza con Firestore, Google Calendar ("Nudge"), Contactos y Google Drive.';
+      ? 'Syncs with Cloud Firestore, Google Calendar ("Nudge"), Contacts, and organized Google Drive folders.'
+      : 'Sincroniza con Firestore, Google Calendar ("Nudge"), Contactos y carpetas organizadas en Google Drive.';
   String get onboardingAccountTitle =>
       isEnglish ? 'Connect your Google account' : 'Conecta tu cuenta de Google';
   String get onboardingAccountSubtitle => isEnglish
@@ -1021,7 +1022,7 @@ class AppLocalizations {
   String get onboardingAccountConnectedTitle =>
       isEnglish ? 'Google account connected' : 'Cuenta de Google conectada';
   String get onboardingAccountConnectedSubtitle => isEnglish
-      ? 'Your agenda and settings will sync automatically.'
+      ? 'Your schedule and settings will sync automatically.'
       : 'Tu agenda y ajustes se sincronizarán automáticamente.';
   String get onboardingContinueOffline => isEnglish
       ? 'You can also skip this for now and connect a Google account later from the top-right avatar.'
@@ -1055,6 +1056,112 @@ class AppLocalizations {
       ? 'Shared phone with $names. It will be saved as a separate $singularLower.'
       : 'Teléfono compartido con $names. Se guardará como $singularLower independiente.';
   String get slotOccupiedBadge => isEnglish ? 'Booked' : 'Ocupado';
+
+  // Organized Drive subfolders & manual Drive sync
+  String get syncDriveFolderButton =>
+      isEnglish ? 'Sync Drive' : 'Sincronizar Drive';
+  String get openDriveFolderButton =>
+      isEnglish ? 'Open folder' : 'Abrir carpeta';
+  String driveFolderPathLabel(String path) => 'Drive: $path';
+  String driveFilesSyncedMessage(int count) {
+    if (isEnglish) {
+      return count == 1
+          ? '1 file synced from Google Drive.'
+          : '$count files synced from Google Drive.';
+    }
+    return count == 1
+        ? '1 archivo sincronizado desde Google Drive.'
+        : '$count archivos sincronizados desde Google Drive.';
+  }
+
+  String get driveAlreadyUpToDateMessage => isEnglish
+      ? 'Google Drive folder is already up to date.'
+      : 'La carpeta de Google Drive ya está al día.';
+  String get driveOpenFolderError => isEnglish
+      ? 'Could not open the folder in Google Drive.'
+      : 'No se pudo abrir la carpeta en Google Drive.';
+  String get driveFolderSyncError => isEnglish
+      ? 'Could not sync with Google Drive.'
+      : 'No se pudo sincronizar con Google Drive.';
+  String get driveIntegrationsSectionTitle =>
+      isEnglish ? 'Google Drive storage' : 'Almacenamiento en Google Drive';
+  String get driveIntegrationsSectionSubtitle => isEnglish
+      ? 'Organizes files into subfolders so anything you upload manually in Drive also appears in Nudge.'
+      : 'Organiza los archivos en subcarpetas para que también puedas subir archivos directo desde Drive y verlos en la app.';
+  String get openNudgeDriveRootButton =>
+      isEnglish ? 'Open Nudge in Drive' : 'Abrir Nudge en Drive';
+  String get syncAllDriveFoldersButton =>
+      isEnglish ? 'Sync Drive folders' : 'Sincronizar carpetas Drive';
+  String driveHierarchyHint(String clientsFolder, String workersFolder) =>
+      'Nudge / $clientsFolder / <Nombre>  ·  Nudge / $workersFolder / <Nombre>';
+
+  // Settings hub groups & concise summaries
+  String get settingsGroupWorkspace =>
+      isEnglish ? 'Workspace setup' : 'Configuración del espacio';
+  String get settingsGroupIntegrations =>
+      isEnglish ? 'Integrations & messaging' : 'Integraciones y mensajería';
+  String get settingsGroupApp => isEnglish ? 'Application' : 'Aplicación';
+  String settingsServicesCountSummary(int count) {
+    if (isEnglish) {
+      return count == 1 ? '1 configured service' : '$count configured services';
+    }
+    return count == 1
+        ? '1 servicio configurado'
+        : '$count servicios configurados';
+  }
+
+  String get settingsNoServicesSummary =>
+      isEnglish ? 'Optional — tap to add' : 'Opcional — toca para configurar';
+  String settingsScheduleSummary(int count, int minutes) {
+    if (isEnglish) {
+      return '$count fixed slots · $minutes min';
+    }
+    return '$count horarios fijos · $minutes min';
+  }
+
+  String get settingsFreeScheduleSummary =>
+      isEnglish ? 'Open times · any hour' : 'Horario libre · cualquier hora';
+  String settingsMultiWorkerActiveSummary(int count) {
+    if (isEnglish) {
+      return count == 1 ? 'Active · 1 worker' : 'Active · $count workers';
+    }
+    return count == 1 ? 'Activo · 1 agente' : 'Activo · $count agentes';
+  }
+
+  String get settingsSoloModeSummary =>
+      isEnglish ? 'Solo mode' : 'Modo individual';
+  String settingsNonWorkingCountSummary(int count) {
+    if (isEnglish) {
+      return count == 1 ? '1 blocked period' : '$count blocked periods';
+    }
+    return count == 1 ? '1 periodo registrado' : '$count periodos registrados';
+  }
+
+  String get settingsNoNonWorkingSummary =>
+      isEnglish ? 'No vacations configured' : 'Sin vacaciones registradas';
+  String get settingsIntegrationsTileTitle =>
+      isEnglish ? 'Google Calendar & Drive' : 'Google Calendar y Google Drive';
+  String get settingsIntegrationsTileSubtitle => isEnglish
+      ? 'Dedicated calendar sharing, Drive subfolders & sync'
+      : 'Calendario compartido, subcarpetas en Drive y sincronización';
+  String settingsUpdateAvailableSummary(String version) =>
+      isEnglish ? 'Update $version available' : 'Disponible $version';
+
+  // Worker notes & files detail screen
+  String get workerFolderLabel => isEnglish
+      ? AppConstants.driveWorkersFolderNameEn
+      : AppConstants.driveWorkersFolderNameEs;
+  String get workerProfileTitle =>
+      isEnglish ? 'Worker profile' : 'Perfil del agente';
+  String workerNotesPlaceholder(String workerName) => isEnglish
+      ? 'Schedules, specialty, commissions, or notes for $workerName...'
+      : 'Horarios, especialidad, comisiones o notas de $workerName...';
+  String get workerNotesAndFilesTooltip =>
+      isEnglish ? 'Notes & files' : 'Notas y archivos';
+  String get workerHasNotesBadge => isEnglish ? 'Notes' : 'Notas';
+  String get workerNotFoundMessage => isEnglish
+      ? 'This worker is no longer in your list.'
+      : 'Este agente ya no está en la lista.';
 
   static String _capitalize(String value) {
     if (value.isEmpty) {

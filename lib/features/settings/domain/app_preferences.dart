@@ -127,6 +127,7 @@ class WorkerProfile {
     required this.id,
     required this.name,
     this.colorId = WorkerColorPalette.defaultColorId,
+    this.notes = '',
   });
 
   factory WorkerProfile.fromMap(Map<String, dynamic> map) {
@@ -135,20 +136,28 @@ class WorkerProfile {
       id: (map['id'] as String?)?.trim() ?? '',
       name: (map['name'] as String?)?.trim() ?? '',
       colorId: WorkerColorPalette.byColorId(rawColorId).colorId,
+      notes: (map['notes'] as String?)?.trim() ?? '',
     );
   }
 
   final String id;
   final String name;
   final String colorId;
+  final String notes;
 
   int get colorValue => WorkerColorPalette.byColorId(colorId).colorValue;
 
-  WorkerProfile copyWith({String? id, String? name, String? colorId}) {
+  WorkerProfile copyWith({
+    String? id,
+    String? name,
+    String? colorId,
+    String? notes,
+  }) {
     return WorkerProfile(
       id: id ?? this.id,
       name: name ?? this.name,
       colorId: WorkerColorPalette.byColorId(colorId ?? this.colorId).colorId,
+      notes: notes ?? this.notes,
     );
   }
 
@@ -156,6 +165,7 @@ class WorkerProfile {
     'id': id,
     'name': name,
     'colorId': colorId,
+    if (notes.isNotEmpty) 'notes': notes,
   };
 
   static List<WorkerProfile> decodeList(String rawJson) {
@@ -186,11 +196,12 @@ class WorkerProfile {
     return other is WorkerProfile &&
         other.id == id &&
         other.name == name &&
-        other.colorId == colorId;
+        other.colorId == colorId &&
+        other.notes == notes;
   }
 
   @override
-  int get hashCode => Object.hash(id, name, colorId);
+  int get hashCode => Object.hash(id, name, colorId, notes);
 }
 
 /// Configurable non-working day or inclusive vacation date range.

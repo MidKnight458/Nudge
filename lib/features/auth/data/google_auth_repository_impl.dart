@@ -20,6 +20,7 @@ class GoogleAuthRepositoryImpl implements AuthRepository {
              scopes: const <String>[
                AppConstants.calendarScope,
                AppConstants.driveFileScope,
+               AppConstants.driveReadonlyScope,
              ],
            ),
        _firebaseAuthOverride = firebaseAuth,
@@ -234,6 +235,7 @@ class GoogleAuthRepositoryImpl implements AuthRepository {
       try {
         final granted = await _googleSignIn.requestScopes(const <String>[
           AppConstants.driveFileScope,
+          AppConstants.driveReadonlyScope,
         ]);
         if (!granted) {
           return null;
