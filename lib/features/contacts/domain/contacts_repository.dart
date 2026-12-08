@@ -3,7 +3,8 @@ import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 /// Permission status when accessing local device contacts.
 enum ContactsPermissionState { granted, denied, permanentlyDenied }
 
-/// Domain contract for reading, prioritizing, and saving device contacts.
+/// Domain contract for reading, prioritizing, saving, updating, and cleaning
+/// duplicate device contacts.
 abstract interface class ContactsRepository {
   Future<ContactsPermissionState> checkPermission();
 
@@ -19,4 +20,15 @@ abstract interface class ContactsRepository {
     required String phoneE164,
     String? googleAccountName,
   });
+
+  Future<ContactEntity?> updateContactOnDevice({
+    String? contactId,
+    required String previousName,
+    required String previousPhoneE164,
+    required String newDisplayName,
+    required String newRawPhone,
+    required String newPhoneE164,
+  });
+
+  Future<int> deleteContactsFromDevice(List<String> contactIds);
 }

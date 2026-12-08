@@ -235,6 +235,87 @@ class ContactsController extends Notifier<ContactsState> {
     return created;
   }
 
+  Future<ContactEntity?> updateDeviceContact({
+    String? contactId,
+    required String previousName,
+    required String previousPhoneE164,
+    required String newDisplayName,
+    required String newRawPhone,
+    required String newPhoneE164,
+  }) async {
+    final updated = await _repository.updateContactOnDevice(
+      contactId: contactId,
+      previousName: previousName,
+      previousPhoneE164: previousPhoneE164,
+      newDisplayName: newDisplayName,
+      newRawPhone: newRawPhone,
+      newPhoneE164: newPhoneE164,
+    );
+    if (updated == null) {
+      return null;
+    }
+
+    final prevNorm = TextNormalizer.normalizeForSearch(previousName);
+    final prevPhone = PhoneSanitizer.canonicalPhoneKey(previousPhoneE164);
+    final nextList = ContactEntity.sortPrioritizingGoogle(<ContactEntity>[
+      updated,
+      ...state.allContacts.where((ContactEntity c) {
+        if (updated.id != null && c.id == updated.id) {
+          return false;
+        }
+        return !(TextNormalizer.normalizeForSearch(c.displayName) == prevNorm &&
+            PhoneSanitizer.canonicalPhoneKey(c.phoneE164) == prevPhone);
+      }),
+    ]);
+    state = state.copyWith(
+      permissionState: ContactsPermissionState.granted,
+      allContacts: nextList,
+    );
+    await _reloadContactsIfPermitted(fallbackContacts: nextList);
+    return updated;
+  }
+
+  Future<int> deleteDeviceContacts(List<String> contactIds) async {
+    final removedCount = await _repository.deleteContactsFromDevice(contactIds);
+    if (removedCount > 0) {
+      final removedSet = contactIds.map((String id) => id.trim()).toSet();
+      final remaining = state.allContacts
+          .where(
+            (ContactEntity c) => c.id == null || !removedSet.contains(c.id),
+          )
+          .toList(growable: false);
+      state = state.copyWith(allContacts: remaining);
+      await _reloadContactsIfPermitted(fallbackContacts: remaining);
+    }
+    return removedCount;
+  }
+
+  Future<void> _reloadContactsIfPermitted({
+    required List<ContactEntity> fallbackContacts,
+  }) async {
+    try {
+      final permission = await _repository.checkPermission();
+      if (permission != ContactsPermissionState.granted) {
+        return;
+      }
+      final reloaded = await _repository.getContacts();
+      final dominantCountry = PhoneSanitizer.inferDominantCountry(
+        reloaded.map((ContactEntity c) => c.rawPhone),
+        fallback: PhoneSanitizer.deviceCallerCountry(),
+      );
+      state = state.copyWith(
+        permissionState: ContactsPermissionState.granted,
+        allContacts: reloaded.isEmpty && fallbackContacts.isNotEmpty
+            ? fallbackContacts
+            : reloaded,
+        inferredDefaultCountry: dominantCountry,
+        hasLoadedOnce: true,
+      );
+    } catch (_) {
+      // Keep optimistic state if live reload fails transiently.
+    }
+  }
+
   void setSearchQuery(String query) {
     state = state.copyWith(searchQuery: query);
   }

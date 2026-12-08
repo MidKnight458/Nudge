@@ -15,6 +15,7 @@ import 'package:nudge/features/appointments/presentation/screens/appointment_for
 import 'package:nudge/features/clients/data/clients_repository.dart';
 import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 import 'package:nudge/features/clients/domain/entities/client_entity.dart';
+import 'package:nudge/features/contacts/domain/contact_duplicate_finder.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/contacts/presentation/widgets/country_code_picker_sheet.dart';
@@ -96,9 +97,32 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     final phoneController = TextEditingController(text: initialPhone);
     final formKey = GlobalKey<FormState>();
 
-    final fallbackCountry = ref
-        .read(contactsControllerProvider)
-        .inferredDefaultCountry;
+    final contactsState = ref.read(contactsControllerProvider);
+    final allClients =
+        ref.read(clientsListProvider).valueOrNull ?? const <ClientEntity>[];
+    final clientPhoneKey = PhoneSanitizer.canonicalPhoneKey(client.phoneE164);
+    final sharesPhoneWithOther =
+        clientPhoneKey.isNotEmpty &&
+        allClients.any(
+          (ClientEntity other) =>
+              other.id != client.id &&
+              PhoneSanitizer.canonicalPhoneKey(other.phoneE164) ==
+                  clientPhoneKey,
+        );
+    final hasDirectLink =
+        client.googleContactId != null &&
+        client.googleContactId!.trim().isNotEmpty;
+    final matchedDeviceContact =
+        ContactDuplicateFinder.findExactDeviceContactMatch(
+          contactsState.allContacts,
+          displayName: client.name,
+          phoneE164: client.phoneE164,
+        );
+    var updateDeviceContact =
+        hasDirectLink ||
+        (!sharesPhoneWithOther && matchedDeviceContact != null);
+
+    final fallbackCountry = contactsState.inferredDefaultCountry;
     var selectedCountry =
         PhoneSanitizer.detectCountryFromInput(
           client.phoneE164.isNotEmpty ? '+${client.phoneE164}' : initialPhone,
@@ -116,86 +140,104 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
 
             return AlertDialog(
               title: Text(l10n.editEntityTitle(singularLabel)),
-              content: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: nameController,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: InputDecoration(
-                        labelText: l10n.nameFieldLabel,
+              content: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: nameController,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: InputDecoration(
+                          labelText: l10n.nameFieldLabel,
+                        ),
+                        validator: (String? v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return l10n.enterNameError;
+                          }
+                          return null;
+                        },
                       ),
-                      validator: (String? v) {
-                        if (v == null || v.trim().isEmpty) {
-                          return l10n.enterNameError;
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        OutlinedButton(
-                          onPressed: () async {
-                            final picked = await CountryCodePickerSheet.show(
-                              dialogContext,
-                              selectedCountry: selectedCountry,
-                            );
-                            if (picked != null) {
-                              setDialogState(() => selectedCountry = picked);
-                            }
-                          },
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 52),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: PixelShapes.inputBorderRadius,
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          OutlinedButton(
+                            onPressed: () async {
+                              final picked = await CountryCodePickerSheet.show(
+                                dialogContext,
+                                selectedCountry: selectedCountry,
+                              );
+                              if (picked != null) {
+                                setDialogState(() => selectedCountry = picked);
+                              }
+                            },
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: PixelShapes.inputBorderRadius,
+                              ),
                             ),
+                            child: Text('$flag $dialCode'),
                           ),
-                          child: Text('$flag $dialCode'),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            controller: phoneController,
-                            keyboardType: TextInputType.phone,
-                            onChanged: (String value) {
-                              final detected =
-                                  PhoneSanitizer.detectCountryFromInput(
-                                    value,
-                                    currentCountry: selectedCountry,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: phoneController,
+                              keyboardType: TextInputType.phone,
+                              onChanged: (String value) {
+                                final detected =
+                                    PhoneSanitizer.detectCountryFromInput(
+                                      value,
+                                      currentCountry: selectedCountry,
+                                    );
+                                if (detected != null &&
+                                    detected != selectedCountry) {
+                                  setDialogState(
+                                    () => selectedCountry = detected,
                                   );
-                              if (detected != null &&
-                                  detected != selectedCountry) {
-                                setDialogState(
-                                  () => selectedCountry = detected,
-                                );
-                              }
-                            },
-                            decoration: InputDecoration(
-                              labelText: l10n.whatsappPhoneFieldLabel,
-                            ),
-                            validator: (String? v) {
-                              if (v == null || v.trim().isEmpty) {
+                                }
+                              },
+                              decoration: InputDecoration(
+                                labelText: l10n.whatsappPhoneFieldLabel,
+                              ),
+                              validator: (String? v) {
+                                if (v == null || v.trim().isEmpty) {
+                                  return null;
+                                }
+                                if (PhoneSanitizer.sanitizeToE164Digits(
+                                      v,
+                                      callerCountry: selectedCountry,
+                                    ) ==
+                                    null) {
+                                  return l10n.invalidPhoneError;
+                                }
                                 return null;
-                              }
-                              if (PhoneSanitizer.sanitizeToE164Digits(
-                                    v,
-                                    callerCountry: selectedCountry,
-                                  ) ==
-                                  null) {
-                                return l10n.invalidPhoneError;
-                              }
-                              return null;
-                            },
+                              },
+                            ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: updateDeviceContact,
+                        onChanged: (bool value) {
+                          setDialogState(() => updateDeviceContact = value);
+                        },
+                        title: Text(l10n.alsoUpdateContactsTitle),
+                        subtitle: Text(
+                          sharesPhoneWithOther && !hasDirectLink
+                              ? l10n.sharedPhoneContactsNote
+                              : l10n.alsoUpdateContactsSubtitle,
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
@@ -235,6 +277,34 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
               ) ??
               '');
     await HapticFeedback.lightImpact();
+
+    var resolvedGoogleContactId = client.googleContactId;
+    String? contactsFeedback;
+    if (updateDeviceContact) {
+      try {
+        final updatedDevice = await ref
+            .read(contactsControllerProvider.notifier)
+            .updateDeviceContact(
+              contactId: client.googleContactId,
+              previousName: client.name,
+              previousPhoneE164: client.phoneE164,
+              newDisplayName: newName,
+              newRawPhone: newRawPhone,
+              newPhoneE164: e164,
+            );
+        if (updatedDevice != null) {
+          resolvedGoogleContactId = updatedDevice.id ?? resolvedGoogleContactId;
+          contactsFeedback = l10n.contactUpdatedEverywhereMessage;
+        } else {
+          contactsFeedback = l10n.savedNudgeDeviceNotFoundMessage;
+        }
+      } on StateError {
+        contactsFeedback = l10n.savedNudgeContactsDeniedMessage;
+      } catch (_) {
+        contactsFeedback = l10n.savedNudgeDeviceNotFoundMessage;
+      }
+    }
+
     await ref
         .read(clientsRepositoryProvider)
         .createOrUpdateClient(
@@ -242,8 +312,13 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
           name: newName,
           rawPhone: newRawPhone,
           phoneE164: e164,
-          googleContactId: client.googleContactId,
+          googleContactId: resolvedGoogleContactId,
         );
+
+    if (mounted && contactsFeedback != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(contactsFeedback)));
+    }
   }
 
   Future<void> _confirmDeleteClient(

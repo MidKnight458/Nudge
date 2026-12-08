@@ -454,6 +454,262 @@ class ClientsRepository {
     }
   }
 
+  /// Merges [duplicateClientIds] into [keepClientId], reassigning appointments,
+  /// files, distinct notes, and an unowned `googleContactId`, then soft-deletes
+  /// the duplicate client records and syncs updates/tombstones to Firestore.
+  Future<ClientEntity?> mergeDuplicateClients({
+    required int keepClientId,
+    required List<int> duplicateClientIds,
+  }) async {
+    final dupIds = duplicateClientIds
+        .where((int id) => id != keepClientId)
+        .toSet()
+        .toList(growable: false);
+    if (dupIds.isEmpty) {
+      return watchClientById(keepClientId).first;
+    }
+
+    final keepRow =
+        await (_db.select(_db.clients)
+              ..where((c) => c.id.equals(keepClientId))
+              ..limit(1))
+            .getSingleOrNull();
+    if (keepRow == null ||
+        keepRow.syncStatus == AppConstants.syncStatusPendingDelete) {
+      return null;
+    }
+
+    final now = _truncateUtcSeconds(DateTime.now());
+    final deletedDuplicates = <Client>[];
+    final movedAttachmentIds = <int>[];
+
+    await _db.transaction(() async {
+      final dupRows = await (_db.select(
+        _db.clients,
+      )..where((c) => c.id.isIn(dupIds))).get();
+      if (dupRows.isEmpty) {
+        return;
+      }
+
+      final notesParts = <String>[];
+      final seenNotes = <String>{};
+      void addNote(String? raw) {
+        final trimmed = raw?.trim();
+        if (trimmed != null &&
+            trimmed.isNotEmpty &&
+            seenNotes.add(trimmed.toLowerCase())) {
+          notesParts.add(trimmed);
+        }
+      }
+
+      addNote(keepRow.generalNotes);
+      String? inheritedContactId = _trimOrNull(keepRow.googleContactId);
+
+      for (final dup in dupRows) {
+        addNote(dup.generalNotes);
+
+        if (inheritedContactId == null) {
+          final candidateContactId = _trimOrNull(dup.googleContactId);
+          if (candidateContactId != null) {
+            final holder =
+                await (_db.select(_db.clients)
+                      ..where(
+                        (c) => c.googleContactId.equals(candidateContactId),
+                      )
+                      ..limit(1))
+                    .getSingleOrNull();
+            final ownedByUnrelated =
+                holder != null &&
+                holder.id != keepRow.id &&
+                !dupIds.contains(holder.id);
+            if (!ownedByUnrelated) {
+              inheritedContactId = candidateContactId;
+            }
+          }
+        }
+
+        // Reassign appointments from duplicate to keepRow.
+        await (_db.update(
+          _db.appointments,
+        )..where((a) => a.clientId.equals(dup.id))).write(
+          AppointmentsCompanion(
+            clientId: Value(keepRow.id),
+            lastModified: Value(now),
+          ),
+        );
+        await (_db.update(_db.appointments)..where(
+              (a) =>
+                  a.clientId.equals(keepRow.id) &
+                  a.syncStatus.equals(AppConstants.syncStatusSynced),
+            ))
+            .write(
+              AppointmentsCompanion(
+                syncStatus: const Value(AppConstants.syncStatusPendingUpdate),
+                lastModified: Value(now),
+              ),
+            );
+
+        // Reassign client attachments from duplicate to keepRow.
+        final dupAttachments = await (_db.select(
+          _db.clientAttachments,
+        )..where((a) => a.clientId.equals(dup.id))).get();
+        for (final att in dupAttachments) {
+          movedAttachmentIds.add(att.id);
+          final nextAttStatus =
+              att.syncStatus == AppConstants.syncStatusPendingCreate
+              ? AppConstants.syncStatusPendingCreate
+              : (att.syncStatus == AppConstants.syncStatusPendingDelete
+                    ? AppConstants.syncStatusPendingDelete
+                    : AppConstants.syncStatusPendingUpdate);
+          await (_db.update(
+            _db.clientAttachments,
+          )..where((a) => a.id.equals(att.id))).write(
+            ClientAttachmentsCompanion(
+              clientId: Value(keepRow.id),
+              syncStatus: Value(nextAttStatus),
+              lastModified: Value(now),
+            ),
+          );
+        }
+
+        // Clear googleContactId BEFORE updating keepRow to avoid UNIQUE conflicts.
+        await (_db.update(
+          _db.clients,
+        )..where((c) => c.id.equals(dup.id))).write(
+          ClientsCompanion(
+            googleContactId: const Value(null),
+            syncStatus: const Value(AppConstants.syncStatusPendingDelete),
+            lastModified: Value(now),
+          ),
+        );
+        deletedDuplicates.add(dup);
+      }
+
+      final mergedNotes = notesParts.isEmpty ? null : notesParts.join('\n\n');
+      final nextKeepStatus =
+          keepRow.syncStatus == AppConstants.syncStatusPendingCreate
+          ? AppConstants.syncStatusPendingCreate
+          : AppConstants.syncStatusPendingUpdate;
+      await (_db.update(
+        _db.clients,
+      )..where((c) => c.id.equals(keepRow.id))).write(
+        ClientsCompanion(
+          generalNotes: Value(mergedNotes),
+          googleContactId: Value(inheritedContactId),
+          syncStatus: Value(nextKeepStatus),
+          lastModified: Value(now),
+        ),
+      );
+    });
+
+    final updatedKeepRow = await (_db.select(
+      _db.clients,
+    )..where((c) => c.id.equals(keepClientId))).getSingle();
+    await _pushClientRowToCloud(updatedKeepRow);
+
+    final uid = _userIdProvider?.call();
+    final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
+    if (uid != null && uid.isNotEmpty && online) {
+      for (final attId in movedAttachmentIds) {
+        try {
+          final att =
+              await (_db.select(_db.clientAttachments)
+                    ..where((a) => a.id.equals(attId))
+                    ..limit(1))
+                  .getSingleOrNull();
+          if (att != null &&
+              att.syncStatus != AppConstants.syncStatusPendingDelete) {
+            await _firestore.upsertClientAttachment(
+              uid,
+              CloudAttachmentDocument(
+                syncId: att.syncId,
+                clientSyncId: updatedKeepRow.syncId,
+                fileName: att.fileName,
+                mimeType: att.mimeType,
+                sizeBytes: att.sizeBytes,
+                driveFileId: att.driveFileId,
+                deleted: false,
+                createdAt: att.createdAt,
+                lastModified: att.lastModified,
+              ),
+            );
+            await (_db.update(
+              _db.clientAttachments,
+            )..where((a) => a.id.equals(att.id))).write(
+              const ClientAttachmentsCompanion(
+                syncStatus: Value(AppConstants.syncStatusSynced),
+              ),
+            );
+          }
+        } catch (_) {}
+      }
+
+      for (final dup in deletedDuplicates) {
+        try {
+          await _firestore.markClientDeleted(
+            uid,
+            syncId: dup.syncId,
+            deletedAt: now,
+          );
+          await (_db.delete(
+            _db.clients,
+          )..where((c) => c.id.equals(dup.id))).go();
+        } catch (_) {
+          // Remains queued as `pending_delete` until reconnect.
+        }
+      }
+    }
+
+    return watchClientById(keepClientId).first;
+  }
+
+  /// Updates an active client linked to [deletedContactId] to point to
+  /// [keptContactId] (or clears the link if [keptContactId] is already owned).
+  Future<void> relinkGoogleContactId({
+    required String deletedContactId,
+    required String keptContactId,
+  }) async {
+    final cleanDeleted = deletedContactId.trim();
+    final cleanKept = keptContactId.trim();
+    if (cleanDeleted.isEmpty ||
+        cleanKept.isEmpty ||
+        cleanDeleted == cleanKept) {
+      return;
+    }
+
+    final holder =
+        await (_db.select(_db.clients)
+              ..where((c) => c.googleContactId.equals(cleanDeleted))
+              ..limit(1))
+            .getSingleOrNull();
+    if (holder == null ||
+        holder.syncStatus == AppConstants.syncStatusPendingDelete) {
+      return;
+    }
+
+    final takenByOther = await _isGoogleContactIdTakenByOther(
+      cleanKept,
+      excludeClientId: holder.id,
+    );
+    final nextContactId = takenByOther ? null : cleanKept;
+    final now = _truncateUtcSeconds(DateTime.now());
+    final nextStatus = holder.syncStatus == AppConstants.syncStatusPendingCreate
+        ? AppConstants.syncStatusPendingCreate
+        : AppConstants.syncStatusPendingUpdate;
+
+    await (_db.update(_db.clients)..where((c) => c.id.equals(holder.id))).write(
+      ClientsCompanion(
+        googleContactId: Value(nextContactId),
+        syncStatus: Value(nextStatus),
+        lastModified: Value(now),
+      ),
+    );
+    final updatedRow = await (_db.select(
+      _db.clients,
+    )..where((c) => c.id.equals(holder.id))).getSingle();
+    await _pushClientRowToCloud(updatedRow);
+  }
+
   /// Stores a copy of [sourceFile] inside app documents, records metadata in
   /// Drift, and uploads to Google Drive + Cloud Firestore when connected.
   Future<({ClientAttachmentEntity attachment, String? warning})> addAttachment({

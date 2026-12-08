@@ -254,5 +254,23 @@ void main() {
         '524611234567',
       );
     });
+
+    test(
+      'canonicalPhoneKey normalizes legacy MX 521 mobile prefix and formatting',
+      () {
+        expect(
+          PhoneSanitizer.canonicalPhoneKey('+52 1 461 123 4567'),
+          '524611234567',
+        );
+        expect(
+          PhoneSanitizer.canonicalPhoneKey('524611234567'),
+          '524611234567',
+        );
+        expect(
+          PhoneSanitizer.canonicalPhoneKey('+1 (650) 555-0199'),
+          '16505550199',
+        );
+      },
+    );
   });
 }

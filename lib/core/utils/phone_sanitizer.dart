@@ -260,6 +260,17 @@ abstract final class PhoneSanitizer {
     return null;
   }
 
+  /// Normalizes [rawOrE164] to a canonical digit key for equality and
+  /// duplicate comparisons, normalizing legacy Mexican `521` mobile prefixes
+  /// to `52`.
+  static String canonicalPhoneKey(String rawOrE164) {
+    final digits = rawOrE164.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length == 13 && digits.startsWith('521')) {
+      return '52${digits.substring(3)}';
+    }
+    return digits;
+  }
+
   /// Normalizes [rawPhone] to an E.164 digit string without `+`
   /// (e.g. `524611234567`). Returns `null` if [rawPhone] is empty or invalid.
   static String? sanitizeToE164Digits(

@@ -26,12 +26,16 @@ class AppointmentFormSheet extends ConsumerStatefulWidget {
     this.existing,
     this.initialContact,
     this.initialWorkerId,
+    this.initialStartTime,
+    this.initialDurationMinutes,
   });
 
   final DateTime initialDate;
   final AppointmentEntity? existing;
   final ContactEntity? initialContact;
   final String? initialWorkerId;
+  final TimeOfDay? initialStartTime;
+  final int? initialDurationMinutes;
 
   static Future<void> show(
     BuildContext context, {
@@ -39,6 +43,8 @@ class AppointmentFormSheet extends ConsumerStatefulWidget {
     AppointmentEntity? existing,
     ContactEntity? initialContact,
     String? initialWorkerId,
+    TimeOfDay? initialStartTime,
+    int? initialDurationMinutes,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -49,6 +55,8 @@ class AppointmentFormSheet extends ConsumerStatefulWidget {
         existing: existing,
         initialContact: initialContact,
         initialWorkerId: initialWorkerId,
+        initialStartTime: initialStartTime,
+        initialDurationMinutes: initialDurationMinutes,
       ),
     );
   }
@@ -104,6 +112,21 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         phoneE164: existing.clientPhoneE164,
         isGoogleAccount: existing.clientGoogleContactId != null,
       );
+      _timeTouched = true;
+    } else if (widget.initialStartTime != null) {
+      final startMins = _toMinutesOfDay(widget.initialStartTime!);
+      final dur =
+          (widget.initialDurationMinutes != null &&
+              widget.initialDurationMinutes! > 0)
+          ? widget.initialDurationMinutes!
+          : AppConstants.defaultSlotDurationMinutes;
+      _selectedDate = DateFormatters.startOfDay(widget.initialDate);
+      _startTime = _fromMinutesOfDay(startMins);
+      _endTime = _fromMinutesOfDay(
+        (startMins + dur).clamp(startMins + 5, 23 * 60 + 59),
+      );
+      _activeDurationMinutes = dur;
+      _selectedContact = widget.initialContact;
       _timeTouched = true;
     } else {
       final now = DateTime.now();

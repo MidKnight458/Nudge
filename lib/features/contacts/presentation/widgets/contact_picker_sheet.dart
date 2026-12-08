@@ -11,6 +11,7 @@ import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/clients/data/clients_repository.dart';
 import 'package:nudge/features/clients/domain/entities/client_entity.dart';
+import 'package:nudge/features/contacts/domain/contact_duplicate_finder.dart';
 import 'package:nudge/features/contacts/domain/contacts_repository.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
@@ -57,11 +58,9 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
       if (!mounted) {
         return;
       }
-      unawaited(
-        ref
-            .read(contactsControllerProvider.notifier)
-            .refreshContacts(requestPermissionIfDenied: true),
-      );
+      final notifier = ref.read(contactsControllerProvider.notifier);
+      notifier.setSearchQuery('');
+      unawaited(notifier.refreshContacts(requestPermissionIfDenied: true));
     });
   }
 
@@ -247,12 +246,12 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
         .toList(growable: false);
     final savedKeys = <String>{
       for (final c in savedContacts)
-        '${TextNormalizer.normalizeForSearch(c.displayName)}|${c.phoneE164}',
+        '${TextNormalizer.normalizeForSearch(c.displayName)}|${PhoneSanitizer.canonicalPhoneKey(c.phoneE164)}',
     };
     final filtered = state.filteredContacts
         .where(
           (ContactEntity c) => !savedKeys.contains(
-            '${TextNormalizer.normalizeForSearch(c.displayName)}|${c.phoneE164}',
+            '${TextNormalizer.normalizeForSearch(c.displayName)}|${PhoneSanitizer.canonicalPhoneKey(c.phoneE164)}',
           ),
         )
         .toList(growable: false);
@@ -434,11 +433,54 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
         : (googleAccounts.isNotEmpty ? googleAccounts.first : null);
     final dialCode = PhoneSanitizer.dialCodeFor(activeCountry);
     final flag = PhoneSanitizer.flagEmojiFor(activeCountry);
-    final sharedPhoneMatches =
+    final previewKey =
         (_manualPhonePreview == null || _manualPhonePreview!.isEmpty)
+        ? ''
+        : PhoneSanitizer.canonicalPhoneKey(_manualPhonePreview!);
+    final normTypedName = TextNormalizer.normalizeForSearch(
+      _manualNameController.text,
+    );
+
+    ClientEntity? exactSavedClient;
+    ContactEntity? exactDeviceContact;
+    if (previewKey.isNotEmpty && normTypedName.isNotEmpty) {
+      for (final c in savedClients) {
+        if (TextNormalizer.normalizeForSearch(c.name) == normTypedName &&
+            PhoneSanitizer.canonicalPhoneKey(c.phoneE164) == previewKey) {
+          exactSavedClient = c;
+          break;
+        }
+      }
+      if (exactSavedClient == null) {
+        exactDeviceContact = ContactDuplicateFinder.findExactDeviceContactMatch(
+          state.allContacts,
+          displayName: _manualNameController.text,
+          phoneE164: _manualPhonePreview!,
+        );
+      }
+    }
+
+    final exactExistingContact = exactSavedClient != null
+        ? ContactEntity(
+            id: exactSavedClient.googleContactId,
+            clientId: exactSavedClient.id,
+            clientSyncId: exactSavedClient.syncId,
+            displayName: exactSavedClient.name,
+            rawPhone: exactSavedClient.rawPhone,
+            phoneE164: exactSavedClient.phoneE164,
+            isGoogleAccount: exactSavedClient.googleContactId != null,
+          )
+        : exactDeviceContact;
+
+    final sharedPhoneMatches = previewKey.isEmpty
         ? const <ClientEntity>[]
         : savedClients
-              .where((ClientEntity c) => c.phoneE164 == _manualPhonePreview)
+              .where(
+                (ClientEntity c) =>
+                    PhoneSanitizer.canonicalPhoneKey(c.phoneE164) ==
+                        previewKey &&
+                    c.id != exactSavedClient?.id,
+              )
               .toList(growable: false);
 
     return Form(
@@ -449,6 +491,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
           TextFormField(
             controller: _manualNameController,
             textCapitalization: TextCapitalization.words,
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: l10n.contactNameFieldLabel(singularLower),
               prefixIcon: const Icon(Icons.person_outline_rounded),
@@ -560,6 +603,56 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                     ),
                   ),
           ),
+          if (exactExistingContact != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.tertiaryContainer.withValues(alpha: 0.7),
+                borderRadius: PixelShapes.inputBorderRadius,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.person_search_rounded,
+                        size: 18,
+                        color: colorScheme.onTertiaryContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.exactContactAlreadyExistsNotice(
+                            exactSavedClient != null
+                                ? l10n.sourceDirectory
+                                : l10n.sourceDeviceContacts,
+                          ),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onTertiaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: _isSavingManual
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            Navigator.of(context).pop(exactExistingContact);
+                          },
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: Text(l10n.useExistingContactButton),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (sharedPhoneMatches.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(

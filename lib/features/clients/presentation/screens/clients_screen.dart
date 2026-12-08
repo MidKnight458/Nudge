@@ -12,6 +12,9 @@ import 'package:nudge/features/appointments/presentation/controllers/sync_contro
 import 'package:nudge/features/clients/data/clients_repository.dart';
 import 'package:nudge/features/clients/domain/entities/client_entity.dart';
 import 'package:nudge/features/clients/presentation/screens/client_detail_screen.dart';
+import 'package:nudge/features/clients/presentation/widgets/duplicates_review_sheet.dart';
+import 'package:nudge/features/contacts/domain/contact_duplicate_finder.dart';
+import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/contacts/presentation/widgets/contact_picker_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
@@ -85,12 +88,40 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
     final pluralLower = pluralLabel.toLowerCase();
     final singularLower = singularLabel.toLowerCase();
     final clientsAsync = ref.watch(clientsListProvider);
+    final contactsState = ref.watch(contactsControllerProvider);
     final syncState = ref.watch(syncControllerProvider);
+    final currentClients = clientsAsync.valueOrNull ?? const <ClientEntity>[];
+    final linkedIds = <String>{
+      for (final client in currentClients)
+        if (client.googleContactId != null &&
+            client.googleContactId!.trim().isNotEmpty)
+          client.googleContactId!.trim(),
+    };
+    final deviceDuplicates = ContactDuplicateFinder.findDuplicateDeviceContacts(
+      contactsState.allContacts,
+      linkedContactIds: linkedIds,
+    );
+    final clientDuplicates = ContactDuplicateFinder.findDuplicateClients(
+      currentClients,
+    );
+    final duplicateCount = deviceDuplicates.length + clientDuplicates.length;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(pluralLabel),
         actions: [
+          IconButton(
+            tooltip: l10n.duplicatesActionTooltip,
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              DuplicatesReviewSheet.show(context);
+            },
+            icon: Badge(
+              isLabelVisible: duplicateCount > 0,
+              label: Text('$duplicateCount'),
+              child: const Icon(Icons.cleaning_services_outlined),
+            ),
+          ),
           IconButton(
             tooltip: l10n.syncDirectoryTooltip,
             onPressed: syncState.isSyncing ? null : _refreshDirectory,
@@ -129,6 +160,57 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
               ),
             ),
           ),
+          if (duplicateCount > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.secondaryContainer,
+                  borderRadius: PixelShapes.inputBorderRadius,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.cleaning_services_outlined,
+                      size: 18,
+                      color: colorScheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.duplicatesBannerTitle(duplicateCount),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colorScheme.onSecondaryContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            l10n.duplicatesBannerSubtitle,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSecondaryContainer,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        DuplicatesReviewSheet.show(context);
+                      },
+                      child: Text(l10n.reviewButton),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _refreshDirectory,
@@ -149,14 +231,14 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                   final normalizedQuery = TextNormalizer.normalizeForSearch(
                     _searchQuery,
                   );
+                  final digitsQuery = normalizedQuery.replaceAll(
+                    RegExp(r'[^0-9]'),
+                    '',
+                  );
                   final filtered = normalizedQuery.isEmpty
                       ? allClients
                       : allClients
                             .where((ClientEntity client) {
-                              final digitsQuery = normalizedQuery.replaceAll(
-                                RegExp(r'[^0-9]'),
-                                '',
-                              );
                               return TextNormalizer.containsNormalized(
                                     client.name,
                                     normalizedQuery,
@@ -170,7 +252,33 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                             })
                             .toList(growable: false);
 
-                  if (filtered.isEmpty) {
+                  final clientKeys = <String>{
+                    for (final c in allClients)
+                      '${TextNormalizer.normalizeForSearch(c.name)}|${PhoneSanitizer.canonicalPhoneKey(c.phoneE164)}',
+                  };
+                  final matchingDeviceContacts = normalizedQuery.isEmpty
+                      ? const <ContactEntity>[]
+                      : contactsState.allContacts
+                            .where((ContactEntity contact) {
+                              final key =
+                                  '${TextNormalizer.normalizeForSearch(contact.displayName)}|${PhoneSanitizer.canonicalPhoneKey(contact.phoneE164)}';
+                              if (clientKeys.contains(key)) {
+                                return false;
+                              }
+                              return TextNormalizer.containsNormalized(
+                                    contact.displayName,
+                                    normalizedQuery,
+                                  ) ||
+                                  TextNormalizer.containsNormalized(
+                                    contact.rawPhone,
+                                    normalizedQuery,
+                                  ) ||
+                                  (digitsQuery.isNotEmpty &&
+                                      contact.phoneE164.contains(digitsQuery));
+                            })
+                            .toList(growable: false);
+
+                  if (filtered.isEmpty && matchingDeviceContacts.isEmpty) {
                     return ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(24),
@@ -224,12 +332,51 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                     );
                   }
 
+                  final totalItems =
+                      filtered.length +
+                      (matchingDeviceContacts.isEmpty
+                          ? 0
+                          : matchingDeviceContacts.length + 1);
                   return ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 104),
-                    itemCount: filtered.length,
+                    itemCount: totalItems,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (BuildContext context, int index) {
+                      if (index >= filtered.length) {
+                        final deviceIndex = index - filtered.length;
+                        if (deviceIndex == 0) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+                            child: Text(
+                              l10n.deviceContactsMatchesHeading,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          );
+                        }
+                        final contact = matchingDeviceContacts[deviceIndex - 1];
+                        return _DeviceContactSearchCard(
+                          contact: contact,
+                          noPhoneLabel: l10n.noPhone,
+                          onTap: () async {
+                            await HapticFeedback.lightImpact();
+                            final saved = await ref
+                                .read(clientsRepositoryProvider)
+                                .createOrUpdateClient(
+                                  name: contact.displayName,
+                                  rawPhone: contact.rawPhone,
+                                  phoneE164: contact.phoneE164,
+                                  googleContactId: contact.id,
+                                );
+                            if (context.mounted) {
+                              await ClientDetailScreen.push(context, saved.id);
+                            }
+                          },
+                        );
+                      }
                       final client = filtered[index];
                       final initial = client.name.isNotEmpty
                           ? client.name[0].toUpperCase()
@@ -367,6 +514,76 @@ class _StatPill extends StatelessWidget {
                 ?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DeviceContactSearchCard extends StatelessWidget {
+  const _DeviceContactSearchCard({
+    required this.contact,
+    required this.noPhoneLabel,
+    required this.onTap,
+  });
+
+  final ContactEntity contact;
+  final String noPhoneLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final initial = contact.displayName.isNotEmpty
+        ? contact.displayName[0].toUpperCase()
+        : '?';
+
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: CircleAvatar(
+          backgroundColor: colorScheme.secondaryContainer,
+          foregroundColor: colorScheme.onSecondaryContainer,
+          child: Text(initial),
+        ),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                contact.displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (contact.isGoogleAccount) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: colorScheme.secondaryContainer,
+                  borderRadius: PixelShapes.pillBorderRadius,
+                ),
+                child: Text(
+                  'Google',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        subtitle: Text(
+          contact.phoneE164.isNotEmpty
+              ? PhoneSanitizer.formatForDisplay(contact.phoneE164)
+              : noPhoneLabel,
+        ),
+        trailing: const Icon(Icons.person_add_alt_1_rounded),
+        onTap: onTap,
       ),
     );
   }

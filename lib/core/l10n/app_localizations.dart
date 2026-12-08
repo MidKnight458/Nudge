@@ -1163,6 +1163,135 @@ class AppLocalizations {
       ? 'This worker is no longer in your list.'
       : 'Este agente ya no está en la lista.';
 
+  // Contacts edit sync & duplicate review
+  String get alsoUpdateContactsTitle =>
+      isEnglish ? 'Also update in Contacts' : 'Actualizar también en Contactos';
+  String get alsoUpdateContactsSubtitle => isEnglish
+      ? 'Sync name and phone changes to your device Contacts'
+      : 'Refleja el nombre y teléfono en tus contactos';
+  String get sharedPhoneContactsNote => isEnglish
+      ? 'Another record shares this phone; enable only if this is the linked contact'
+      : 'Otro registro comparte este número; activa solo si corresponde al contacto';
+  String get contactUpdatedEverywhereMessage => isEnglish
+      ? 'Changes saved and updated in Contacts.'
+      : 'Cambios guardados y actualizados en Contactos.';
+  String get savedNudgeDeviceNotFoundMessage => isEnglish
+      ? 'Saved in Nudge (no matching device contact was found).'
+      : 'Guardado en Nudge (no se encontró ese contacto en el dispositivo).';
+  String get savedNudgeContactsDeniedMessage => isEnglish
+      ? 'Saved in Nudge; contacts write permission was denied.'
+      : 'Guardado en Nudge; falta permiso para editar Contactos.';
+  String exactContactAlreadyExistsNotice(String sourceLabel) => isEnglish
+      ? 'This contact already exists in $sourceLabel.'
+      : 'Este contacto ya existe en $sourceLabel.';
+  String get useExistingContactButton =>
+      isEnglish ? 'Use existing contact' : 'Usar contacto existente';
+  String get sourceDirectory => isEnglish ? 'your directory' : 'tu directorio';
+  String get sourceDeviceContacts =>
+      isEnglish ? 'your contacts' : 'tus contactos';
+  String get deviceContactsMatchesHeading => isEnglish
+      ? 'In your device contacts'
+      : 'En tus contactos del dispositivo';
+  String get duplicatesActionTooltip =>
+      isEnglish ? 'Review duplicates' : 'Revisar duplicados';
+  String duplicatesBannerTitle(int count) {
+    if (isEnglish) {
+      return count == 1
+          ? '1 duplicate group detected'
+          : '$count duplicate groups detected';
+    }
+    return count == 1
+        ? '1 contacto duplicado detectado'
+        : '$count grupos duplicados detectados';
+  }
+
+  String get duplicatesBannerSubtitle => isEnglish
+      ? 'Merge records or clean duplicate entries without losing appointments'
+      : 'Fusiona registros o elimina copias repetidas sin perder citas';
+  String get reviewButton => isEnglish ? 'Review' : 'Revisar';
+  String get duplicatesSheetTitle =>
+      isEnglish ? 'Review duplicates' : 'Revisar duplicados';
+  String get duplicatesSheetSubtitle => isEnglish
+      ? 'Only exact name and phone matches are grouped. Contacts sharing a family phone stay separate.'
+      : 'Solo se agrupan coincidencias de nombre y teléfono. Familiares con el mismo teléfono no se mezclan.';
+  String get noDuplicatesFoundTitle =>
+      isEnglish ? 'No duplicates detected' : 'Sin duplicados detectados';
+  String get noDuplicatesFoundSubtitle => isEnglish
+      ? 'Your directory and device contacts look clean.'
+      : 'Tu directorio y tus contactos están limpios.';
+  String get deviceContactsSectionLabel =>
+      isEnglish ? 'Device / Google Contacts' : 'Contactos del dispositivo';
+  String get directorySectionLabel =>
+      isEnglish ? 'Nudge directory' : 'Directorio de Nudge';
+  String get keepContactLabel => isEnglish ? 'Keep' : 'Conservar';
+  String copiesToRemoveLabel(int count) {
+    if (isEnglish) {
+      return count == 1 ? '1 duplicate copy' : '$count duplicate copies';
+    }
+    return count == 1 ? '1 copia duplicada' : '$count copias duplicadas';
+  }
+
+  String get cleanAction => isEnglish ? 'Clean' : 'Limpiar';
+  String get mergeAction => isEnglish ? 'Merge' : 'Fusionar';
+  String get cleanAllButton => isEnglish ? 'Clean all' : 'Limpiar todo';
+  String get confirmCleanDuplicatesTitle =>
+      isEnglish ? 'Confirm cleanup' : 'Confirmar limpieza';
+  String confirmDeleteContactCopyMessage(String name, int copies) => isEnglish
+      ? 'Delete $copies duplicate copy(ies) of $name from your device contacts? The primary contact will be kept.'
+      : '¿Eliminar $copies copia(s) duplicada(s) de $name en tus contactos del dispositivo? Se conservará el contacto principal.';
+  String confirmMergeClientMessage(String name, int copies) => isEnglish
+      ? 'Merge $copies duplicate record(s) of $name into one primary entry preserving all appointments and files?'
+      : '¿Fusionar $copies registro(s) duplicado(s) de $name en un solo registro conservando citas, notas y archivos?';
+  String confirmCleanAllMessage(int totalGroups) => isEnglish
+      ? 'Clean and merge all $totalGroups duplicate groups? Appointments, notes, and files will be preserved.'
+      : '¿Limpiar y fusionar los $totalGroups grupos duplicados? Se conservarán citas, notas y archivos.';
+  String duplicatesCleanedMessage(int count) {
+    if (isEnglish) {
+      return count == 1
+          ? '1 duplicate group cleaned.'
+          : '$count duplicate groups cleaned.';
+    }
+    return count == 1
+        ? '1 grupo duplicado limpiado.'
+        : '$count grupos duplicados limpiados.';
+  }
+
+  String get duplicatesCleanError => isEnglish
+      ? 'Could not clean duplicates. Check contacts permissions.'
+      : 'No se pudieron limpiar los duplicados. Verifica los permisos de contactos.';
+
+  // Available time gap cards in Agenda
+  String get availableTimeLabel =>
+      isEnglish ? 'Available time' : 'Horario disponible';
+  String formatGapDuration(int totalMinutes) {
+    final hours = totalMinutes ~/ 60;
+    final mins = totalMinutes % 60;
+    if (hours > 0 && mins > 0) {
+      return '${hours}h ${mins}m';
+    }
+    if (hours > 0) {
+      return '${hours}h';
+    }
+    return '$mins min';
+  }
+
+  String availableSlotsHint(int slotCount, int durationMinutes) {
+    final dur = formatGapDuration(durationMinutes);
+    if (slotCount <= 0) {
+      return isEnglish
+          ? '$dur free · Tap to book'
+          : '$dur libres · Toca para agendar';
+    }
+    if (isEnglish) {
+      return slotCount == 1
+          ? '$dur · 1 open slot · Tap to book'
+          : '$dur · $slotCount open slots · Tap to book';
+    }
+    return slotCount == 1
+        ? '$dur · 1 espacio disponible · Toca para agendar'
+        : '$dur · $slotCount espacios disponibles · Toca para agendar';
+  }
+
   static String _capitalize(String value) {
     if (value.isEmpty) {
       return value;

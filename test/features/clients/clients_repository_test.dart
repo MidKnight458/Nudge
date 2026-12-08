@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudge/core/database/app_database.dart';
@@ -613,6 +613,118 @@ void main() {
           afterDeleteA.any((a) => a.driveFileId == manualDriveId),
           isFalse,
         );
+      } finally {
+        await dbA.close();
+        await dbB.close();
+        if (await tempDirA.exists()) await tempDirA.delete(recursive: true);
+        if (await tempDirB.exists()) await tempDirB.delete(recursive: true);
+        if (await sourceDir.exists()) await sourceDir.delete(recursive: true);
+      }
+    });
+
+    test('mergeDuplicateClients moves appointments, files, notes, and googleContactId cleanly and relinks deleted IDs', () async {
+      final dbA = AppDatabase(NativeDatabase.memory());
+      final dbB = AppDatabase(NativeDatabase.memory());
+      final firestore = _InMemoryClientsFirestore();
+      final drive = _InMemoryGoogleDriveDatasource();
+      final tempDirA = await Directory.systemTemp.createTemp('nudge_mrg_a_');
+      final tempDirB = await Directory.systemTemp.createTemp('nudge_mrg_b_');
+      final sourceDir = await Directory.systemTemp.createTemp('nudge_mrg_s_');
+
+      try {
+        final localA = LocalAppointmentsDatasource(dbA);
+        final repoA = ClientsRepository(
+          dbA,
+          localAppointmentsDatasource: localA,
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_merge',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirA,
+        );
+        final repoB = ClientsRepository(
+          dbB,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(dbB),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_merge',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirB,
+        );
+
+        final keepClient = await repoA.createOrUpdateClient(
+          name: 'María Pérez',
+          rawPhone: '461 111 2233',
+          phoneE164: '524611112233',
+        );
+        await repoA.updateGeneralNotes(keepClient.id, 'Primera nota');
+
+        // Create duplicate row manually in DB to test merging duplicate records.
+        final dupId = await dbA
+            .into(dbA.clients)
+            .insert(
+              ClientsCompanion.insert(
+                syncId: 'dup_sync_1',
+                googleContactId: const Value('gcontact_maria_new'),
+                name: 'Maria Perez',
+                rawPhone: '+52 1 461 111 2233',
+                phoneE164: '5214611112233',
+                generalNotes: const Value('Segunda nota'),
+                lastModified: DateTime.now().toUtc(),
+              ),
+            );
+        final dupClient = (await repoA.watchClientById(dupId).first)!;
+
+        // Attach a file and an appointment to the duplicate client.
+        final file = File('${sourceDir.path}/analisis.pdf');
+        await file.writeAsBytes(Uint8List.fromList(<int>[7, 8, 9]));
+        await repoA.addAttachment(
+          client: dupClient,
+          sourceFile: file,
+          originalFileName: 'analisis.pdf',
+          mimeType: 'application/pdf',
+        );
+        await dbA
+            .into(dbA.appointments)
+            .insert(
+              AppointmentsCompanion.insert(
+                syncId: 'appt_dup_1',
+                clientId: dupId,
+                title: 'Seguimiento',
+                startTime: DateTime(2026, 12, 10, 11, 0).toUtc(),
+                endTime: DateTime(2026, 12, 10, 11, 30).toUtc(),
+                lastModified: DateTime.now().toUtc(),
+              ),
+            );
+
+        final merged = await repoA.mergeDuplicateClients(
+          keepClientId: keepClient.id,
+          duplicateClientIds: <int>[dupId],
+        );
+        expect(merged, isNotNull);
+        expect(merged!.googleContactId, 'gcontact_maria_new');
+        expect(merged.generalNotes, 'Primera nota\n\nSegunda nota');
+        expect(merged.appointmentCount, 1);
+        expect(merged.attachmentCount, 1);
+
+        final remainingClients = await repoA.watchClients().first;
+        expect(remainingClients, hasLength(1));
+        expect(firestore._clients['dup_sync_1']?.deleted, isTrue);
+
+        // Second device receives merged client and moved attachment cleanly.
+        await repoB.syncWithCloud();
+        final clientsB = await repoB.watchClients().first;
+        expect(clientsB, hasLength(1));
+        expect(clientsB.single.googleContactId, 'gcontact_maria_new');
+        expect(clientsB.single.attachmentCount, 1);
+
+        // Simulate cleaning duplicate Google contact ID in device Contacts.
+        await repoA.relinkGoogleContactId(
+          deletedContactId: 'gcontact_maria_new',
+          keptContactId: 'gcontact_maria_kept',
+        );
+        final relinked = (await repoA.watchClientById(keepClient.id).first)!;
+        expect(relinked.googleContactId, 'gcontact_maria_kept');
       } finally {
         await dbA.close();
         await dbB.close();

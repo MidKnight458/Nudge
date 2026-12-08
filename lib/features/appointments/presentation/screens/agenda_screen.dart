@@ -9,11 +9,13 @@ import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
+import 'package:nudge/features/appointments/domain/day_timeline.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/appointments/presentation/controllers/sync_controller.dart';
 import 'package:nudge/features/appointments/presentation/screens/appointment_form_sheet.dart';
 import 'package:nudge/features/appointments/presentation/widgets/appointment_card.dart';
+import 'package:nudge/features/appointments/presentation/widgets/available_slot_card.dart';
 import 'package:nudge/features/appointments/presentation/widgets/date_selector_strip.dart';
 import 'package:nudge/features/appointments/presentation/widgets/tomorrow_reminders_sheet.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
@@ -375,36 +377,75 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                         );
                       }
 
+                      final timelineItems = DayTimelineBuilder.build(
+                        day: selectedDate,
+                        dayAppointments: appointments,
+                        schedule: prefs.schedule,
+                        multiWorkerEnabled: isMultiWorker,
+                        workerFilterId: effectiveWorkerFilter,
+                      );
+                      final selectedFilterWorker =
+                          (isMultiWorker &&
+                              effectiveWorkerFilter != null &&
+                              effectiveWorkerFilter !=
+                                  AppConstants.unassignedWorkerFilterId)
+                          ? prefs.workerById(effectiveWorkerFilter)
+                          : null;
+
                       return ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 104),
-                        itemCount: appointments.length,
+                        itemCount: timelineItems.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (BuildContext context, int index) {
-                          final appointment = appointments[index];
-                          final assignedWorker = isMultiWorker
-                              ? prefs.workerById(appointment.workerId)
-                              : null;
-                          return AppointmentCard(
-                            appointment: appointment,
-                            worker: assignedWorker,
-                            showUnassignedBadge:
-                                isMultiWorker && assignedWorker == null,
-                            onTap: () => AppointmentFormSheet.show(
-                              context,
-                              initialDate: selectedDate,
-                              existing: appointment,
-                            ),
-                            onWhatsAppTap: () =>
-                                _sendCardReminder(context, appointment),
-                            onUnconfirmTap: appointment.reminderSent
-                                ? () => AppointmentCard.unconfirmWithUndo(
-                                    context,
-                                    ref,
-                                    appointment,
-                                  )
-                                : null,
-                          );
+                          final item = timelineItems[index];
+                          switch (item) {
+                            case DayAppointmentItem(:final appointment):
+                              final assignedWorker = isMultiWorker
+                                  ? prefs.workerById(appointment.workerId)
+                                  : null;
+                              return AppointmentCard(
+                                appointment: appointment,
+                                worker: assignedWorker,
+                                showUnassignedBadge:
+                                    isMultiWorker && assignedWorker == null,
+                                onTap: () => AppointmentFormSheet.show(
+                                  context,
+                                  initialDate: selectedDate,
+                                  existing: appointment,
+                                ),
+                                onWhatsAppTap: () =>
+                                    _sendCardReminder(context, appointment),
+                                onUnconfirmTap: appointment.reminderSent
+                                    ? () => AppointmentCard.unconfirmWithUndo(
+                                        context,
+                                        ref,
+                                        appointment,
+                                      )
+                                    : null,
+                              );
+                            case DayAvailableGapItem(:final range):
+                              return AvailableSlotCard(
+                                day: selectedDate,
+                                range: range,
+                                worker: selectedFilterWorker,
+                                onTap: () => AppointmentFormSheet.show(
+                                  context,
+                                  initialDate: selectedDate,
+                                  initialWorkerId:
+                                      effectiveWorkerFilter ==
+                                          AppConstants.unassignedWorkerFilterId
+                                      ? null
+                                      : effectiveWorkerFilter,
+                                  initialStartTime: TimeOfDay(
+                                    hour: range.startMinutes ~/ 60,
+                                    minute: range.startMinutes % 60,
+                                  ),
+                                  initialDurationMinutes:
+                                      prefs.schedule.defaultSlotDurationMinutes,
+                                ),
+                              );
+                          }
                         },
                       );
                     },

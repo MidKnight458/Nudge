@@ -1,0 +1,261 @@
+import 'dart:math' as math;
+
+import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
+
+/// Contiguous free time window inside a day's timeline where appointments
+/// can still be scheduled.
+class AvailableTimeRange {
+  const AvailableTimeRange({
+    required this.startMinutes,
+    required this.endMinutes,
+    required this.slotCount,
+  });
+
+  final int startMinutes;
+  final int endMinutes;
+
+  /// Number of configured schedule slots inside this window (`0` when derived
+  /// solely from gaps between unconfigured-schedule appointments).
+  final int slotCount;
+
+  int get durationMinutes => endMinutes - startMinutes;
+
+  DateTime startDateTime(DateTime day) {
+    final local = day.toLocal();
+    return DateTime(
+      local.year,
+      local.month,
+      local.day,
+    ).add(Duration(minutes: startMinutes));
+  }
+
+  DateTime endDateTime(DateTime day) {
+    final local = day.toLocal();
+    return DateTime(
+      local.year,
+      local.month,
+      local.day,
+    ).add(Duration(minutes: endMinutes));
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AvailableTimeRange &&
+        other.startMinutes == startMinutes &&
+        other.endMinutes == endMinutes &&
+        other.slotCount == slotCount;
+  }
+
+  @override
+  int get hashCode => Object.hash(startMinutes, endMinutes, slotCount);
+}
+
+/// Polymorphic element in the Agenda day list: either a booked appointment or
+/// an empty card representing an available time range.
+sealed class DayTimelineItem {
+  const DayTimelineItem();
+}
+
+final class DayAppointmentItem extends DayTimelineItem {
+  const DayAppointmentItem(this.appointment);
+
+  final AppointmentEntity appointment;
+}
+
+final class DayAvailableGapItem extends DayTimelineItem {
+  const DayAvailableGapItem(this.range);
+
+  final AvailableTimeRange range;
+}
+
+/// Builds a chronological mix of booked [DayAppointmentItem]s and empty
+/// [DayAvailableGapItem]s for a day that has at least one appointment.
+abstract final class DayTimelineBuilder {
+  static List<DayTimelineItem> build({
+    required DateTime day,
+    required List<AppointmentEntity> dayAppointments,
+    required ScheduleConfig schedule,
+    bool multiWorkerEnabled = false,
+    String? workerFilterId,
+  }) {
+    final activeAppointments = dayAppointments
+        .where((AppointmentEntity a) {
+          if (a.syncStatus == AppointmentSyncStatus.pendingDelete) {
+            return false;
+          }
+          if (!multiWorkerEnabled || workerFilterId == null) {
+            return true;
+          }
+          if (workerFilterId == AppConstants.unassignedWorkerFilterId) {
+            return a.workerId == null || a.workerId!.trim().isEmpty;
+          }
+          return a.workerId == workerFilterId;
+        })
+        .toList(growable: false);
+
+    if (activeAppointments.isEmpty) {
+      return const <DayTimelineItem>[];
+    }
+
+    final sortedAppointments = List<AppointmentEntity>.of(activeAppointments)
+      ..sort((AppointmentEntity a, AppointmentEntity b) {
+        final startCmp = a.startTime.compareTo(b.startTime);
+        if (startCmp != 0) {
+          return startCmp;
+        }
+        final endCmp = a.endTime.compareTo(b.endTime);
+        if (endCmp != 0) {
+          return endCmp;
+        }
+        return a.id.compareTo(b.id);
+      });
+
+    if (multiWorkerEnabled &&
+        workerFilterId == AppConstants.unassignedWorkerFilterId) {
+      return sortedAppointments
+          .map(DayAppointmentItem.new)
+          .toList(growable: false);
+    }
+
+    final localDay = day.toLocal();
+    final dayStart = DateTime(localDay.year, localDay.month, localDay.day);
+
+    int minutesFromDayStart(DateTime dt) {
+      return dt.toLocal().difference(dayStart).inMinutes.clamp(0, 24 * 60);
+    }
+
+    final ranges = schedule.hasConfiguredSlots
+        ? _buildConfiguredGapRanges(
+            day: dayStart,
+            dayAppointments: sortedAppointments,
+            schedule: schedule,
+            multiWorkerEnabled: multiWorkerEnabled && workerFilterId != null,
+            workerId: workerFilterId,
+          )
+        : _buildUnconfiguredGapRanges(
+            sortedAppointments: sortedAppointments,
+            minutesFromDayStart: minutesFromDayStart,
+            minimumGapMinutes: schedule.defaultSlotDurationMinutes,
+          );
+
+    if (ranges.isEmpty) {
+      return sortedAppointments
+          .map(DayAppointmentItem.new)
+          .toList(growable: false);
+    }
+
+    final items = <DayTimelineItem>[];
+    var gapIndex = 0;
+
+    for (final appt in sortedAppointments) {
+      final apptStartMins = minutesFromDayStart(appt.startTime);
+      while (gapIndex < ranges.length &&
+          ranges[gapIndex].startMinutes < apptStartMins) {
+        items.add(DayAvailableGapItem(ranges[gapIndex]));
+        gapIndex++;
+      }
+      items.add(DayAppointmentItem(appt));
+    }
+
+    while (gapIndex < ranges.length) {
+      items.add(DayAvailableGapItem(ranges[gapIndex]));
+      gapIndex++;
+    }
+
+    return List<DayTimelineItem>.unmodifiable(items);
+  }
+
+  static List<AvailableTimeRange> _buildConfiguredGapRanges({
+    required DateTime day,
+    required List<AppointmentEntity> dayAppointments,
+    required ScheduleConfig schedule,
+    required bool multiWorkerEnabled,
+    required String? workerId,
+  }) {
+    final freeSlots = schedule.availableSlotsForDay(
+      day: day,
+      dayAppointments: dayAppointments,
+      multiWorkerEnabled: multiWorkerEnabled,
+      workerId: workerId,
+    );
+    if (freeSlots.isEmpty) {
+      return const <AvailableTimeRange>[];
+    }
+
+    final duration = schedule.defaultSlotDurationMinutes > 0
+        ? schedule.defaultSlotDurationMinutes
+        : AppConstants.defaultSlotDurationMinutes;
+    final ranges = <AvailableTimeRange>[];
+
+    var rangeStart = freeSlots.first;
+    var rangeEnd = math.min(24 * 60, rangeStart + duration);
+    var slotCount = 1;
+
+    for (var i = 1; i < freeSlots.length; i++) {
+      final slotStart = freeSlots[i];
+      final slotEnd = math.min(24 * 60, slotStart + duration);
+      if (slotStart <= rangeEnd) {
+        rangeEnd = math.max(rangeEnd, slotEnd);
+        slotCount++;
+      } else {
+        if (rangeEnd > rangeStart) {
+          ranges.add(
+            AvailableTimeRange(
+              startMinutes: rangeStart,
+              endMinutes: rangeEnd,
+              slotCount: slotCount,
+            ),
+          );
+        }
+        rangeStart = slotStart;
+        rangeEnd = slotEnd;
+        slotCount = 1;
+      }
+    }
+
+    if (rangeEnd > rangeStart) {
+      ranges.add(
+        AvailableTimeRange(
+          startMinutes: rangeStart,
+          endMinutes: rangeEnd,
+          slotCount: slotCount,
+        ),
+      );
+    }
+
+    return ranges;
+  }
+
+  static List<AvailableTimeRange> _buildUnconfiguredGapRanges({
+    required List<AppointmentEntity> sortedAppointments,
+    required int Function(DateTime dt) minutesFromDayStart,
+    required int minimumGapMinutes,
+  }) {
+    final threshold = minimumGapMinutes > 0 ? minimumGapMinutes : 15;
+    final ranges = <AvailableTimeRange>[];
+    var runningEnd = minutesFromDayStart(sortedAppointments.first.endTime);
+
+    for (var i = 1; i < sortedAppointments.length; i++) {
+      final appt = sortedAppointments[i];
+      final apptStart = minutesFromDayStart(appt.startTime);
+      final apptEnd = minutesFromDayStart(appt.endTime);
+      if (apptStart - runningEnd >= threshold) {
+        ranges.add(
+          AvailableTimeRange(
+            startMinutes: runningEnd,
+            endMinutes: apptStart,
+            slotCount: 0,
+          ),
+        );
+      }
+      if (apptEnd > runningEnd) {
+        runningEnd = apptEnd;
+      }
+    }
+
+    return ranges;
+  }
+}
