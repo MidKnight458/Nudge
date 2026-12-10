@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
@@ -166,7 +168,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
           ),
         ),
         actions: [
-          IconButton(
+          IconButton.filledTonal(
             tooltip: l10n.responseTemplateTooltip,
             onPressed: () {
               HapticFeedback.lightImpact();
@@ -174,7 +176,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
             },
             icon: const Icon(Icons.sms_outlined),
           ),
-          IconButton(
+          const SizedBox(width: 4),
+          IconButton.filledTonal(
             tooltip: l10n.syncTooltip,
             onPressed: syncState.isSyncing
                 ? null
@@ -281,16 +284,28 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                 Expanded(
                   child: Text(
                     DateFormatters.formatFullDate(selectedDate),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
                     ),
                   ),
                 ),
                 dayAppointmentsAsync.maybeWhen(
-                  data: (_) => Text(
-                    l10n.appointmentsCount(filteredDayAppointments.length),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colorScheme.primary,
+                  data: (_) => Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer,
+                      borderRadius: PixelShapes.pillBorderRadius,
+                    ),
+                    child: Text(
+                      l10n.appointmentsCount(filteredDayAppointments.length),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   orElse: () => const SizedBox.shrink(),
@@ -403,7 +418,16 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 104),
                         itemCount: timelineItems.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        separatorBuilder: (_, int index) {
+                          final currentIsAppt =
+                              timelineItems[index] is DayAppointmentItem;
+                          final nextIsAppt =
+                              index + 1 < timelineItems.length &&
+                              timelineItems[index + 1] is DayAppointmentItem;
+                          return SizedBox(
+                            height: (currentIsAppt && nextIsAppt) ? 4 : 10,
+                          );
+                        },
                         itemBuilder: (BuildContext context, int index) {
                           final item = timelineItems[index];
                           switch (item) {
@@ -411,9 +435,26 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                               final assignedWorker = isMultiWorker
                                   ? prefs.workerById(appointment.workerId)
                                   : null;
+                              final prevIsAppt =
+                                  index > 0 &&
+                                  timelineItems[index - 1]
+                                      is DayAppointmentItem;
+                              final nextIsAppt =
+                                  index + 1 < timelineItems.length &&
+                                  timelineItems[index + 1]
+                                      is DayAppointmentItem;
+                              final cardRadius = BorderRadius.vertical(
+                                top: Radius.circular(
+                                  prevIsAppt ? 8.0 : PixelShapes.cardRadius,
+                                ),
+                                bottom: Radius.circular(
+                                  nextIsAppt ? 8.0 : PixelShapes.cardRadius,
+                                ),
+                              );
                               return AppointmentCard(
                                 appointment: appointment,
                                 worker: assignedWorker,
+                                borderRadius: cardRadius,
                                 showUnassignedBadge:
                                     isMultiWorker && assignedWorker == null,
                                 onTap: () => AppointmentFormSheet.show(
@@ -840,27 +881,24 @@ class _TomorrowRemindersBanner extends StatelessWidget {
         child: Material(
           color: hasAppointments
               ? colorScheme.tertiaryContainer
-              : colorScheme.surfaceContainerHigh,
+              : AppTheme.cardSurfaceColor(colorScheme),
           borderRadius: PixelShapes.cardBorderRadius,
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: PixelShapes.cardBorderRadius,
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 18,
+                  ExpressiveIconBadge(
+                    icon: Icons.notifications_active_outlined,
                     backgroundColor: hasAppointments
                         ? colorScheme.tertiary
                         : colorScheme.surfaceContainerHighest,
                     foregroundColor: hasAppointments
                         ? colorScheme.onTertiary
                         : colorScheme.onSurfaceVariant,
-                    child: const Icon(
-                      Icons.notifications_active_outlined,
-                      size: 18,
-                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -873,7 +911,7 @@ class _TomorrowRemindersBanner extends StatelessWidget {
                             color: hasAppointments
                                 ? colorScheme.onTertiaryContainer
                                 : colorScheme.onSurface,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         Text(
@@ -889,6 +927,26 @@ class _TomorrowRemindersBanner extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (pendingCount > 0) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.tertiary,
+                        borderRadius: PixelShapes.pillBorderRadius,
+                      ),
+                      child: Text(
+                        '$pendingCount',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onTertiary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   Icon(
                     Icons.arrow_forward_ios_rounded,
                     size: 16,
@@ -1251,32 +1309,36 @@ class _EmptyDayView extends StatelessWidget {
         Card(
           color: isNonWorking
               ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.65)
-              : null,
+              : AppTheme.cardSurfaceColor(colorScheme),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(28)),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
-                CircleAvatar(
-                  radius: 28,
+                ExpressiveIconBadge(
+                  icon: isNonWorking
+                      ? Icons.beach_access_rounded
+                      : Icons.event_note_rounded,
                   backgroundColor: isNonWorking
                       ? colorScheme.surfaceContainerHighest
                       : colorScheme.primaryContainer,
                   foregroundColor: isNonWorking
                       ? colorScheme.onSurfaceVariant
                       : colorScheme.onPrimaryContainer,
-                  child: Icon(
-                    isNonWorking
-                        ? Icons.beach_access_rounded
-                        : Icons.event_note_rounded,
-                    size: 28,
-                  ),
+                  size: 64,
+                  iconSize: 30,
+                  borderRadius: const BorderRadius.all(Radius.circular(22)),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Text(
                   isNonWorking
                       ? l10n.nonWorkingBannerTitle(nonWorkingPeriod!.label)
                       : l10n.freeDayTitle,
-                  style: theme.textTheme.titleLarge,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 6),
@@ -1289,8 +1351,8 @@ class _EmptyDayView extends StatelessWidget {
                   style: theme.textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 16),
-                FilledButton.tonalIcon(
+                const SizedBox(height: 18),
+                FilledButton.icon(
                   onPressed: onCreateTap,
                   icon: const Icon(Icons.add_rounded),
                   label: Text(l10n.scheduleFirstAppointment),

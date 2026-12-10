@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/appointments/presentation/screens/agenda_screen.dart';
 import 'package:nudge/features/appointments/presentation/screens/archive_screen.dart';
 import 'package:nudge/features/clients/presentation/screens/clients_screen.dart';
@@ -282,31 +283,59 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
             ),
             bottomNavigationBar: useRail
                 ? null
-                : NavigationBar(
-                    selectedIndex: _selectedIndex,
-                    onDestinationSelected: _switchToTab,
-                    destinations: <NavigationDestination>[
-                      NavigationDestination(
-                        icon: const Icon(Icons.calendar_month_outlined),
-                        selectedIcon: const Icon(Icons.calendar_month_rounded),
-                        label: l10n.navAgenda,
+                : SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+                      child: Material(
+                        elevation: 3,
+                        shadowColor: colorScheme.shadow.withValues(alpha: 0.16),
+                        surfaceTintColor: Colors.transparent,
+                        color: colorScheme.brightness == Brightness.dark
+                            ? colorScheme.surfaceContainerHigh
+                            : colorScheme.surfaceContainerLowest,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: PixelShapes.floatingDockBorderRadius,
+                          side: BorderSide(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.25,
+                            ),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: NavigationBar(
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          height: 70,
+                          selectedIndex: _selectedIndex,
+                          onDestinationSelected: _switchToTab,
+                          destinations: <NavigationDestination>[
+                            NavigationDestination(
+                              icon: const Icon(Icons.calendar_month_outlined),
+                              selectedIcon: const Icon(
+                                Icons.calendar_month_rounded,
+                              ),
+                              label: l10n.navAgenda,
+                            ),
+                            NavigationDestination(
+                              icon: const Icon(Icons.history_outlined),
+                              selectedIcon: const Icon(Icons.history_rounded),
+                              label: l10n.navArchive,
+                            ),
+                            NavigationDestination(
+                              icon: const Icon(Icons.people_outline_rounded),
+                              selectedIcon: const Icon(Icons.people_rounded),
+                              label: clientsLabel,
+                            ),
+                            NavigationDestination(
+                              icon: const Icon(Icons.tune_outlined),
+                              selectedIcon: const Icon(Icons.tune_rounded),
+                              label: l10n.navSettings,
+                            ),
+                          ],
+                        ),
                       ),
-                      NavigationDestination(
-                        icon: const Icon(Icons.history_outlined),
-                        selectedIcon: const Icon(Icons.history_rounded),
-                        label: l10n.navArchive,
-                      ),
-                      NavigationDestination(
-                        icon: const Icon(Icons.people_outline_rounded),
-                        selectedIcon: const Icon(Icons.people_rounded),
-                        label: clientsLabel,
-                      ),
-                      NavigationDestination(
-                        icon: const Icon(Icons.tune_outlined),
-                        selectedIcon: const Icon(Icons.tune_rounded),
-                        label: l10n.navSettings,
-                      ),
-                    ],
+                    ),
                   ),
           );
         },

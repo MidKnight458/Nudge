@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
@@ -20,6 +21,7 @@ class AppointmentCard extends StatelessWidget {
     this.onUnconfirmTap,
     this.worker,
     this.showUnassignedBadge = false,
+    this.borderRadius,
   });
 
   final AppointmentEntity appointment;
@@ -28,6 +30,7 @@ class AppointmentCard extends StatelessWidget {
   final VoidCallback? onUnconfirmTap;
   final WorkerProfile? worker;
   final bool showUnassignedBadge;
+  final BorderRadius? borderRadius;
 
   /// Marks [appointment] as unconfirmed and presents a reversible SnackBar.
   static Future<void> unconfirmWithUndo(
@@ -63,10 +66,14 @@ class AppointmentCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final hasPhone = appointment.hasValidWhatsAppPhone;
+    final effectiveRadius = borderRadius ?? PixelShapes.cardBorderRadius;
 
-    return Card(
+    return Material(
+      color: AppTheme.cardSurfaceColor(colorScheme),
+      borderRadius: effectiveRadius,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: PixelShapes.cardBorderRadius,
+        borderRadius: effectiveRadius,
         onTap: () {
           HapticFeedback.lightImpact();
           onTap();
@@ -115,6 +122,9 @@ class AppointmentCard extends StatelessWidget {
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colorScheme.onPrimaryContainer,
                               fontWeight: FontWeight.w700,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),
@@ -243,7 +253,7 @@ class AppointmentCard extends StatelessWidget {
                     Text(
                       appointment.title,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -284,22 +294,43 @@ class AppointmentCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: hasPhone
-                    ? l10n.sendWhatsAppTooltip
-                    : l10n.addPhoneForWhatsAppTooltip,
-                onPressed: hasPhone
-                    ? () {
-                        HapticFeedback.lightImpact();
-                        onWhatsAppTap();
-                      }
-                    : null,
-                icon: Icon(
-                  appointment.reminderSent
-                      ? Icons.mark_chat_read_outlined
-                      : Icons.chat_bubble_outline_rounded,
+              if (appointment.reminderSent)
+                IconButton.filledTonal(
+                  style: IconButton.styleFrom(
+                    backgroundColor: colorScheme.tertiaryContainer,
+                    foregroundColor: colorScheme.onTertiaryContainer,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: PixelShapes.squircleIconBorderRadius,
+                    ),
+                  ),
+                  tooltip: hasPhone
+                      ? l10n.sendWhatsAppTooltip
+                      : l10n.addPhoneForWhatsAppTooltip,
+                  onPressed: hasPhone
+                      ? () {
+                          HapticFeedback.lightImpact();
+                          onWhatsAppTap();
+                        }
+                      : null,
+                  icon: const Icon(Icons.mark_chat_read_outlined),
+                )
+              else
+                IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: colorScheme.primaryContainer,
+                    foregroundColor: colorScheme.onPrimaryContainer,
+                  ),
+                  tooltip: hasPhone
+                      ? l10n.sendWhatsAppTooltip
+                      : l10n.addPhoneForWhatsAppTooltip,
+                  onPressed: hasPhone
+                      ? () {
+                          HapticFeedback.lightImpact();
+                          onWhatsAppTap();
+                        }
+                      : null,
+                  icon: const Icon(Icons.chat_bubble_outline_rounded),
                 ),
-              ),
             ],
           ),
         ),

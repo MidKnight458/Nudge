@@ -10,6 +10,8 @@ import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
+import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/appointments/domain/archive_filter.dart';
 import 'package:nudge/features/appointments/domain/day_timeline.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
@@ -34,7 +36,7 @@ void main() {
   }
 
   group('AppTheme Material 3 Expressive configuration', () {
-    test('enables M3 Expressive variants, 2024 indicators, and navigation themes for light and dark', () {
+    test('enables M3 Expressive variants, tonal hierarchy, morphing shapes, and switch icons for light and dark', () {
       for (final brightness in Brightness.values) {
         final theme = AppTheme.buildTheme(brightness: brightness);
 
@@ -48,12 +50,123 @@ void main() {
         expect(theme.progressIndicatorTheme.year2023, isFalse);
         // ignore: deprecated_member_use
         expect(theme.sliderTheme.year2023, isFalse);
+        expect(theme.scaffoldBackgroundColor, isNot(theme.cardTheme.color));
+        expect(
+          theme.switchTheme.thumbIcon?.resolve(<WidgetState>{
+            WidgetState.selected,
+          }),
+          isA<Icon>().having((Icon i) => i.icon, 'icon', Icons.check_rounded),
+        );
+        expect(
+          theme.switchTheme.thumbIcon?.resolve(<WidgetState>{}),
+          isA<Icon>().having((Icon i) => i.icon, 'icon', Icons.close_rounded),
+        );
+        expect(
+          theme.filledButtonTheme.style?.shape?.resolve(<WidgetState>{}),
+          isA<StadiumBorder>(),
+        );
+        expect(
+          theme.filledButtonTheme.style?.shape?.resolve(<WidgetState>{
+            WidgetState.pressed,
+          }),
+          isA<RoundedRectangleBorder>(),
+        );
         expect(theme.navigationBarTheme.indicatorColor, isNotNull);
         expect(theme.navigationRailTheme.useIndicator, isTrue);
         expect(theme.navigationRailTheme.indicatorColor, isNotNull);
         expect(theme.segmentedButtonTheme.style, isNotNull);
       }
     });
+
+    test(
+      'PixelShapes.segmentedItemRadius produces Android 16 grouped corners',
+      () {
+        expect(
+          PixelShapes.segmentedItemRadius(0, 1),
+          PixelShapes.cardBorderRadius,
+        );
+        expect(
+          PixelShapes.segmentedItemRadius(0, 3),
+          const BorderRadius.vertical(
+            top: Radius.circular(PixelShapes.cardRadius),
+            bottom: Radius.circular(PixelShapes.groupedInnerRadius),
+          ),
+        );
+        expect(
+          PixelShapes.segmentedItemRadius(1, 3),
+          const BorderRadius.all(
+            Radius.circular(PixelShapes.groupedInnerRadius),
+          ),
+        );
+        expect(
+          PixelShapes.segmentedItemRadius(2, 3),
+          const BorderRadius.vertical(
+            top: Radius.circular(PixelShapes.groupedInnerRadius),
+            bottom: Radius.circular(PixelShapes.cardRadius),
+          ),
+        );
+      },
+    );
+  });
+
+  group('ExpressiveGroupedSection & ExpressiveSpringScale', () {
+    testWidgets(
+      'pumps and settles across pulseKey updates and reduced motion',
+      (WidgetTester tester) async {
+        var selected = false;
+        var disableAnimations = false;
+
+        Widget buildSubject(StateSetter setState) {
+          return MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.light),
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: disableAnimations),
+              child: Scaffold(
+                body: Column(
+                  children: [
+                    ExpressiveGroupedSection(
+                      children: [
+                        ListTile(
+                          leading: const ExpressiveIconBadge(
+                            icon: Icons.event_rounded,
+                            backgroundColor: Colors.blue,
+                            foregroundColor: Colors.white,
+                          ),
+                          title: const Text('First'),
+                          onTap: () => setState(() => selected = !selected),
+                        ),
+                        const ListTile(title: Text('Second')),
+                      ],
+                    ),
+                    ExpressiveSpringScale(
+                      pulseKey: selected,
+                      child: Text(selected ? 'Active' : 'Idle'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        await tester.pumpWidget(
+          StatefulBuilder(builder: (_, setState) => buildSubject(setState)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ExpressiveIconBadge), findsOneWidget);
+        expect(find.text('Idle'), findsOneWidget);
+
+        await tester.tap(find.text('First'));
+        await tester.pumpAndSettle();
+        expect(find.text('Active'), findsOneWidget);
+
+        disableAnimations = true;
+        await tester.tap(find.text('First'));
+        await tester.pumpAndSettle();
+        expect(find.text('Idle'), findsOneWidget);
+      },
+    );
   });
 
   group('ExpressiveMotion', () {
@@ -249,6 +362,26 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(DateSelectorStrip), findsOneWidget);
         expect(find.byType(AvailableSlotCard), findsOneWidget);
+
+        final dayContainers = find.descendant(
+          of: find.byType(DateSelectorStrip),
+          matching: find.byType(AnimatedContainer),
+        );
+        expect(dayContainers, findsNWidgets(7));
+        final selectedDecoration =
+            tester.widget<AnimatedContainer>(dayContainers.at(2)).decoration
+                as BoxDecoration;
+        final unselectedDecoration =
+            tester.widget<AnimatedContainer>(dayContainers.at(3)).decoration
+                as BoxDecoration;
+        expect(
+          selectedDecoration.borderRadius,
+          PixelShapes.selectedDayBorderRadius,
+        );
+        expect(
+          unselectedDecoration.borderRadius,
+          PixelShapes.unselectedDayBorderRadius,
+        );
       },
     );
 

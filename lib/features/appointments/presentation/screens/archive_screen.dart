@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/domain/archive_filter.dart';
@@ -322,11 +323,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               margin: const EdgeInsets.symmetric(horizontal: 16),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: PixelShapes.cardBorderRadius,
-                border: Border.all(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-                ),
+                color: AppTheme.cardSurfaceColor(colorScheme),
+                borderRadius: PixelShapes.pillBorderRadius,
               ),
               child: Row(
                 children: [
@@ -340,7 +338,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                       _formatPeriodTitle(l10n, _mode, _anchorDate),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
@@ -431,15 +429,26 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                               ],
                             ),
                           ),
-                          for (final appt in section.appointments) ...[
+                          for (
+                            var i = 0;
+                            i < section.appointments.length;
+                            i++
+                          ) ...[
+                            if (i > 0)
+                              const SizedBox(height: PixelShapes.groupedGap),
                             Builder(
                               builder: (BuildContext context) {
+                                final appt = section.appointments[i];
                                 final assignedWorker = isMultiWorker
                                     ? prefs.workerById(appt.workerId)
                                     : null;
                                 return AppointmentCard(
                                   appointment: appt,
                                   worker: assignedWorker,
+                                  borderRadius: PixelShapes.segmentedItemRadius(
+                                    i,
+                                    section.appointments.length,
+                                  ),
                                   showUnassignedBadge:
                                       isMultiWorker && assignedWorker == null,
                                   onTap: () => AppointmentFormSheet.show(
@@ -461,7 +470,6 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                                 );
                               },
                             ),
-                            const SizedBox(height: 10),
                           ],
                         ],
                       ),

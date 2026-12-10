@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/presentation/widgets/nudge_calendar_dialog.dart';
@@ -57,21 +59,28 @@ class DateSelectorStrip extends StatelessWidget {
               Expanded(
                 child: Text(
                   DateFormatters.formatMonthYear(selectedStart),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
               if (!isTodaySelected)
                 Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: ActionChip(
-                    label: Text(l10n.today),
-                    avatar: const Icon(Icons.today_rounded, size: 16),
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     onPressed: () {
                       HapticFeedback.lightImpact();
                       onDateSelected(today);
                     },
+                    child: Text(l10n.today),
                   ),
                 ),
               IconButton.filledTonal(
@@ -102,6 +111,9 @@ class DateSelectorStrip extends StatelessWidget {
                     final hasEvents =
                         (dotColors != null && dotColors.isNotEmpty) ||
                         markedDates.contains(day);
+                    final dayBorderRadius = isSelected
+                        ? PixelShapes.selectedDayBorderRadius
+                        : PixelShapes.unselectedDayBorderRadius;
 
                     final Color backgroundColor;
                     final Color foregroundColor;
@@ -116,141 +128,155 @@ class DateSelectorStrip extends StatelessWidget {
                               alpha: 0.72,
                             );
                       foregroundColor = colorScheme.onSurfaceVariant.withValues(
-                        alpha: isSelected ? 0.9 : 0.54,
+                        alpha: isSelected ? 0.92 : 0.56,
                       );
                       borderColor = isSelected
                           ? colorScheme.outline
-                          : colorScheme.outlineVariant.withValues(alpha: 0.55);
+                          : colorScheme.outlineVariant.withValues(alpha: 0.35);
+                    } else if (isSelected) {
+                      backgroundColor = colorScheme.primary;
+                      foregroundColor = colorScheme.onPrimary;
+                      borderColor = colorScheme.primary;
+                    } else if (isToday) {
+                      backgroundColor = colorScheme.primaryContainer;
+                      foregroundColor = colorScheme.onPrimaryContainer;
+                      borderColor = colorScheme.primary.withValues(alpha: 0.35);
                     } else {
-                      backgroundColor = isSelected
-                          ? colorScheme.primaryContainer
-                          : (isToday
-                                ? colorScheme.surfaceContainerHigh
-                                : colorScheme.surfaceContainerLow);
-                      foregroundColor = isSelected
-                          ? colorScheme.onPrimaryContainer
-                          : (isToday
-                                ? colorScheme.primary
-                                : colorScheme.onSurface);
-                      borderColor = isSelected
-                          ? colorScheme.primary.withValues(alpha: 0.45)
-                          : colorScheme.outlineVariant.withValues(alpha: 0.4);
+                      backgroundColor = AppTheme.cardSurfaceColor(colorScheme);
+                      foregroundColor = colorScheme.onSurface;
+                      borderColor = colorScheme.outlineVariant.withValues(
+                        alpha: 0.28,
+                      );
                     }
 
-                    return Semantics(
-                      button: true,
-                      selected: isSelected,
-                      label: DateFormatters.formatFullDate(day),
-                      child: Material(
-                        color: backgroundColor,
-                        borderRadius: PixelShapes.cardBorderRadius,
-                        child: InkWell(
-                          borderRadius: PixelShapes.cardBorderRadius,
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            onDateSelected(day);
-                          },
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: 56,
-                              minHeight: 78,
-                            ),
-                            child: AnimatedContainer(
-                              duration: ExpressiveMotion.duration(
-                                context,
-                                ExpressiveMotion.fastDuration,
+                    return ExpressiveSpringScale(
+                      pulseKey: isSelected,
+                      startScale: 0.90,
+                      child: Semantics(
+                        button: true,
+                        selected: isSelected,
+                        label: DateFormatters.formatFullDate(day),
+                        child: Material(
+                          color: backgroundColor,
+                          borderRadius: dayBorderRadius,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            borderRadius: dayBorderRadius,
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              onDateSelected(day);
+                            },
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: 58,
+                                minHeight: 82,
                               ),
-                              curve: ExpressiveMotion.curve(
-                                context,
-                                ExpressiveMotion.spatialCurve,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: PixelShapes.cardBorderRadius,
-                                border: Border.all(
-                                  color: borderColor,
-                                  width: isSelected ? 1.5 : 1,
+                              child: AnimatedContainer(
+                                duration: ExpressiveMotion.duration(
+                                  context,
+                                  ExpressiveMotion.fastDuration,
                                 ),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    DateFormatters.formatWeekdayShort(day),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: foregroundColor.withValues(
-                                        alpha: 0.85,
-                                      ),
-                                      fontWeight: FontWeight.w600,
+                                curve: ExpressiveMotion.curve(
+                                  context,
+                                  ExpressiveMotion.spatialCurve,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: dayBorderRadius,
+                                  border: Border.all(
+                                    color: borderColor,
+                                    width: isSelected ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      DateFormatters.formatWeekdayShort(day),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: foregroundColor.withValues(
+                                              alpha: 0.88,
+                                            ),
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    DateFormatters.formatDayNumber(day),
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          color: foregroundColor,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  SizedBox(
-                                    height: 10,
-                                    child: Center(
-                                      child:
-                                          (dotColors != null &&
-                                              dotColors.isNotEmpty)
-                                          ? Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                for (
-                                                  var i = 0;
-                                                  i < dotColors.length && i < 3;
-                                                  i++
-                                                ) ...[
-                                                  if (i > 0)
-                                                    const SizedBox(width: 2),
-                                                  Container(
-                                                    width: 5.5,
-                                                    height: 5.5,
-                                                    decoration: BoxDecoration(
-                                                      shape: BoxShape.circle,
-                                                      color: dotColors[i],
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      DateFormatters.formatDayNumber(day),
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            color: foregroundColor,
+                                            fontWeight: FontWeight.w800,
+                                            fontFeatures: const <FontFeature>[
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    SizedBox(
+                                      height: 10,
+                                      child: Center(
+                                        child:
+                                            (dotColors != null &&
+                                                dotColors.isNotEmpty)
+                                            ? Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  for (
+                                                    var i = 0;
+                                                    i < dotColors.length &&
+                                                        i < 3;
+                                                    i++
+                                                  ) ...[
+                                                    if (i > 0)
+                                                      const SizedBox(width: 2),
+                                                    Container(
+                                                      width: 5.5,
+                                                      height: 5.5,
+                                                      decoration: BoxDecoration(
+                                                        shape: BoxShape.circle,
+                                                        color: isSelected
+                                                            ? colorScheme
+                                                                  .onPrimary
+                                                            : dotColors[i],
+                                                      ),
                                                     ),
-                                                  ),
+                                                  ],
                                                 ],
-                                              ],
-                                            )
-                                          : (hasEvents
-                                                ? Container(
-                                                    width: 6,
-                                                    height: 6,
-                                                    decoration: BoxDecoration(
-                                                      shape: BoxShape.circle,
-                                                      color: isSelected
-                                                          ? colorScheme.primary
-                                                          : colorScheme
-                                                                .tertiary,
-                                                    ),
-                                                  )
-                                                : (isNonWorking
-                                                      ? Icon(
-                                                          Icons
-                                                              .beach_access_rounded,
-                                                          size: 10,
-                                                          color: colorScheme
-                                                              .onSurfaceVariant
-                                                              .withValues(
-                                                                alpha: 0.48,
-                                                              ),
-                                                        )
-                                                      : null)),
+                                              )
+                                            : (hasEvents
+                                                  ? Container(
+                                                      width: 6,
+                                                      height: 6,
+                                                      decoration: BoxDecoration(
+                                                        shape: BoxShape.circle,
+                                                        color: isSelected
+                                                            ? colorScheme
+                                                                  .onPrimary
+                                                            : colorScheme
+                                                                  .tertiary,
+                                                      ),
+                                                    )
+                                                  : (isNonWorking
+                                                        ? Icon(
+                                                            Icons
+                                                                .beach_access_rounded,
+                                                            size: 10,
+                                                            color: colorScheme
+                                                                .onSurfaceVariant
+                                                                .withValues(
+                                                                  alpha: 0.48,
+                                                                ),
+                                                          )
+                                                        : null)),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),

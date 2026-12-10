@@ -2,7 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
@@ -161,7 +163,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               decoration: BoxDecoration(
-                color: colorScheme.surface,
+                color: AppTheme.cardSurfaceColor(colorScheme),
                 border: Border(
                   top: BorderSide(
                     color: colorScheme.outlineVariant.withValues(alpha: 0.4),
@@ -279,34 +281,34 @@ class _WelcomeStepPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        _FeatureHighlightTile(
-          icon: Icons.calendar_month_rounded,
-          title: l10n.onboardingFeatureAgendaTitle,
-          subtitle: l10n.onboardingFeatureAgendaBody,
-        ),
-        const SizedBox(height: 10),
-        _FeatureHighlightTile(
-          icon: Icons.beach_access_rounded,
-          title: l10n.onboardingFeatureVacationsTitle,
-          subtitle: l10n.onboardingFeatureVacationsBody,
-        ),
-        const SizedBox(height: 10),
-        _FeatureHighlightTile(
-          icon: Icons.chat_bubble_outline_rounded,
-          title: l10n.onboardingFeatureWhatsAppTitle,
-          subtitle: l10n.onboardingFeatureWhatsAppBody,
-        ),
-        const SizedBox(height: 10),
-        _FeatureHighlightTile(
-          icon: Icons.groups_outlined,
-          title: l10n.onboardingFeatureWorkersTitle,
-          subtitle: l10n.onboardingFeatureWorkersBody,
-        ),
-        const SizedBox(height: 10),
-        _FeatureHighlightTile(
-          icon: Icons.cloud_sync_outlined,
-          title: l10n.onboardingFeatureSyncTitle,
-          subtitle: l10n.onboardingFeatureSyncBody,
+        ExpressiveGroupedSection(
+          children: [
+            _FeatureHighlightTile(
+              icon: Icons.calendar_month_rounded,
+              title: l10n.onboardingFeatureAgendaTitle,
+              subtitle: l10n.onboardingFeatureAgendaBody,
+            ),
+            _FeatureHighlightTile(
+              icon: Icons.beach_access_rounded,
+              title: l10n.onboardingFeatureVacationsTitle,
+              subtitle: l10n.onboardingFeatureVacationsBody,
+            ),
+            _FeatureHighlightTile(
+              icon: Icons.chat_bubble_outline_rounded,
+              title: l10n.onboardingFeatureWhatsAppTitle,
+              subtitle: l10n.onboardingFeatureWhatsAppBody,
+            ),
+            _FeatureHighlightTile(
+              icon: Icons.groups_outlined,
+              title: l10n.onboardingFeatureWorkersTitle,
+              subtitle: l10n.onboardingFeatureWorkersBody,
+            ),
+            _FeatureHighlightTile(
+              icon: Icons.cloud_sync_outlined,
+              title: l10n.onboardingFeatureSyncTitle,
+              subtitle: l10n.onboardingFeatureSyncBody,
+            ),
+          ],
         ),
       ],
     );
@@ -329,41 +331,38 @@ class _FeatureHighlightTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: colorScheme.primaryContainer,
-              foregroundColor: colorScheme.onPrimaryContainer,
-              child: Icon(icon, size: 20),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExpressiveIconBadge(
+            icon: icon,
+            backgroundColor: colorScheme.primaryContainer,
+            foregroundColor: colorScheme.onPrimaryContainer,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

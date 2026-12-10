@@ -25,6 +25,18 @@ abstract final class AppTheme {
     );
   }
 
+  /// High-contrast surface for lifted cards and grouped tiles.
+  static Color cardSurfaceColor(ColorScheme colorScheme) =>
+      colorScheme.brightness == Brightness.dark
+      ? colorScheme.surfaceContainer
+      : colorScheme.surfaceContainerLowest;
+
+  /// Soft tonal background canvas contrasting against [cardSurfaceColor].
+  static Color canvasColor(ColorScheme colorScheme) =>
+      colorScheme.brightness == Brightness.dark
+      ? colorScheme.surface
+      : colorScheme.surfaceContainerLow;
+
   /// Creates the full Material 3 Expressive [ThemeData] for [brightness].
   static ThemeData buildTheme({
     required Brightness brightness,
@@ -45,35 +57,42 @@ abstract final class AppTheme {
       baseTheme.textTheme,
       colorScheme,
     );
+    final surfaceCard = cardSurfaceColor(colorScheme);
+    final backgroundCanvas = canvasColor(colorScheme);
+    final morphingButtonShape =
+        WidgetStateProperty.resolveWith<OutlinedBorder?>((
+          Set<WidgetState> states,
+        ) {
+          if (states.contains(WidgetState.pressed)) {
+            return const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+            );
+          }
+          return PixelShapes.pillShape;
+        });
 
     return baseTheme.copyWith(
       textTheme: textTheme,
-      scaffoldBackgroundColor: colorScheme.surface,
+      scaffoldBackgroundColor: backgroundCanvas,
       appBarTheme: AppBarThemeData(
-        backgroundColor: colorScheme.surface,
+        backgroundColor: backgroundCanvas,
         foregroundColor: colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        scrolledUnderElevation: 2,
+        scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: textTheme.headlineSmall?.copyWith(
           color: colorScheme.onSurface,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.4,
         ),
       ),
       cardTheme: CardThemeData(
-        color: colorScheme.surfaceContainerLow,
+        color: surfaceCard,
         elevation: 0,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: PixelShapes.cardBorderRadius,
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(
-              alpha: isDark ? 0.35 : 0.6,
-            ),
-          ),
-        ),
+        shape: PixelShapes.cardShape,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colorScheme.surfaceContainerLow,
@@ -94,13 +113,15 @@ abstract final class AppTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: colorScheme.primaryContainer,
-        foregroundColor: colorScheme.onPrimaryContainer,
-        elevation: 2,
-        highlightElevation: 4,
-        shape: PixelShapes.fabShape,
+        backgroundColor: colorScheme.primary,
+        foregroundColor: colorScheme.onPrimary,
+        elevation: 3,
+        highlightElevation: 5,
+        shape: const RoundedRectangleBorder(
+          borderRadius: PixelShapes.fabExpressiveBorderRadius,
+        ),
         extendedTextStyle: textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
           letterSpacing: 0.1,
         ),
       ),
@@ -108,19 +129,17 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: PixelShapes.pillShape,
           textStyle: textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
-        ),
+        ).copyWith(shape: morphingButtonShape),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: PixelShapes.pillShape,
           side: BorderSide(color: colorScheme.outlineVariant),
-        ),
+        ).copyWith(shape: morphingButtonShape),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -149,16 +168,16 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: colorScheme.surfaceContainer,
-        indicatorColor: colorScheme.secondaryContainer,
+        indicatorColor: colorScheme.primaryContainer,
         indicatorShape: PixelShapes.pillShape,
-        height: 76,
+        height: 70,
         iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>((
           Set<WidgetState> states,
         ) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
             color: selected
-                ? colorScheme.onSecondaryContainer
+                ? colorScheme.onPrimaryContainer
                 : colorScheme.onSurfaceVariant,
           );
         }),
@@ -167,9 +186,9 @@ abstract final class AppTheme {
         ) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelMedium?.copyWith(
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
             color: selected
-                ? colorScheme.onSurface
+                ? colorScheme.primary
                 : colorScheme.onSurfaceVariant,
           );
         }),
@@ -177,15 +196,13 @@ abstract final class AppTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: colorScheme.surfaceContainer,
         useIndicator: true,
-        indicatorColor: colorScheme.secondaryContainer,
+        indicatorColor: colorScheme.primaryContainer,
         indicatorShape: PixelShapes.pillShape,
-        selectedIconTheme: IconThemeData(
-          color: colorScheme.onSecondaryContainer,
-        ),
+        selectedIconTheme: IconThemeData(color: colorScheme.onPrimaryContainer),
         unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
         selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: colorScheme.onSurface,
+          fontWeight: FontWeight.w800,
+          color: colorScheme.primary,
         ),
         unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
           fontWeight: FontWeight.w600,
@@ -194,19 +211,28 @@ abstract final class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          backgroundColor: colorScheme.surfaceContainerLow,
+          backgroundColor: surfaceCard,
           foregroundColor: colorScheme.onSurfaceVariant,
-          selectedBackgroundColor: colorScheme.secondaryContainer,
-          selectedForegroundColor: colorScheme.onSecondaryContainer,
+          selectedBackgroundColor: colorScheme.primaryContainer,
+          selectedForegroundColor: colorScheme.onPrimaryContainer,
           side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+            color: colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
           shape: PixelShapes.pillShape,
           textStyle: textTheme.labelMedium?.copyWith(
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
           minimumSize: const Size(0, 44),
         ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbIcon: WidgetStateProperty.resolveWith<Icon?>((
+          Set<WidgetState> states,
+        ) {
+          return states.contains(WidgetState.selected)
+              ? const Icon(Icons.check_rounded)
+              : const Icon(Icons.close_rounded);
+        }),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: colorScheme.onSurfaceVariant,
@@ -215,9 +241,11 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        shape: PixelShapes.chipShape,
+        backgroundColor: surfaceCard,
+        selectedColor: colorScheme.primaryContainer,
+        shape: PixelShapes.pillShape,
         side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
         labelStyle: textTheme.labelMedium?.copyWith(
           fontWeight: FontWeight.w600,
@@ -279,27 +307,27 @@ abstract final class AppTheme {
   ) {
     return base.copyWith(
       displaySmall: base.displaySmall?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.4,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.5,
         color: colorScheme.onSurface,
       ),
       headlineMedium: base.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.4,
         color: colorScheme.onSurface,
       ),
       headlineSmall: base.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.2,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.3,
         color: colorScheme.onSurface,
       ),
       titleLarge: base.titleLarge?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.15,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.25,
         color: colorScheme.onSurface,
       ),
       titleMedium: base.titleMedium?.copyWith(
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: colorScheme.onSurface,
       ),
       titleSmall: base.titleSmall?.copyWith(
@@ -314,7 +342,7 @@ abstract final class AppTheme {
         color: colorScheme.onSurfaceVariant,
         height: 1.35,
       ),
-      labelLarge: base.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      labelLarge: base.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       labelMedium: base.labelMedium?.copyWith(fontWeight: FontWeight.w600),
     );
   }

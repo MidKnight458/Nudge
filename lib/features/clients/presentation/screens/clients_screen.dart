@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/core/utils/text_normalizer.dart';
@@ -110,7 +111,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
       appBar: AppBar(
         title: Text(pluralLabel),
         actions: [
-          IconButton(
+          IconButton.filledTonal(
             tooltip: l10n.duplicatesActionTooltip,
             onPressed: () {
               HapticFeedback.lightImpact();
@@ -122,16 +123,20 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
               child: const Icon(Icons.cleaning_services_outlined),
             ),
           ),
-          IconButton.filledTonal(
-            tooltip: l10n.syncDirectoryTooltip,
-            onPressed: syncState.isSyncing ? null : _refreshDirectory,
-            icon: syncState.isSyncing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.sync_rounded),
+          const SizedBox(width: 4),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton.filledTonal(
+              tooltip: l10n.syncDirectoryTooltip,
+              onPressed: syncState.isSyncing ? null : _refreshDirectory,
+              icon: syncState.isSyncing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync_rounded),
+            ),
           ),
         ],
       ),
@@ -393,7 +398,11 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                           104,
                         ),
                         itemCount: totalItems,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        separatorBuilder: (_, int index) => SizedBox(
+                          height: index + 1 < filtered.length
+                              ? PixelShapes.groupedGap
+                              : 10,
+                        ),
                         itemBuilder: (BuildContext context, int index) {
                           if (index >= filtered.length) {
                             final deviceIndex = index - filtered.length;
@@ -440,10 +449,17 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                           final hasNotes =
                               client.generalNotes != null &&
                               client.generalNotes!.isNotEmpty;
+                          final itemRadius = PixelShapes.segmentedItemRadius(
+                            index,
+                            filtered.length,
+                          );
 
-                          return Card(
+                          return Material(
+                            color: AppTheme.cardSurfaceColor(colorScheme),
+                            borderRadius: itemRadius,
+                            clipBehavior: Clip.antiAlias,
                             child: InkWell(
-                              borderRadius: PixelShapes.cardBorderRadius,
+                              borderRadius: itemRadius,
                               onTap: () {
                                 HapticFeedback.lightImpact();
                                 ClientDetailScreen.push(context, client.id);
@@ -452,15 +468,24 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                                 padding: const EdgeInsets.all(14),
                                 child: Row(
                                   children: [
-                                    CircleAvatar(
-                                      radius: 22,
-                                      backgroundColor:
-                                          colorScheme.primaryContainer,
-                                      foregroundColor:
-                                          colorScheme.onPrimaryContainer,
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: colorScheme.primaryContainer,
+                                        borderRadius: const BorderRadius.all(
+                                          Radius.circular(15),
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
                                       child: Text(
                                         initial,
-                                        style: theme.textTheme.titleMedium,
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              color: colorScheme
+                                                  .onPrimaryContainer,
+                                              fontWeight: FontWeight.w800,
+                                            ),
                                       ),
                                     ),
                                     const SizedBox(width: 14),
@@ -475,7 +500,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                                             overflow: TextOverflow.ellipsis,
                                             style: theme.textTheme.titleMedium
                                                 ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
+                                                  fontWeight: FontWeight.w800,
                                                 ),
                                           ),
                                           const SizedBox(height: 2),
