@@ -77,6 +77,7 @@ class AppLocalizations {
   String get pickDateTooltip => isEnglish ? 'Pick date' : 'Elegir fecha';
   String get clearSearchTooltip =>
       isEnglish ? 'Clear search' : 'Limpiar búsqueda';
+  String get dismissTooltip => isEnglish ? 'Dismiss' : 'Ocultar';
   String get readyLabel => isEnglish ? 'Ready' : 'Listo';
   String get noPhone => isEnglish ? 'No phone' : 'Sin teléfono';
   String get noValidPhone =>

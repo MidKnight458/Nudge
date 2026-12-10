@@ -70,171 +70,178 @@ class SettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          36 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          _SettingsGroupHeading(label: l10n.settingsGroupWorkspace),
-          Card(
-            child: Column(
-              children: [
-                _SettingsHubTile(
-                  icon: Icons.badge_outlined,
-                  iconBackground: colorScheme.primaryContainer,
-                  iconColor: colorScheme.onPrimaryContainer,
-                  title: l10n.contactTypeSectionTitle,
-                  subtitle: prefs.clientLabelPlural,
-                  onTap: () => SettingsSectionDetailScreen.push(
-                    context,
-                    SettingsSection.clientLabel,
-                  ),
-                ),
-                const Divider(indent: 72),
-                _SettingsHubTile(
-                  icon: Icons.work_outline_rounded,
-                  iconBackground: colorScheme.secondaryContainer,
-                  iconColor: colorScheme.onSecondaryContainer,
-                  title: l10n.servicesSectionTitle,
-                  subtitle: prefs.services.isEmpty
-                      ? l10n.settingsNoServicesSummary
-                      : l10n.settingsServicesCountSummary(
-                          prefs.services.length,
-                        ),
-                  onTap: () => SettingsSectionDetailScreen.push(
-                    context,
-                    SettingsSection.services,
-                  ),
-                ),
-                const Divider(indent: 72),
-                _SettingsHubTile(
-                  icon: Icons.schedule_rounded,
-                  iconBackground: colorScheme.tertiaryContainer,
-                  iconColor: colorScheme.onTertiaryContainer,
-                  title: l10n.schedulesSectionTitle,
-                  subtitle: prefs.schedule.hasConfiguredSlots
-                      ? l10n.settingsScheduleSummary(
-                          prefs.schedule.slotMinutesFromMidnight.length,
-                          prefs.schedule.defaultSlotDurationMinutes,
-                        )
-                      : l10n.settingsFreeScheduleSummary,
-                  onTap: () => SettingsSectionDetailScreen.push(
-                    context,
-                    SettingsSection.schedule,
-                  ),
-                ),
-                const Divider(indent: 72),
-                _SettingsHubTile(
-                  icon: Icons.groups_outlined,
-                  iconBackground: colorScheme.primaryContainer,
-                  iconColor: colorScheme.onPrimaryContainer,
-                  title: l10n.multiWorkerSectionTitle,
-                  subtitle: prefs.isMultiWorkerActive
-                      ? l10n.settingsMultiWorkerActiveSummary(
-                          prefs.workers.length,
-                        )
-                      : l10n.settingsSoloModeSummary,
-                  onTap: () => SettingsSectionDetailScreen.push(
-                    context,
-                    SettingsSection.workers,
-                  ),
-                ),
-                const Divider(indent: 72),
-                _SettingsHubTile(
-                  icon: Icons.beach_access_outlined,
-                  iconBackground: colorScheme.secondaryContainer,
-                  iconColor: colorScheme.onSecondaryContainer,
-                  title: l10n.nonWorkingSectionTitle,
-                  subtitle: prefs.nonWorkingPeriods.isEmpty
-                      ? l10n.settingsNoNonWorkingSummary
-                      : l10n.settingsNonWorkingCountSummary(
-                          prefs.nonWorkingPeriods.length,
-                        ),
-                  onTap: () => SettingsSectionDetailScreen.push(
-                    context,
-                    SettingsSection.nonWorkingDays,
-                  ),
-                ),
-              ],
+      body: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final horizontalPadding = PixelShapes.centeredHorizontalPadding(
+            constraints.maxWidth,
+          );
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              8,
+              horizontalPadding,
+              36 + MediaQuery.paddingOf(context).bottom,
             ),
-          ),
-          const SizedBox(height: 18),
-          _SettingsGroupHeading(label: l10n.settingsGroupIntegrations),
-          Card(
-            child: Column(
-              children: [
-                _SettingsHubTile(
-                  icon: Icons.cloud_sync_outlined,
-                  iconBackground: colorScheme.primaryContainer,
-                  iconColor: colorScheme.onPrimaryContainer,
-                  title: l10n.settingsIntegrationsTileTitle,
-                  subtitle: l10n.settingsIntegrationsTileSubtitle,
-                  onTap: () => SettingsSectionDetailScreen.push(
-                    context,
-                    SettingsSection.integrations,
-                  ),
+            children: [
+              _SettingsGroupHeading(label: l10n.settingsGroupWorkspace),
+              Card(
+                child: Column(
+                  children: [
+                    _SettingsHubTile(
+                      icon: Icons.badge_outlined,
+                      iconBackground: colorScheme.primaryContainer,
+                      iconColor: colorScheme.onPrimaryContainer,
+                      title: l10n.contactTypeSectionTitle,
+                      subtitle: prefs.clientLabelPlural,
+                      onTap: () => SettingsSectionDetailScreen.push(
+                        context,
+                        SettingsSection.clientLabel,
+                      ),
+                    ),
+                    const Divider(indent: 72),
+                    _SettingsHubTile(
+                      icon: Icons.work_outline_rounded,
+                      iconBackground: colorScheme.secondaryContainer,
+                      iconColor: colorScheme.onSecondaryContainer,
+                      title: l10n.servicesSectionTitle,
+                      subtitle: prefs.services.isEmpty
+                          ? l10n.settingsNoServicesSummary
+                          : l10n.settingsServicesCountSummary(
+                              prefs.services.length,
+                            ),
+                      onTap: () => SettingsSectionDetailScreen.push(
+                        context,
+                        SettingsSection.services,
+                      ),
+                    ),
+                    const Divider(indent: 72),
+                    _SettingsHubTile(
+                      icon: Icons.schedule_rounded,
+                      iconBackground: colorScheme.tertiaryContainer,
+                      iconColor: colorScheme.onTertiaryContainer,
+                      title: l10n.schedulesSectionTitle,
+                      subtitle: prefs.schedule.hasConfiguredSlots
+                          ? l10n.settingsScheduleSummary(
+                              prefs.schedule.slotMinutesFromMidnight.length,
+                              prefs.schedule.defaultSlotDurationMinutes,
+                            )
+                          : l10n.settingsFreeScheduleSummary,
+                      onTap: () => SettingsSectionDetailScreen.push(
+                        context,
+                        SettingsSection.schedule,
+                      ),
+                    ),
+                    const Divider(indent: 72),
+                    _SettingsHubTile(
+                      icon: Icons.groups_outlined,
+                      iconBackground: colorScheme.primaryContainer,
+                      iconColor: colorScheme.onPrimaryContainer,
+                      title: l10n.multiWorkerSectionTitle,
+                      subtitle: prefs.isMultiWorkerActive
+                          ? l10n.settingsMultiWorkerActiveSummary(
+                              prefs.workers.length,
+                            )
+                          : l10n.settingsSoloModeSummary,
+                      onTap: () => SettingsSectionDetailScreen.push(
+                        context,
+                        SettingsSection.workers,
+                      ),
+                    ),
+                    const Divider(indent: 72),
+                    _SettingsHubTile(
+                      icon: Icons.beach_access_outlined,
+                      iconBackground: colorScheme.secondaryContainer,
+                      iconColor: colorScheme.onSecondaryContainer,
+                      title: l10n.nonWorkingSectionTitle,
+                      subtitle: prefs.nonWorkingPeriods.isEmpty
+                          ? l10n.settingsNoNonWorkingSummary
+                          : l10n.settingsNonWorkingCountSummary(
+                              prefs.nonWorkingPeriods.length,
+                            ),
+                      onTap: () => SettingsSectionDetailScreen.push(
+                        context,
+                        SettingsSection.nonWorkingDays,
+                      ),
+                    ),
+                  ],
                 ),
-                const Divider(indent: 72),
-                _SettingsHubTile(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  iconBackground: colorScheme.tertiaryContainer,
-                  iconColor: colorScheme.onTertiaryContainer,
-                  title: l10n.responseTemplateTitle,
-                  subtitle: l10n.responseTemplateCardSubtitle,
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    TemplateEditorSheet.show(context);
-                  },
+              ),
+              const SizedBox(height: 18),
+              _SettingsGroupHeading(label: l10n.settingsGroupIntegrations),
+              Card(
+                child: Column(
+                  children: [
+                    _SettingsHubTile(
+                      icon: Icons.cloud_sync_outlined,
+                      iconBackground: colorScheme.primaryContainer,
+                      iconColor: colorScheme.onPrimaryContainer,
+                      title: l10n.settingsIntegrationsTileTitle,
+                      subtitle: l10n.settingsIntegrationsTileSubtitle,
+                      onTap: () => SettingsSectionDetailScreen.push(
+                        context,
+                        SettingsSection.integrations,
+                      ),
+                    ),
+                    const Divider(indent: 72),
+                    _SettingsHubTile(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      iconBackground: colorScheme.tertiaryContainer,
+                      iconColor: colorScheme.onTertiaryContainer,
+                      title: l10n.responseTemplateTitle,
+                      subtitle: l10n.responseTemplateCardSubtitle,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        TemplateEditorSheet.show(context);
+                      },
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          _SettingsGroupHeading(label: l10n.settingsGroupApp),
-          Card(
-            child: Column(
-              children: [
-                _SettingsHubTile(
-                  icon: Icons.system_update_outlined,
-                  iconBackground: availableUpdate != null
-                      ? colorScheme.tertiaryContainer
-                      : colorScheme.surfaceContainerHighest,
-                  iconColor: availableUpdate != null
-                      ? colorScheme.onTertiaryContainer
-                      : colorScheme.onSurfaceVariant,
-                  title: l10n.appUpdatesSectionTitle,
-                  subtitle: availableUpdate != null
-                      ? l10n.settingsUpdateAvailableSummary(
-                          availableUpdate.version.display,
-                        )
-                      : l10n.currentVersionLabel(
-                          updateState.installedVersion.display,
-                        ),
-                  trailingBadge: availableUpdate?.version.display,
-                  onTap: () => SettingsSectionDetailScreen.push(
-                    context,
-                    SettingsSection.updates,
-                  ),
+              ),
+              const SizedBox(height: 18),
+              _SettingsGroupHeading(label: l10n.settingsGroupApp),
+              Card(
+                child: Column(
+                  children: [
+                    _SettingsHubTile(
+                      icon: Icons.system_update_outlined,
+                      iconBackground: availableUpdate != null
+                          ? colorScheme.tertiaryContainer
+                          : colorScheme.surfaceContainerHighest,
+                      iconColor: availableUpdate != null
+                          ? colorScheme.onTertiaryContainer
+                          : colorScheme.onSurfaceVariant,
+                      title: l10n.appUpdatesSectionTitle,
+                      subtitle: availableUpdate != null
+                          ? l10n.settingsUpdateAvailableSummary(
+                              availableUpdate.version.display,
+                            )
+                          : l10n.currentVersionLabel(
+                              updateState.installedVersion.display,
+                            ),
+                      trailingBadge: availableUpdate?.version.display,
+                      onTap: () => SettingsSectionDetailScreen.push(
+                        context,
+                        SettingsSection.updates,
+                      ),
+                    ),
+                    const Divider(indent: 72),
+                    _SettingsHubTile(
+                      icon: Icons.auto_awesome_outlined,
+                      iconBackground: colorScheme.secondaryContainer,
+                      iconColor: colorScheme.onSecondaryContainer,
+                      title: l10n.replayOnboardingTitle,
+                      subtitle: l10n.replayOnboardingSubtitle,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        OnboardingScreen.pushReplay(context);
+                      },
+                    ),
+                  ],
                 ),
-                const Divider(indent: 72),
-                _SettingsHubTile(
-                  icon: Icons.auto_awesome_outlined,
-                  iconBackground: colorScheme.secondaryContainer,
-                  iconColor: colorScheme.onSecondaryContainer,
-                  title: l10n.replayOnboardingTitle,
-                  subtitle: l10n.replayOnboardingSubtitle,
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    OnboardingScreen.pushReplay(context);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -470,14 +477,21 @@ class _SettingsSectionDetailScreenState
 
     return Scaffold(
       appBar: AppBar(title: Text(_titleForSection(l10n))),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          36 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [_buildBody(l10n, prefs)],
+      body: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final horizontalPadding = PixelShapes.centeredHorizontalPadding(
+            constraints.maxWidth,
+          );
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              8,
+              horizontalPadding,
+              36 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [_buildBody(l10n, prefs)],
+          );
+        },
       ),
     );
   }

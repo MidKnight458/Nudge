@@ -166,14 +166,12 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 10),
-                                ClipRRect(
+                                LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 8,
                                   borderRadius: PixelShapes.pillBorderRadius,
-                                  child: LinearProgressIndicator(
-                                    value: progress,
-                                    minHeight: 8,
-                                    backgroundColor: colorScheme.surface
-                                        .withValues(alpha: 0.5),
-                                  ),
+                                  backgroundColor: colorScheme.surface
+                                      .withValues(alpha: 0.5),
                                 ),
                               ],
                             ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/features/appointments/presentation/screens/agenda_screen.dart';
 import 'package:nudge/features/appointments/presentation/screens/archive_screen.dart';
 import 'package:nudge/features/clients/presentation/screens/clients_screen.dart';
@@ -130,6 +131,92 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
         _backGestureActive && _backPreviewProgress > 0 && _selectedIndex != 0;
     final t = previewActive ? _backPreviewProgress.clamp(0.0, 1.0) : 0.0;
     final swipeDirection = _backSwipeEdge == SwipeEdge.left ? 1.0 : -1.0;
+    final reducedMotion = ExpressiveMotion.isReduced(context);
+
+    final contentStack = Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < tabs.length; i++)
+          if (i == 0)
+            Offstage(
+              offstage: _selectedIndex != 0 && !previewActive,
+              child: TickerMode(
+                enabled: _selectedIndex == 0,
+                child: Transform.scale(
+                  scale: (_selectedIndex == 0 || reducedMotion)
+                      ? 1.0
+                      : (0.96 + 0.04 * t),
+                  child: Opacity(
+                    opacity: _selectedIndex == 0 ? 1.0 : (0.72 + 0.28 * t),
+                    child: tabs[0],
+                  ),
+                ),
+              ),
+            )
+          else
+            Offstage(
+              offstage: _selectedIndex != i,
+              child: TickerMode(
+                enabled: _selectedIndex == i,
+                child: Transform.translate(
+                  offset:
+                      (_selectedIndex == i && previewActive && !reducedMotion)
+                      ? Offset(swipeDirection * 28.0 * t, 0)
+                      : Offset.zero,
+                  child: Transform.scale(
+                    scale:
+                        (_selectedIndex == i && previewActive && !reducedMotion)
+                        ? (1.0 - 0.12 * t)
+                        : 1.0,
+                    child: Opacity(
+                      opacity:
+                          (_selectedIndex == i &&
+                              previewActive &&
+                              reducedMotion)
+                          ? (1.0 - 0.35 * t)
+                          : 1.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            (_selectedIndex == i &&
+                                    previewActive &&
+                                    !reducedMotion)
+                                ? 28.0 * t
+                                : 0.0,
+                          ),
+                          boxShadow:
+                              (_selectedIndex == i &&
+                                  previewActive &&
+                                  !reducedMotion)
+                              ? <BoxShadow>[
+                                  BoxShadow(
+                                    color: colorScheme.shadow.withValues(
+                                      alpha: 0.22 * t,
+                                    ),
+                                    blurRadius: 24.0,
+                                    spreadRadius: 2.0,
+                                  ),
+                                ]
+                              : const <BoxShadow>[],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            (_selectedIndex == i &&
+                                    previewActive &&
+                                    !reducedMotion)
+                                ? 28.0 * t
+                                : 0.0,
+                          ),
+                          child: tabs[i],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      ],
+    );
 
     return PopScope(
       canPop: _selectedIndex == 0,
@@ -144,98 +231,85 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
           _selectedIndex = 0;
         });
       },
-      child: Scaffold(
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            for (var i = 0; i < tabs.length; i++)
-              if (i == 0)
-                Offstage(
-                  offstage: _selectedIndex != 0 && !previewActive,
-                  child: TickerMode(
-                    enabled: _selectedIndex == 0,
-                    child: Transform.scale(
-                      scale: _selectedIndex == 0 ? 1.0 : (0.96 + 0.04 * t),
-                      child: Opacity(
-                        opacity: _selectedIndex == 0 ? 1.0 : (0.72 + 0.28 * t),
-                        child: tabs[0],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                Offstage(
-                  offstage: _selectedIndex != i,
-                  child: TickerMode(
-                    enabled: _selectedIndex == i,
-                    child: Transform.translate(
-                      offset: (_selectedIndex == i && previewActive)
-                          ? Offset(swipeDirection * 28.0 * t, 0)
-                          : Offset.zero,
-                      child: Transform.scale(
-                        scale: (_selectedIndex == i && previewActive)
-                            ? (1.0 - 0.12 * t)
-                            : 1.0,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              (_selectedIndex == i && previewActive)
-                                  ? 28.0 * t
-                                  : 0.0,
-                            ),
-                            boxShadow: (_selectedIndex == i && previewActive)
-                                ? <BoxShadow>[
-                                    BoxShadow(
-                                      color: colorScheme.shadow.withValues(
-                                        alpha: 0.22 * t,
-                                      ),
-                                      blurRadius: 24.0,
-                                      spreadRadius: 2.0,
-                                    ),
-                                  ]
-                                : const <BoxShadow>[],
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final useRail = constraints.maxWidth >= 600;
+          final extendedRail = constraints.maxWidth >= 840;
+
+          return Scaffold(
+            body: Row(
+              children: [
+                if (useRail) ...[
+                  SafeArea(
+                    right: false,
+                    child: NavigationRail(
+                      selectedIndex: _selectedIndex,
+                      onDestinationSelected: _switchToTab,
+                      extended: extendedRail,
+                      labelType: extendedRail
+                          ? NavigationRailLabelType.none
+                          : NavigationRailLabelType.all,
+                      destinations: <NavigationRailDestination>[
+                        NavigationRailDestination(
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          selectedIcon: const Icon(
+                            Icons.calendar_month_rounded,
                           ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(
-                              (_selectedIndex == i && previewActive)
-                                  ? 28.0 * t
-                                  : 0.0,
-                            ),
-                            child: tabs[i],
-                          ),
+                          label: Text(l10n.navAgenda),
                         ),
-                      ),
+                        NavigationRailDestination(
+                          icon: const Icon(Icons.history_outlined),
+                          selectedIcon: const Icon(Icons.history_rounded),
+                          label: Text(l10n.navArchive),
+                        ),
+                        NavigationRailDestination(
+                          icon: const Icon(Icons.people_outline_rounded),
+                          selectedIcon: const Icon(Icons.people_rounded),
+                          label: Text(clientsLabel),
+                        ),
+                        NavigationRailDestination(
+                          icon: const Icon(Icons.tune_outlined),
+                          selectedIcon: const Icon(Icons.tune_rounded),
+                          label: Text(l10n.navSettings),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-          ],
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: _switchToTab,
-          destinations: <NavigationDestination>[
-            NavigationDestination(
-              icon: const Icon(Icons.calendar_month_outlined),
-              selectedIcon: const Icon(Icons.calendar_month_rounded),
-              label: l10n.navAgenda,
+                  const VerticalDivider(width: 1),
+                ],
+                Expanded(child: contentStack),
+              ],
             ),
-            NavigationDestination(
-              icon: const Icon(Icons.history_outlined),
-              selectedIcon: const Icon(Icons.history_rounded),
-              label: l10n.navArchive,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.people_outline_rounded),
-              selectedIcon: const Icon(Icons.people_rounded),
-              label: clientsLabel,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.tune_outlined),
-              selectedIcon: const Icon(Icons.tune_rounded),
-              label: l10n.navSettings,
-            ),
-          ],
-        ),
+            bottomNavigationBar: useRail
+                ? null
+                : NavigationBar(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: _switchToTab,
+                    destinations: <NavigationDestination>[
+                      NavigationDestination(
+                        icon: const Icon(Icons.calendar_month_outlined),
+                        selectedIcon: const Icon(Icons.calendar_month_rounded),
+                        label: l10n.navAgenda,
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.history_outlined),
+                        selectedIcon: const Icon(Icons.history_rounded),
+                        label: l10n.navArchive,
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.people_outline_rounded),
+                        selectedIcon: const Icon(Icons.people_rounded),
+                        label: clientsLabel,
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.tune_outlined),
+                        selectedIcon: const Icon(Icons.tune_rounded),
+                        label: l10n.navSettings,
+                      ),
+                    ],
+                  ),
+          );
+        },
       ),
     );
   }

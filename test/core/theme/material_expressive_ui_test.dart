@@ -1,0 +1,321 @@
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nudge/app_shell.dart';
+import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
+import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/features/appointments/domain/archive_filter.dart';
+import 'package:nudge/features/appointments/domain/day_timeline.dart';
+import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
+import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
+import 'package:nudge/features/appointments/presentation/screens/archive_screen.dart';
+import 'package:nudge/features/appointments/presentation/widgets/available_slot_card.dart';
+import 'package:nudge/features/appointments/presentation/widgets/date_selector_strip.dart';
+import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
+
+void main() {
+  void mockPlatformHaptics() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          SystemChannels.platform,
+          (MethodCall _) async => null,
+        );
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+  }
+
+  group('AppTheme Material 3 Expressive configuration', () {
+    test('enables M3 Expressive variants, 2024 indicators, and navigation themes for light and dark', () {
+      for (final brightness in Brightness.values) {
+        final theme = AppTheme.buildTheme(brightness: brightness);
+
+        expect(theme.useMaterial3, isTrue);
+        expect(theme.iconButtonTheme.variant, StyleVariant.material3Expressive);
+        expect(
+          theme.elevatedButtonTheme.variant,
+          StyleVariant.material3Expressive,
+        );
+        // ignore: deprecated_member_use
+        expect(theme.progressIndicatorTheme.year2023, isFalse);
+        // ignore: deprecated_member_use
+        expect(theme.sliderTheme.year2023, isFalse);
+        expect(theme.navigationBarTheme.indicatorColor, isNotNull);
+        expect(theme.navigationRailTheme.useIndicator, isTrue);
+        expect(theme.navigationRailTheme.indicatorColor, isNotNull);
+        expect(theme.segmentedButtonTheme.style, isNotNull);
+      }
+    });
+  });
+
+  group('ExpressiveMotion', () {
+    testWidgets('honors MediaQuery.disableAnimations for duration and curve', (
+      WidgetTester tester,
+    ) async {
+      late bool reducedWhenTrue;
+      late Duration durationWhenTrue;
+      late Curve curveWhenTrue;
+      late bool reducedWhenFalse;
+      late Duration durationWhenFalse;
+      late Curve curveWhenFalse;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              MediaQuery(
+                data: const MediaQueryData(disableAnimations: true),
+                child: Builder(
+                  builder: (BuildContext context) {
+                    reducedWhenTrue = ExpressiveMotion.isReduced(context);
+                    durationWhenTrue = ExpressiveMotion.duration(context);
+                    curveWhenTrue = ExpressiveMotion.curve(context);
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+              MediaQuery(
+                data: const MediaQueryData(disableAnimations: false),
+                child: Builder(
+                  builder: (BuildContext context) {
+                    reducedWhenFalse = ExpressiveMotion.isReduced(context);
+                    durationWhenFalse = ExpressiveMotion.duration(context);
+                    curveWhenFalse = ExpressiveMotion.curve(context);
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(reducedWhenTrue, isTrue);
+      expect(durationWhenTrue, Duration.zero);
+      expect(curveWhenTrue, Curves.linear);
+
+      expect(reducedWhenFalse, isFalse);
+      expect(durationWhenFalse, ExpressiveMotion.standardDuration);
+      expect(curveWhenFalse, ExpressiveMotion.spatialCurve);
+    });
+  });
+
+  group('HomeShellScreen adaptive navigation', () {
+    Widget buildShell(AppPreferencesEntity prefs, List<Widget> tabs) {
+      return ProviderScope(
+        overrides: [
+          appPreferencesProvider.overrideWith(
+            (Ref ref) => Stream<AppPreferencesEntity>.value(prefs),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: HomeShellScreen(tabsOverride: tabs),
+        ),
+      );
+    }
+
+    testWidgets(
+      'uses NavigationBar on compact width and NavigationRail on medium/expanded widths',
+      (WidgetTester tester) async {
+        mockPlatformHaptics();
+        final prefs = AppPreferencesEntity(updatedAt: DateTime.utc(2026));
+        final tabs = <Widget>[
+          const Center(child: Text('TabAgenda')),
+          const Center(child: Text('TabArchive')),
+          const Center(child: Text('TabClients')),
+          const Center(child: Text('TabSettings')),
+        ];
+
+        // Compact (412x915) -> bottom NavigationBar
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(buildShell(prefs, tabs));
+        await tester.pumpAndSettle();
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.byType(NavigationRail), findsNothing);
+
+        // Medium (700x900) -> compact NavigationRail
+        tester.view.physicalSize = const Size(700, 900);
+        await tester.pumpAndSettle();
+        expect(find.byType(NavigationBar), findsNothing);
+        final mediumRail = tester.widget<NavigationRail>(
+          find.byType(NavigationRail),
+        );
+        expect(mediumRail.extended, isFalse);
+
+        // Expanded (1024x900) -> extended NavigationRail + tab switch + system back
+        tester.view.physicalSize = const Size(1024, 900);
+        await tester.pumpAndSettle();
+        final expandedRail = tester.widget<NavigationRail>(
+          find.byType(NavigationRail),
+        );
+        expect(expandedRail.extended, isTrue);
+
+        await tester.tap(find.text('Archive'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<NavigationRail>(find.byType(NavigationRail))
+              .selectedIndex,
+          1,
+        );
+
+        final didPop = await Navigator.of(
+          tester.element(find.text('TabArchive')),
+        ).maybePop();
+        await tester.pumpAndSettle();
+        expect(didPop, isTrue);
+        expect(
+          tester
+              .widget<NavigationRail>(find.byType(NavigationRail))
+              .selectedIndex,
+          0,
+        );
+      },
+    );
+  });
+
+  group('Accessibility text scaling, semantics & SegmentedButton', () {
+    testWidgets(
+      'DateSelectorStrip and AvailableSlotCard handle 1.6x text scale and reduced motion without overflow',
+      (WidgetTester tester) async {
+        mockPlatformHaptics();
+        final day = DateTime(2026, 12, 10);
+        const range = AvailableTimeRange(
+          startMinutes: 10 * 60,
+          endMinutes: 11 * 60,
+          slotCount: 2,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.light),
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: MediaQuery(
+              data: const MediaQueryData(
+                textScaler: TextScaler.linear(1.6),
+                disableAnimations: true,
+              ),
+              child: Scaffold(
+                body: ListView(
+                  children: [
+                    DateSelectorStrip(
+                      selectedDate: day,
+                      markedDates: <DateTime>{day},
+                      onDateSelected: (_) {},
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: AvailableSlotCard(
+                        day: day,
+                        range: range,
+                        onTap: () {},
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(DateSelectorStrip), findsOneWidget);
+        expect(find.byType(AvailableSlotCard), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ArchiveScreen renders SegmentedButton, switches period mode, and handles 1.5x text scale',
+      (WidgetTester tester) async {
+        mockPlatformHaptics();
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final prefs = AppPreferencesEntity(updatedAt: DateTime.utc(2026));
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appPreferencesProvider.overrideWith(
+                (Ref ref) => Stream<AppPreferencesEntity>.value(prefs),
+              ),
+              allActiveAppointmentsProvider.overrideWith(
+                (Ref ref) => Stream<List<AppointmentEntity>>.value(
+                  const <AppointmentEntity>[],
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.buildTheme(brightness: Brightness.light),
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+                child: ArchiveScreen(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final segmentedFinder = find.byType(SegmentedButton<ArchivePeriodMode>);
+        expect(segmentedFinder, findsOneWidget);
+        expect(
+          tester
+              .widget<SegmentedButton<ArchivePeriodMode>>(segmentedFinder)
+              .selected,
+          <ArchivePeriodMode>{ArchivePeriodMode.allCurrentYear},
+        );
+
+        await tester.ensureVisible(find.text('Month'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Month'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .widget<SegmentedButton<ArchivePeriodMode>>(segmentedFinder)
+              .selected,
+          <ArchivePeriodMode>{ArchivePeriodMode.month},
+        );
+      },
+    );
+  });
+}

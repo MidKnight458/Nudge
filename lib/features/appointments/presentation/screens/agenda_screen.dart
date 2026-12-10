@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
@@ -301,13 +302,19 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
             child: RefreshIndicator(
               onRefresh: () => _triggerManualSync(context),
               child: PageTransitionSwitcher(
-                duration: const Duration(milliseconds: 260),
+                duration: ExpressiveMotion.duration(
+                  context,
+                  ExpressiveMotion.standardDuration,
+                ),
                 transitionBuilder:
                     (
                       Widget child,
                       Animation<double> primaryAnimation,
                       Animation<double> secondaryAnimation,
                     ) {
+                      if (ExpressiveMotion.isReduced(context)) {
+                        return child;
+                      }
                       return FadeThroughTransition(
                         animation: primaryAnimation,
                         secondaryAnimation: secondaryAnimation,
@@ -818,75 +825,79 @@ class _TomorrowRemindersBanner extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final hasAppointments = totalCount > 0;
+    final titleText = l10n.tomorrowConfirmationsTitle(totalCount);
+    final subtitleText = hasAppointments
+        ? (pendingCount > 0
+              ? l10n.tomorrowConfirmationsPending(pendingCount)
+              : l10n.tomorrowConfirmationsAllSent)
+        : l10n.tomorrowConfirmationsEmpty;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-      child: Material(
-        color: hasAppointments
-            ? colorScheme.tertiaryContainer
-            : colorScheme.surfaceContainerHigh,
-        borderRadius: PixelShapes.cardBorderRadius,
-        child: InkWell(
+      child: Semantics(
+        button: true,
+        label: '$titleText, $subtitleText',
+        child: Material(
+          color: hasAppointments
+              ? colorScheme.tertiaryContainer
+              : colorScheme.surfaceContainerHigh,
           borderRadius: PixelShapes.cardBorderRadius,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: hasAppointments
-                      ? colorScheme.tertiary
-                      : colorScheme.surfaceContainerHighest,
-                  foregroundColor: hasAppointments
-                      ? colorScheme.onTertiary
-                      : colorScheme.onSurfaceVariant,
-                  child: const Icon(
-                    Icons.notifications_active_outlined,
-                    size: 18,
+          child: InkWell(
+            borderRadius: PixelShapes.cardBorderRadius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: hasAppointments
+                        ? colorScheme.tertiary
+                        : colorScheme.surfaceContainerHighest,
+                    foregroundColor: hasAppointments
+                        ? colorScheme.onTertiary
+                        : colorScheme.onSurfaceVariant,
+                    child: const Icon(
+                      Icons.notifications_active_outlined,
+                      size: 18,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.tomorrowConfirmationsTitle(totalCount),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: hasAppointments
-                              ? colorScheme.onTertiaryContainer
-                              : colorScheme.onSurface,
-                          fontWeight: FontWeight.w700,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          titleText,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: hasAppointments
+                                ? colorScheme.onTertiaryContainer
+                                : colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      Text(
-                        hasAppointments
-                            ? (pendingCount > 0
-                                  ? l10n.tomorrowConfirmationsPending(
-                                      pendingCount,
-                                    )
-                                  : l10n.tomorrowConfirmationsAllSent)
-                            : l10n.tomorrowConfirmationsEmpty,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: hasAppointments
-                              ? colorScheme.onTertiaryContainer.withValues(
-                                  alpha: 0.85,
-                                )
-                              : colorScheme.onSurfaceVariant,
+                        Text(
+                          subtitleText,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: hasAppointments
+                                ? colorScheme.onTertiaryContainer.withValues(
+                                    alpha: 0.85,
+                                  )
+                                : colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 16,
-                  color: hasAppointments
-                      ? colorScheme.onTertiaryContainer
-                      : colorScheme.onSurfaceVariant,
-                ),
-              ],
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                    color: hasAppointments
+                        ? colorScheme.onTertiaryContainer
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -966,11 +977,10 @@ class _WorkerFilterBar extends StatelessWidget {
               a.workerId == null || !validIds.contains(a.workerId),
         )
         .length;
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
         children: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -1018,7 +1028,7 @@ class _WorkerFilterBar extends StatelessWidget {
                 ),
               ),
             ),
-          IconButton(
+          IconButton.filledTonal(
             tooltip: l10n.manageWorkersTooltip,
             onPressed: onManageTap,
             icon: const Icon(Icons.tune_rounded, size: 18),
@@ -1131,7 +1141,7 @@ class _AppUpdateAvailableBanner extends StatelessWidget {
                 ),
               ),
               IconButton(
-                visualDensity: VisualDensity.compact,
+                tooltip: l10n.dismissTooltip,
                 onPressed: onDismissTap,
                 icon: Icon(
                   Icons.close_rounded,

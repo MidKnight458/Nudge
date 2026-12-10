@@ -48,4 +48,17 @@ abstract final class PixelShapes {
     borderRadius: chipBorderRadius,
   );
   static const StadiumBorder pillShape = StadiumBorder();
+
+  /// Computes horizontal padding that caps content width on medium/expanded
+  /// screens while preserving [minPadding] on compact phones.
+  static double centeredHorizontalPadding(
+    double availableWidth, {
+    double maxContentWidth = 760,
+    double minPadding = 16,
+  }) {
+    if (availableWidth > maxContentWidth + minPadding * 2) {
+      return (availableWidth - maxContentWidth) / 2;
+    }
+    return minPadding;
+  }
 }

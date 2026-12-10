@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
@@ -47,10 +48,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _goToPage(int index) async {
     await HapticFeedback.lightImpact();
+    if (!mounted) {
+      return;
+    }
+    if (ExpressiveMotion.isReduced(context)) {
+      _pageController.jumpToPage(index);
+      return;
+    }
     await _pageController.animateToPage(
       index,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
+      duration: ExpressiveMotion.emphasizeDuration,
+      curve: ExpressiveMotion.spatialCurve,
     );
   }
 
@@ -88,56 +96,64 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         children: [
           SafeArea(
             bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        l10n.onboardingStepCounter(
-                          _currentPage + 1,
-                          _totalSteps,
-                        ),
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            l10n.onboardingStepCounter(
+                              _currentPage + 1,
+                              _totalSteps,
+                            ),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: _finishing ? null : _finish,
+                            child: Text(l10n.onboardingSkip),
+                          ),
+                        ],
                       ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: _finishing ? null : _finish,
-                        child: Text(l10n.onboardingSkip),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: (_currentPage + 1) / _totalSteps,
+                        minHeight: 6,
+                        borderRadius: PixelShapes.pillBorderRadius,
+                        backgroundColor: colorScheme.surfaceContainerHighest,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: PixelShapes.pillBorderRadius,
-                    child: LinearProgressIndicator(
-                      value: (_currentPage + 1) / _totalSteps,
-                      minHeight: 6,
-                      backgroundColor: colorScheme.surfaceContainerHighest,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
           Expanded(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (int page) {
-                setState(() => _currentPage = page);
-              },
-              children: const <Widget>[
-                _WelcomeStepPage(),
-                _AccountStepPage(),
-                _WorkspaceStepPage(),
-                _ScheduleAndServicesStepPage(),
-                _VacationsStepPage(),
-              ],
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: PageView(
+                  controller: _pageController,
+                  onPageChanged: (int page) {
+                    setState(() => _currentPage = page);
+                  },
+                  children: const <Widget>[
+                    _WelcomeStepPage(),
+                    _AccountStepPage(),
+                    _WorkspaceStepPage(),
+                    _ScheduleAndServicesStepPage(),
+                    _VacationsStepPage(),
+                  ],
+                ),
+              ),
             ),
           ),
           SafeArea(
@@ -152,48 +168,56 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ),
                 ),
               ),
-              child: Row(
-                children: [
-                  if (_currentPage > 0)
-                    OutlinedButton.icon(
-                      onPressed: _finishing
-                          ? null
-                          : () => _goToPage(_currentPage - 1),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                      label: Text(l10n.onboardingBack),
-                    )
-                  else
-                    const SizedBox.shrink(),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: _finishing
-                        ? null
-                        : () {
-                            if (_currentPage < _totalSteps - 1) {
-                              _goToPage(_currentPage + 1);
-                            } else {
-                              _finish();
-                            }
-                          },
-                    icon: _finishing
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            _currentPage < _totalSteps - 1
-                                ? Icons.arrow_forward_rounded
-                                : Icons.check_rounded,
-                            size: 18,
-                          ),
-                    label: Text(
-                      _currentPage < _totalSteps - 1
-                          ? l10n.onboardingNext
-                          : l10n.onboardingFinish,
-                    ),
+              child: Center(
+                widthFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Row(
+                    children: [
+                      if (_currentPage > 0)
+                        OutlinedButton.icon(
+                          onPressed: _finishing
+                              ? null
+                              : () => _goToPage(_currentPage - 1),
+                          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                          label: Text(l10n.onboardingBack),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      const Spacer(),
+                      FilledButton.icon(
+                        onPressed: _finishing
+                            ? null
+                            : () {
+                                if (_currentPage < _totalSteps - 1) {
+                                  _goToPage(_currentPage + 1);
+                                } else {
+                                  _finish();
+                                }
+                              },
+                        icon: _finishing
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                _currentPage < _totalSteps - 1
+                                    ? Icons.arrow_forward_rounded
+                                    : Icons.check_rounded,
+                                size: 18,
+                              ),
+                        label: Text(
+                          _currentPage < _totalSteps - 1
+                              ? l10n.onboardingNext
+                              : l10n.onboardingFinish,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

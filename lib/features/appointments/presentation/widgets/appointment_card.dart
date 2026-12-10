@@ -182,49 +182,56 @@ class AppointmentCard extends StatelessWidget {
                             ),
                           ),
                         if (appointment.reminderSent)
-                          Tooltip(
-                            message: onUnconfirmTap != null
+                          Semantics(
+                            button: onUnconfirmTap != null,
+                            label: onUnconfirmTap != null
                                 ? l10n.markAsUnconfirmed
                                 : l10n.confirmedBadge,
-                            child: Material(
-                              color: colorScheme.tertiaryContainer,
-                              borderRadius: PixelShapes.pillBorderRadius,
-                              child: InkWell(
+                            child: Tooltip(
+                              message: onUnconfirmTap != null
+                                  ? l10n.markAsUnconfirmed
+                                  : l10n.confirmedBadge,
+                              child: Material(
+                                color: colorScheme.tertiaryContainer,
                                 borderRadius: PixelShapes.pillBorderRadius,
-                                onTap: onUnconfirmTap,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.done_all_rounded,
-                                        size: 13,
-                                        color: colorScheme.onTertiaryContainer,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        l10n.confirmedBadge,
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color: colorScheme
-                                                  .onTertiaryContainer,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      if (onUnconfirmTap != null) ...[
-                                        const SizedBox(width: 3),
+                                child: InkWell(
+                                  borderRadius: PixelShapes.pillBorderRadius,
+                                  onTap: onUnconfirmTap,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
                                         Icon(
-                                          Icons.close_rounded,
+                                          Icons.done_all_rounded,
                                           size: 13,
                                           color:
                                               colorScheme.onTertiaryContainer,
                                         ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          l10n.confirmedBadge,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: colorScheme
+                                                    .onTertiaryContainer,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        if (onUnconfirmTap != null) ...[
+                                          const SizedBox(width: 3),
+                                          Icon(
+                                            Icons.close_rounded,
+                                            size: 13,
+                                            color:
+                                                colorScheme.onTertiaryContainer,
+                                          ),
+                                        ],
                                       ],
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),

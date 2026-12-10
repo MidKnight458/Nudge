@@ -106,7 +106,11 @@ class AppUpdateDialog extends ConsumerWidget {
             ),
             if (updateState.isDownloading) ...[
               const SizedBox(height: 14),
-              LinearProgressIndicator(value: updateState.downloadProgress),
+              LinearProgressIndicator(
+                value: updateState.downloadProgress,
+                minHeight: 6,
+                borderRadius: PixelShapes.pillBorderRadius,
+              ),
               const SizedBox(height: 6),
               Text(
                 l10n.downloadingUpdateProgress(percent, downloadedMb, totalMb),

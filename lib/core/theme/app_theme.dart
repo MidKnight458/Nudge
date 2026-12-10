@@ -130,6 +130,90 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      iconButtonTheme: const IconButtonThemeData(
+        variant: StyleVariant.material3Expressive,
+      ),
+      elevatedButtonTheme: const ElevatedButtonThemeData(
+        variant: StyleVariant.material3Expressive,
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        // Opt into Material 3's 2024+ progress indicator appearance (track gap,
+        // rounded caps, and stop indicator).
+        // ignore: deprecated_member_use
+        year2023: false,
+      ),
+      sliderTheme: const SliderThemeData(
+        // Opt into Material 3's 2024+ slider handle thumb and gapped track.
+        // ignore: deprecated_member_use
+        year2023: false,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colorScheme.surfaceContainer,
+        indicatorColor: colorScheme.secondaryContainer,
+        indicatorShape: PixelShapes.pillShape,
+        height: 76,
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>((
+          Set<WidgetState> states,
+        ) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onSurfaceVariant,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((
+          Set<WidgetState> states,
+        ) {
+          final selected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium?.copyWith(
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected
+                ? colorScheme.onSurface
+                : colorScheme.onSurfaceVariant,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: colorScheme.surfaceContainer,
+        useIndicator: true,
+        indicatorColor: colorScheme.secondaryContainer,
+        indicatorShape: PixelShapes.pillShape,
+        selectedIconTheme: IconThemeData(
+          color: colorScheme.onSecondaryContainer,
+        ),
+        unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
+        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: colorScheme.onSurface,
+        ),
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          backgroundColor: colorScheme.surfaceContainerLow,
+          foregroundColor: colorScheme.onSurfaceVariant,
+          selectedBackgroundColor: colorScheme.secondaryContainer,
+          selectedForegroundColor: colorScheme.onSecondaryContainer,
+          side: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+          ),
+          shape: PixelShapes.pillShape,
+          textStyle: textTheme.labelMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          minimumSize: const Size(0, 44),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: colorScheme.onSurfaceVariant,
+        shape: const RoundedRectangleBorder(
+          borderRadius: PixelShapes.inputBorderRadius,
+        ),
+      ),
       chipTheme: ChipThemeData(
         shape: PixelShapes.chipShape,
         side: BorderSide(

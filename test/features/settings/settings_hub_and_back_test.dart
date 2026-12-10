@@ -93,6 +93,10 @@ void main() {
   testWidgets(
     'HomeShellScreen system back returns Archive/Clients/Settings to Schedule/Agenda and pops submenus first',
     (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       mockPlatformHaptics();
       final prefs = AppPreferencesEntity(updatedAt: DateTime.utc(2026));
       final agendaKey = GlobalKey();

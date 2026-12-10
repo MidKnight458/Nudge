@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/core/utils/text_normalizer.dart';
@@ -568,7 +569,10 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
           ),
           const SizedBox(height: 12),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
+            duration: ExpressiveMotion.duration(
+              context,
+              ExpressiveMotion.fastDuration,
+            ),
             child: _manualPhonePreview == null
                 ? const SizedBox.shrink()
                 : Container(

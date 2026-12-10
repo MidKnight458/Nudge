@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -178,6 +180,24 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               },
               decoration: InputDecoration(
                 hintText: l10n.searchArchiveHint,
+                filled: true,
+                fillColor: colorScheme.surfaceContainerHigh,
+                border: OutlineInputBorder(
+                  borderRadius: PixelShapes.pillBorderRadius,
+                  borderSide: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: PixelShapes.pillBorderRadius,
+                  borderSide: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: PixelShapes.pillBorderRadius,
+                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                ),
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
@@ -192,45 +212,52 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: <Widget>[
-                ChoiceChip(
-                  label: Text(l10n.allCurrentYearFilter(now.year)),
-                  selected: _mode == ArchivePeriodMode.allCurrentYear,
-                  onSelected: (_) =>
-                      _selectMode(ArchivePeriodMode.allCurrentYear),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: math.max(0, constraints.maxWidth - 32),
+                  ),
+                  child: SegmentedButton<ArchivePeriodMode>(
+                    showSelectedIcon: false,
+                    segments: <ButtonSegment<ArchivePeriodMode>>[
+                      ButtonSegment<ArchivePeriodMode>(
+                        value: ArchivePeriodMode.allCurrentYear,
+                        label: Text(l10n.allCurrentYearFilter(now.year)),
+                      ),
+                      ButtonSegment<ArchivePeriodMode>(
+                        value: ArchivePeriodMode.week,
+                        label: Text(l10n.weekFilter),
+                      ),
+                      ButtonSegment<ArchivePeriodMode>(
+                        value: ArchivePeriodMode.month,
+                        label: Text(l10n.monthFilter),
+                      ),
+                      ButtonSegment<ArchivePeriodMode>(
+                        value: ArchivePeriodMode.year,
+                        label: Text(l10n.yearFilter),
+                      ),
+                    ],
+                    selected: <ArchivePeriodMode>{_mode},
+                    onSelectionChanged: (Set<ArchivePeriodMode> selection) {
+                      if (selection.isNotEmpty) {
+                        _selectMode(selection.first);
+                      }
+                    },
+                  ),
                 ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text(l10n.weekFilter),
-                  selected: _mode == ArchivePeriodMode.week,
-                  onSelected: (_) => _selectMode(ArchivePeriodMode.week),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text(l10n.monthFilter),
-                  selected: _mode == ArchivePeriodMode.month,
-                  onSelected: (_) => _selectMode(ArchivePeriodMode.month),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text(l10n.yearFilter),
-                  selected: _mode == ArchivePeriodMode.year,
-                  onSelected: (_) => _selectMode(ArchivePeriodMode.year),
-                ),
-              ],
-            ),
+              );
+            },
           ),
           if (isMultiWorker) ...[
             const SizedBox(height: 8),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
                 children: <Widget>[
                   ChoiceChip(
                     label: Text(l10n.allWorkersFilter),
@@ -303,7 +330,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               ),
               child: Row(
                 children: [
-                  IconButton(
+                  IconButton.filledTonal(
                     tooltip: l10n.previousPeriodTooltip,
                     onPressed: () => _stepPeriod(-1),
                     icon: const Icon(Icons.chevron_left_rounded),
@@ -317,7 +344,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                       ),
                     ),
                   ),
-                  IconButton(
+                  IconButton.filledTonal(
                     tooltip: l10n.nextPeriodTooltip,
                     onPressed: canGoForward ? () => _stepPeriod(1) : null,
                     icon: const Icon(Icons.chevron_right_rounded),

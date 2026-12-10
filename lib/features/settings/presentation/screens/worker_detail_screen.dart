@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
@@ -142,8 +143,8 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                     ),
                     const SizedBox(height: 10),
                     Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
+                      spacing: 4,
+                      runSpacing: 4,
                       children: WorkerColorPalette.options
                           .map((WorkerColorOption option) {
                             final selected = option.colorId == selectedColorId;
@@ -152,34 +153,46 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                               selected: selected,
                               button: true,
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(20),
+                                customBorder: const CircleBorder(),
                                 onTap: () {
                                   HapticFeedback.selectionClick();
                                   setDialogState(
                                     () => selectedColorId = option.colorId,
                                   );
                                 },
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 160),
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Color(option.colorValue),
-                                    border: Border.all(
-                                      color: selected
-                                          ? theme.colorScheme.onSurface
-                                          : Colors.transparent,
-                                      width: 2.5,
+                                child: SizedBox(
+                                  width: 48,
+                                  height: 48,
+                                  child: Center(
+                                    child: AnimatedContainer(
+                                      duration: ExpressiveMotion.duration(
+                                        dialogContext,
+                                        const Duration(milliseconds: 160),
+                                      ),
+                                      curve: ExpressiveMotion.curve(
+                                        dialogContext,
+                                      ),
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: Color(option.colorValue),
+                                        border: Border.all(
+                                          color: selected
+                                              ? theme.colorScheme.onSurface
+                                              : Colors.transparent,
+                                          width: 2.5,
+                                        ),
+                                      ),
+                                      child: selected
+                                          ? const Icon(
+                                              Icons.check_rounded,
+                                              size: 18,
+                                              color: Colors.white,
+                                            )
+                                          : null,
                                     ),
                                   ),
-                                  child: selected
-                                      ? const Icon(
-                                          Icons.check_rounded,
-                                          size: 18,
-                                          color: Colors.white,
-                                        )
-                                      : null,
                                 ),
                               ),
                             );

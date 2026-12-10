@@ -40,98 +40,100 @@ class AvailableSlotCard extends StatelessWidget {
         ? Color(worker!.colorValue)
         : colorScheme.primary;
 
-    return CustomPaint(
-      painter: _DashedRRectPainter(
-        color: accentColor.withValues(alpha: 0.42),
-        radius: PixelShapes.cardRadius,
-      ),
-      child: Material(
-        color: accentColor.withValues(alpha: 0.05),
-        borderRadius: PixelShapes.cardBorderRadius,
-        child: InkWell(
+    return Semantics(
+      button: true,
+      label: '${_formatRangeLabel()}, ${l10n.availableTimeLabel}',
+      child: CustomPaint(
+        painter: _DashedRRectPainter(
+          color: accentColor.withValues(alpha: 0.42),
+          radius: PixelShapes.cardRadius,
+        ),
+        child: Material(
+          color: accentColor.withValues(alpha: 0.05),
           borderRadius: PixelShapes.cardBorderRadius,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            onTap();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.38),
-                    borderRadius: PixelShapes.pillBorderRadius,
+          child: InkWell(
+            borderRadius: PixelShapes.cardBorderRadius,
+            onTap: () {
+              HapticFeedback.lightImpact();
+              onTap();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 4,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.38),
+                      borderRadius: PixelShapes.pillBorderRadius,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colorScheme.surface.withValues(
-                                alpha: 0.85,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
                               ),
-                              borderRadius: PixelShapes.pillBorderRadius,
-                              border: Border.all(
-                                color: accentColor.withValues(alpha: 0.35),
+                              decoration: BoxDecoration(
+                                color: colorScheme.surface.withValues(
+                                  alpha: 0.85,
+                                ),
+                                borderRadius: PixelShapes.pillBorderRadius,
+                                border: Border.all(
+                                  color: accentColor.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Text(
+                                _formatRangeLabel(),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: accentColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                            child: Text(
-                              _formatRangeLabel(),
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: accentColor,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
+                            Text(
                               l10n.availableTimeLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.availableSlotsHint(
+                            range.slotCount,
+                            range.durationMinutes,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.availableSlotsHint(
-                          range.slotCount,
-                          range.durationMinutes,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: accentColor.withValues(alpha: 0.14),
-                  foregroundColor: accentColor,
-                  child: const Icon(Icons.add_rounded, size: 18),
-                ),
-              ],
+                  const SizedBox(width: 10),
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: accentColor.withValues(alpha: 0.14),
+                    foregroundColor: accentColor,
+                    child: const Icon(Icons.add_rounded, size: 18),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
