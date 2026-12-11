@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
-import 'package:nudge/core/theme/pixel_shapes.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/appointments/presentation/screens/agenda_screen.dart';
 import 'package:nudge/features/appointments/presentation/screens/archive_screen.dart';
 import 'package:nudge/features/clients/presentation/screens/clients_screen.dart';
@@ -19,6 +19,15 @@ class HomeShellScreen extends ConsumerStatefulWidget {
 
   final int initialIndex;
   final List<Widget>? tabsOverride;
+
+  /// Returns the extra bottom clearance introduced by the compact floating
+  /// navigation pill above the system navigation inset (`0` when using
+  /// [NavigationRail] or when no floating pill is present).
+  static double floatingNavBarExtraBottomInset(BuildContext context) {
+    final paddingBottom = MediaQuery.paddingOf(context).bottom;
+    final viewPaddingBottom = MediaQuery.viewPaddingOf(context).bottom;
+    return (paddingBottom - viewPaddingBottom).clamp(0.0, 200.0);
+  }
 
   @override
   ConsumerState<HomeShellScreen> createState() => _HomeShellScreenState();
@@ -238,6 +247,8 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
           final extendedRail = constraints.maxWidth >= 840;
 
           return Scaffold(
+            extendBody: !useRail,
+            resizeToAvoidBottomInset: false,
             body: Row(
               children: [
                 if (useRail) ...[
@@ -286,54 +297,32 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
                 : SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-                      child: Material(
-                        elevation: 3,
-                        shadowColor: colorScheme.shadow.withValues(alpha: 0.16),
-                        surfaceTintColor: Colors.transparent,
-                        color: colorScheme.brightness == Brightness.dark
-                            ? colorScheme.surfaceContainerHigh
-                            : colorScheme.surfaceContainerLowest,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: PixelShapes.floatingDockBorderRadius,
-                          side: BorderSide(
-                            color: colorScheme.outlineVariant.withValues(
-                              alpha: 0.25,
-                            ),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: ExpressiveFloatingNavBar(
+                        selectedIndex: _selectedIndex,
+                        onDestinationSelected: _switchToTab,
+                        items: <ExpressiveFloatingNavItem>[
+                          ExpressiveFloatingNavItem(
+                            icon: Icons.calendar_month_outlined,
+                            selectedIcon: Icons.calendar_month_rounded,
+                            label: l10n.navAgenda,
                           ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: NavigationBar(
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          height: 70,
-                          selectedIndex: _selectedIndex,
-                          onDestinationSelected: _switchToTab,
-                          destinations: <NavigationDestination>[
-                            NavigationDestination(
-                              icon: const Icon(Icons.calendar_month_outlined),
-                              selectedIcon: const Icon(
-                                Icons.calendar_month_rounded,
-                              ),
-                              label: l10n.navAgenda,
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.history_outlined),
-                              selectedIcon: const Icon(Icons.history_rounded),
-                              label: l10n.navArchive,
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.people_outline_rounded),
-                              selectedIcon: const Icon(Icons.people_rounded),
-                              label: clientsLabel,
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.tune_outlined),
-                              selectedIcon: const Icon(Icons.tune_rounded),
-                              label: l10n.navSettings,
-                            ),
-                          ],
-                        ),
+                          ExpressiveFloatingNavItem(
+                            icon: Icons.history_outlined,
+                            selectedIcon: Icons.history_rounded,
+                            label: l10n.navArchive,
+                          ),
+                          ExpressiveFloatingNavItem(
+                            icon: Icons.people_outline_rounded,
+                            selectedIcon: Icons.people_rounded,
+                            label: clientsLabel,
+                          ),
+                          ExpressiveFloatingNavItem(
+                            icon: Icons.tune_outlined,
+                            selectedIcon: Icons.tune_rounded,
+                            label: l10n.navSettings,
+                          ),
+                        ],
                       ),
                     ),
                   ),

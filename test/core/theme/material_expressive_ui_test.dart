@@ -244,35 +244,79 @@ void main() {
     }
 
     testWidgets(
-      'uses NavigationBar on compact width and NavigationRail on medium/expanded widths',
+      'uses ExpressiveFloatingNavBar with extendBody on compact width and NavigationRail on medium/expanded widths',
       (WidgetTester tester) async {
         mockPlatformHaptics();
         final prefs = AppPreferencesEntity(updatedAt: DateTime.utc(2026));
+        double measuredCompactExtraInset = -1;
+        double measuredMediumExtraInset = -1;
+
         final tabs = <Widget>[
-          const Center(child: Text('TabAgenda')),
+          Builder(
+            builder: (BuildContext context) {
+              measuredCompactExtraInset =
+                  HomeShellScreen.floatingNavBarExtraBottomInset(context);
+              measuredMediumExtraInset =
+                  HomeShellScreen.floatingNavBarExtraBottomInset(context);
+              return const Center(child: Text('TabAgenda'));
+            },
+          ),
           const Center(child: Text('TabArchive')),
           const Center(child: Text('TabClients')),
           const Center(child: Text('TabSettings')),
         ];
 
-        // Compact (412x915) -> bottom NavigationBar
+        // Compact (412x915) -> frosted floating pill bar + extendBody: true
         tester.view.physicalSize = const Size(412, 915);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
         await tester.pumpWidget(buildShell(prefs, tabs));
         await tester.pumpAndSettle();
-        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.byType(ExpressiveFloatingNavBar), findsOneWidget);
         expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(BackdropFilter), findsOneWidget);
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).extendBody,
+          isTrue,
+        );
+        expect(measuredCompactExtraInset, greaterThan(40));
 
-        // Medium (700x900) -> compact NavigationRail
+        // Switch tabs via floating pill & back to Schedule cleanly
+        await tester.tap(find.text('Archive'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ExpressiveFloatingNavBar>(
+                find.byType(ExpressiveFloatingNavBar),
+              )
+              .selectedIndex,
+          1,
+        );
+        await tester.tap(find.text('Schedule'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ExpressiveFloatingNavBar>(
+                find.byType(ExpressiveFloatingNavBar),
+              )
+              .selectedIndex,
+          0,
+        );
+
+        // Medium (700x900) -> compact NavigationRail + extendBody: false
         tester.view.physicalSize = const Size(700, 900);
         await tester.pumpAndSettle();
-        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.byType(ExpressiveFloatingNavBar), findsNothing);
         final mediumRail = tester.widget<NavigationRail>(
           find.byType(NavigationRail),
         );
         expect(mediumRail.extended, isFalse);
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).extendBody,
+          isFalse,
+        );
+        expect(measuredMediumExtraInset, 0.0);
 
         // Expanded (1024x900) -> extended NavigationRail + tab switch + system back
         tester.view.physicalSize = const Size(1024, 900);
@@ -302,6 +346,127 @@ void main() {
               .selectedIndex,
           0,
         );
+      },
+    );
+
+    testWidgets(
+      'ExpressiveFloatingNavBar exposes BackdropFilter, Semantics, and handles light/dark themes at 1.5x text scale',
+      (WidgetTester tester) async {
+        mockPlatformHaptics();
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        for (final brightness in Brightness.values) {
+          var currentIndex = 0;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.buildTheme(brightness: brightness),
+              home: MediaQuery(
+                data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+                child: Scaffold(
+                  extendBody: true,
+                  body: const SizedBox.expand(),
+                  bottomNavigationBar: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: ExpressiveFloatingNavBar(
+                      selectedIndex: currentIndex,
+                      onDestinationSelected: (int i) => currentIndex = i,
+                      items: const <ExpressiveFloatingNavItem>[
+                        ExpressiveFloatingNavItem(
+                          icon: Icons.calendar_month_outlined,
+                          selectedIcon: Icons.calendar_month_rounded,
+                          label: 'Schedule',
+                        ),
+                        ExpressiveFloatingNavItem(
+                          icon: Icons.history_outlined,
+                          selectedIcon: Icons.history_rounded,
+                          label: 'Archive',
+                        ),
+                        ExpressiveFloatingNavItem(
+                          icon: Icons.people_outline_rounded,
+                          selectedIcon: Icons.people_rounded,
+                          label: 'Clients',
+                        ),
+                        ExpressiveFloatingNavItem(
+                          icon: Icons.tune_outlined,
+                          selectedIcon: Icons.tune_rounded,
+                          label: 'Settings',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(BackdropFilter), findsOneWidget);
+          expect(
+            tester.getSemantics(find.bySemanticsLabel('Schedule')),
+            matchesSemantics(
+              isButton: true,
+              isSelected: true,
+              hasSelectedState: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              label: 'Schedule',
+              hasTapAction: true,
+            ),
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'floatingNavBarExtraBottomInset calculates padding minus viewPadding difference',
+      (WidgetTester tester) async {
+        late double extraWhenFloating;
+        late double extraWhenStandard;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Column(
+              children: [
+                MediaQuery(
+                  data: const MediaQueryData(
+                    padding: EdgeInsets.only(bottom: 84),
+                    viewPadding: EdgeInsets.only(bottom: 24),
+                  ),
+                  child: Builder(
+                    builder: (BuildContext context) {
+                      extraWhenFloating =
+                          HomeShellScreen.floatingNavBarExtraBottomInset(
+                            context,
+                          );
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ),
+                MediaQuery(
+                  data: const MediaQueryData(
+                    padding: EdgeInsets.only(bottom: 24),
+                    viewPadding: EdgeInsets.only(bottom: 24),
+                  ),
+                  child: Builder(
+                    builder: (BuildContext context) {
+                      extraWhenStandard =
+                          HomeShellScreen.floatingNavBarExtraBottomInset(
+                            context,
+                          );
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(extraWhenFloating, 60.0);
+        expect(extraWhenStandard, 0.0);
       },
     );
   });

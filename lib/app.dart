@@ -60,12 +60,13 @@ class NudgeApp extends StatelessWidget {
                   ? Brightness.light
                   : Brightness.dark,
               statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+              systemStatusBarContrastEnforced: false,
               systemNavigationBarColor: Colors.transparent,
               systemNavigationBarDividerColor: Colors.transparent,
               systemNavigationBarIconBrightness: isDark
                   ? Brightness.light
                   : Brightness.dark,
-              systemNavigationBarContrastEnforced: true,
+              systemNavigationBarContrastEnforced: false,
             );
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlayStyle,

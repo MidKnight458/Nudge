@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
@@ -331,7 +332,12 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                       if (filtered.isEmpty && matchingDeviceContacts.isEmpty) {
                         return ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(24),
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            24,
+                            24,
+                            96 + MediaQuery.paddingOf(context).bottom,
+                          ),
                           children: [
                             const SizedBox(height: 32),
                             Center(
@@ -395,7 +401,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                           horizontalPadding,
                           4,
                           horizontalPadding,
-                          104,
+                          96 + MediaQuery.paddingOf(context).bottom,
                         ),
                         itemCount: totalItems,
                         separatorBuilder: (_, int index) => SizedBox(
@@ -563,10 +569,15 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addClientFromPicker,
-        icon: const Icon(Icons.person_add_alt_1_rounded),
-        label: Text(l10n.newEntityTitle(singularLower)),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(
+          bottom: HomeShellScreen.floatingNavBarExtraBottomInset(context),
+        ),
+        child: FloatingActionButton.extended(
+          onPressed: _addClientFromPicker,
+          icon: const Icon(Icons.person_add_alt_1_rounded),
+          label: Text(l10n.newEntityTitle(singularLower)),
+        ),
       ),
     );
   }

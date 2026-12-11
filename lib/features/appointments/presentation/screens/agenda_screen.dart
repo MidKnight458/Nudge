@@ -4,6 +4,7 @@ import 'package:animations/animations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
@@ -416,7 +417,12 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
 
                       return ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 104),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          4,
+                          16,
+                          96 + MediaQuery.paddingOf(context).bottom,
+                        ),
                         itemCount: timelineItems.length,
                         separatorBuilder: (_, int index) {
                           final currentIsAppt =
@@ -504,20 +510,25 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          HapticFeedback.lightImpact();
-          AppointmentFormSheet.show(
-            context,
-            initialDate: selectedDate,
-            initialWorkerId:
-                effectiveWorkerFilter == AppConstants.unassignedWorkerFilterId
-                ? null
-                : effectiveWorkerFilter,
-          );
-        },
-        icon: const Icon(Icons.add_rounded),
-        label: Text(l10n.newAppointmentButton),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(
+          bottom: HomeShellScreen.floatingNavBarExtraBottomInset(context),
+        ),
+        child: FloatingActionButton.extended(
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            AppointmentFormSheet.show(
+              context,
+              initialDate: selectedDate,
+              initialWorkerId:
+                  effectiveWorkerFilter == AppConstants.unassignedWorkerFilterId
+                  ? null
+                  : effectiveWorkerFilter,
+            );
+          },
+          icon: const Icon(Icons.add_rounded),
+          label: Text(l10n.newAppointmentButton),
+        ),
       ),
     );
   }
@@ -1304,7 +1315,12 @@ class _EmptyDayView extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        96 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Card(
           color: isNonWorking

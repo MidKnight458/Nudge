@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
@@ -178,7 +179,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(didPopRootFromTab3, isTrue);
 
-      final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      final navBar = tester.widget<ExpressiveFloatingNavBar>(
+        find.byType(ExpressiveFloatingNavBar),
+      );
       expect(navBar.selectedIndex, 0);
       expect(find.text('MockScheduleBody'), findsOneWidget);
 
