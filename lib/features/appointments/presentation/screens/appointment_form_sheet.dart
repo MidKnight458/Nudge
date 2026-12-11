@@ -1219,7 +1219,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       ? null
                       : () => _save(singularLower, prefs, dayAppointments),
                   icon: _isSubmitting
-                      ? const ExpressiveLoadingIndicator.compact(size: 18)
+                      ? const ExpressiveWavyCircularIndicator.compact(size: 18)
                       : const Icon(Icons.check_rounded),
                   label: Text(
                     _isEditing

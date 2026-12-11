@@ -96,8 +96,9 @@ class _AppEntryGateState extends ConsumerState<_AppEntryGate> {
     final onboardingAsync = ref.watch(onboardingCompletedProvider);
 
     return onboardingAsync.when(
-      loading: () =>
-          const Scaffold(body: Center(child: ExpressiveLoadingIndicator())),
+      loading: () => const Scaffold(
+        body: Center(child: ExpressiveWavyCircularIndicator()),
+      ),
       error: (_, __) => const HomeShellScreen(),
       data: (bool completed) {
         if (!completed) {

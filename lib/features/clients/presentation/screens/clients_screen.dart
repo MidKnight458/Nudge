@@ -138,7 +138,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
               tooltip: l10n.syncDirectoryTooltip,
               onPressed: syncState.isSyncing ? null : _refreshDirectory,
               icon: syncState.isSyncing
-                  ? const ExpressiveLoadingIndicator.compact(size: 18)
+                  ? const ExpressiveWavyCircularIndicator.compact(size: 18)
                   : const Icon(Icons.sync_rounded),
             ),
           ),
@@ -261,11 +261,11 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                   ),
                 ),
               Expanded(
-                child: RefreshIndicator(
+                child: ExpressiveRefreshIndicator(
                   onRefresh: _refreshDirectory,
                   child: clientsAsync.when(
                     loading: () =>
-                        const Center(child: ExpressiveLoadingIndicator()),
+                        const Center(child: ExpressiveWavyCircularIndicator()),
                     error: (_, __) => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [

@@ -1866,7 +1866,9 @@ class AppUpdatesCustomizationCard extends ConsumerWidget {
                             }
                           },
                     icon: updateState.isChecking
-                        ? const ExpressiveLoadingIndicator.compact(size: 18)
+                        ? const ExpressiveWavyCircularIndicator.compact(
+                            size: 18,
+                          )
                         : const Icon(Icons.refresh_rounded, size: 18),
                     label: Text(
                       updateState.isChecking

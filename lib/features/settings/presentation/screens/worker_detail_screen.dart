@@ -545,7 +545,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
         ],
       ),
       body: prefsAsync.isLoading && worker == null
-          ? const Center(child: ExpressiveLoadingIndicator())
+          ? const Center(child: ExpressiveWavyCircularIndicator())
           : (worker == null
                 ? Center(child: Text(l10n.workerNotFoundMessage))
                 : ListView(
@@ -673,7 +673,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                     ),
                                   ),
                                   if (_isUploadingAttachment || _isSyncingDrive)
-                                    const ExpressiveLoadingIndicator.compact(
+                                    const ExpressiveWavyCircularIndicator.compact(
                                       size: 18,
                                     ),
                                 ],

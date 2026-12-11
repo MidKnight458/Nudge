@@ -81,7 +81,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
               Expanded(
                 child: tomorrowAsync.when(
                   loading: () =>
-                      const Center(child: ExpressiveLoadingIndicator()),
+                      const Center(child: ExpressiveWavyCircularIndicator()),
                   error: (_, __) => Center(child: Text(l10n.tomorrowLoadError)),
                   data: (List<AppointmentEntity> appointments) {
                     if (appointments.isEmpty) {

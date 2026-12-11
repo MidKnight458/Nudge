@@ -198,7 +198,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                 }
                               },
                         icon: _finishing
-                            ? const ExpressiveLoadingIndicator.compact(size: 18)
+                            ? const ExpressiveWavyCircularIndicator.compact(
+                                size: 18,
+                              )
                             : Icon(
                                 _currentPage < _totalSteps - 1
                                     ? Icons.arrow_forward_rounded
@@ -503,7 +505,7 @@ class _AccountStepPage extends ConsumerWidget {
                     ref.read(authControllerProvider.notifier).signIn();
                   },
             icon: auth.isLoading
-                ? const ExpressiveLoadingIndicator.compact(size: 18)
+                ? const ExpressiveWavyCircularIndicator.compact(size: 18)
                 : const Icon(Icons.login_rounded),
             label: Text(l10n.connectWithGoogle),
           ),

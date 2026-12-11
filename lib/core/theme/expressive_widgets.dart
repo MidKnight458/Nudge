@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, PointMode, lerpDouble;
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
@@ -337,72 +338,68 @@ class _FloatingNavSlot extends StatelessWidget {
   }
 }
 
-/// Material 3 Expressive shape-morphing loading indicator backed by
-/// [MaterialShapes], [MaterialShapeBorder], and [Springs.expressiveFastSpatial].
+/// Material 3 Expressive wavy circular progress indicator drawing a sinusoidal
+/// wave arc around a circular track with rounded caps and active-to-track gap.
 ///
-/// Use the default constructor (`contained: true`, `size: 48`) for screen or
-/// empty-state loading, and [ExpressiveLoadingIndicator.compact] for inline
-/// buttons, app bars, and banners where it inherits ambient icon/button color.
-class ExpressiveLoadingIndicator extends StatefulWidget {
-  const ExpressiveLoadingIndicator({
+/// Supports indeterminate loading (`value == null`), determinate progress,
+/// and `.compact` sizing for inline buttons, app bars, and banners (inheriting
+/// ambient [IconTheme] or [ColorScheme.primary] colors).
+class ExpressiveWavyCircularIndicator extends StatefulWidget {
+  const ExpressiveWavyCircularIndicator({
     super.key,
-    this.size = 48.0,
-    this.contained = true,
+    this.value,
+    this.size = 44.0,
+    this.strokeWidth = 4.0,
+    this.amplitude = 2.2,
+    this.waveCount = 8,
+    this.trackGap = 4.5,
+    this.rotationOffset = 0.0,
     this.color,
-    this.containerColor,
+    this.trackColor,
+    this.showTrack = true,
+    this.animateWave,
     this.semanticsLabel,
+    this.semanticsValue,
   });
 
-  const ExpressiveLoadingIndicator.compact({
+  const ExpressiveWavyCircularIndicator.compact({
     super.key,
+    this.value,
     this.size = 18.0,
+    this.strokeWidth = 2.4,
+    this.amplitude = 1.15,
+    this.waveCount = 6,
+    this.trackGap = 2.5,
+    this.rotationOffset = 0.0,
     this.color,
+    this.trackColor,
+    this.showTrack = true,
+    this.animateWave,
     this.semanticsLabel,
-  }) : contained = false,
-       containerColor = null;
+    this.semanticsValue,
+  });
 
-  /// Official 7-shape Material 3 Expressive loading sequence.
-  static final List<RoundedPolygon> defaultPolygons = <RoundedPolygon>[
-    MaterialShapes.softBurst,
-    MaterialShapes.cookie9Sided,
-    MaterialShapes.pentagon,
-    MaterialShapes.pill,
-    MaterialShapes.sunny,
-    MaterialShapes.cookie4Sided,
-    MaterialShapes.oval,
-  ];
-
-  static final List<ShapeBorderTween> _tweens = <ShapeBorderTween>[
-    for (var i = 0; i < defaultPolygons.length; i++)
-      ShapeBorderTween(
-        begin: MaterialShapeBorder(shape: defaultPolygons[i]),
-        end: MaterialShapeBorder(
-          shape: defaultPolygons[(i + 1) % defaultPolygons.length],
-        ),
-      ),
-  ];
-
-  static final SpringSimulation _stepSpring = SpringSimulation(
-    Springs.expressiveFastSpatial,
-    0.0,
-    1.0,
-    0.0,
-  );
-  static final double _stepSpringStart = _stepSpring.x(0.0);
-  static final double _stepSpringEnd = _stepSpring.x(0.65);
-
+  final double? value;
   final double size;
-  final bool contained;
+  final double strokeWidth;
+  final double amplitude;
+  final int waveCount;
+  final double trackGap;
+  final double rotationOffset;
   final Color? color;
-  final Color? containerColor;
+  final Color? trackColor;
+  final bool showTrack;
+  final bool? animateWave;
   final String? semanticsLabel;
+  final String? semanticsValue;
 
   @override
-  State<ExpressiveLoadingIndicator> createState() =>
-      _ExpressiveLoadingIndicatorState();
+  State<ExpressiveWavyCircularIndicator> createState() =>
+      _ExpressiveWavyCircularIndicatorState();
 }
 
-class _ExpressiveLoadingIndicatorState extends State<ExpressiveLoadingIndicator>
+class _ExpressiveWavyCircularIndicatorState
+    extends State<ExpressiveWavyCircularIndicator>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
@@ -411,19 +408,35 @@ class _ExpressiveLoadingIndicatorState extends State<ExpressiveLoadingIndicator>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 4550),
+      duration: const Duration(milliseconds: 2400),
     );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ExpressiveMotion.isReduced(context)) {
-      if (_controller.isAnimating) {
-        _controller.stop();
+    _syncAnimation(context);
+  }
+
+  @override
+  void didUpdateWidget(ExpressiveWavyCircularIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncAnimation(context);
+  }
+
+  void _syncAnimation(BuildContext context) {
+    final reduced = ExpressiveMotion.isReduced(context);
+    final v = widget.value;
+    final shouldLoop =
+        !reduced &&
+        (widget.animateWave ?? (v == null)) &&
+        (v == null || (v > 0.0 && v < 1.0));
+    if (shouldLoop) {
+      if (!_controller.isAnimating) {
+        unawaited(_controller.repeat());
       }
-    } else if (!_controller.isAnimating) {
-      unawaited(_controller.repeat());
+    } else if (_controller.isAnimating) {
+      _controller.stop();
     }
   }
 
@@ -433,96 +446,440 @@ class _ExpressiveLoadingIndicatorState extends State<ExpressiveLoadingIndicator>
     super.dispose();
   }
 
-  double _evaluateStepSpring(double localT) {
-    final span =
-        (ExpressiveLoadingIndicator._stepSpringEnd -
-                ExpressiveLoadingIndicator._stepSpringStart)
-            .abs();
-    final divisor = span < 1e-6
-        ? 1.0
-        : (ExpressiveLoadingIndicator._stepSpringEnd -
-              ExpressiveLoadingIndicator._stepSpringStart);
-    final raw =
-        (ExpressiveLoadingIndicator._stepSpring.x(localT * 0.65) -
-            ExpressiveLoadingIndicator._stepSpringStart) /
-        divisor;
-    return raw.clamp(0.0, 1.06);
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final reducedMotion = ExpressiveMotion.isReduced(context);
+    final activeColor =
+        widget.color ?? IconTheme.of(context).color ?? colorScheme.primary;
+    final resolvedTrackColor =
+        widget.trackColor ??
+        (widget.size <= 24
+            ? activeColor.withValues(alpha: 0.22)
+            : colorScheme.secondaryContainer);
+    final v = widget.value?.clamp(0.0, 1.0);
+    final semanticsLabel =
+        widget.semanticsLabel ??
+        AppLocalizations.of(context).loadingSemanticsLabel;
+    final semanticsValue =
+        widget.semanticsValue ?? (v != null ? '${(v * 100).round()}%' : null);
+
+    return Semantics(
+      label: semanticsLabel,
+      value: semanticsValue,
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (BuildContext context, _) {
+            return CustomPaint(
+              painter: _ExpressiveWavyCircularPainter(
+                value: v,
+                cycle: _controller.value,
+                activeColor: activeColor,
+                trackColor: resolvedTrackColor,
+                strokeWidth: widget.strokeWidth,
+                amplitude: widget.amplitude,
+                waveCount: widget.waveCount,
+                trackGap: widget.trackGap,
+                rotationOffset: widget.rotationOffset,
+                showTrack: widget.showTrack,
+                reducedMotion: reducedMotion,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpressiveWavyCircularPainter extends CustomPainter {
+  const _ExpressiveWavyCircularPainter({
+    required this.value,
+    required this.cycle,
+    required this.activeColor,
+    required this.trackColor,
+    required this.strokeWidth,
+    required this.amplitude,
+    required this.waveCount,
+    required this.trackGap,
+    required this.rotationOffset,
+    required this.showTrack,
+    required this.reducedMotion,
+  });
+
+  final double? value;
+  final double cycle;
+  final Color activeColor;
+  final Color trackColor;
+  final double strokeWidth;
+  final double amplitude;
+  final int waveCount;
+  final double trackGap;
+  final double rotationOffset;
+  final bool showTrack;
+  final bool reducedMotion;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final maxOuterRadius =
+        (math.min(size.width, size.height) - strokeWidth) / 2;
+    if (maxOuterRadius <= 0) {
+      return;
+    }
+
+    final safeAmp = reducedMotion
+        ? 0.0
+        : math.min(amplitude, maxOuterRadius * 0.22);
+    final baseRadius = maxOuterRadius - safeAmp;
+    final center = Offset(size.width / 2, size.height / 2);
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final activePaint = Paint()
+      ..color = activeColor
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+
+    final double activeStart;
+    final double activeSweep;
+    final double phase;
+    final double effectiveAmp;
+
+    final v = value;
+    if (v != null) {
+      final p = v.clamp(0.0, 1.0);
+      activeStart = -math.pi / 2 + rotationOffset;
+      activeSweep = p * 2 * math.pi;
+      phase = cycle * 4 * math.pi;
+      final double ampFactor;
+      if (p < 0.12) {
+        ampFactor = (p / 0.12).clamp(0.0, 1.0);
+      } else if (p > 0.92) {
+        ampFactor = ((1.0 - p) / 0.08).clamp(0.0, 1.0);
+      } else {
+        ampFactor = 1.0;
+      }
+      effectiveAmp = safeAmp * ampFactor;
+    } else if (reducedMotion) {
+      activeStart = -math.pi / 2 + rotationOffset;
+      activeSweep = math.pi * 1.45;
+      phase = 0.0;
+      effectiveAmp = 0.0;
+    } else {
+      final head = const Interval(
+        0.0,
+        0.75,
+        curve: Curves.easeInOut,
+      ).transform(cycle);
+      final tail = const Interval(
+        0.25,
+        1.0,
+        curve: Curves.easeInOut,
+      ).transform(cycle);
+      final rotation = cycle * 2 * math.pi;
+      phase = cycle * 4 * math.pi;
+      activeStart =
+          -math.pi / 2 + rotationOffset + rotation + tail * 2 * math.pi;
+      activeSweep = ((0.15 + (head - tail)).clamp(0.08, 0.88)) * 2 * math.pi;
+      effectiveAmp = safeAmp;
+    }
+
+    if (showTrack) {
+      if (activeSweep <= 0.01) {
+        canvas.drawCircle(center, baseRadius, trackPaint);
+      } else {
+        final angularClearance = baseRadius > 0
+            ? (trackGap + strokeWidth) / baseRadius
+            : 0.0;
+        final trackStart = activeStart + activeSweep + angularClearance;
+        final trackSweep = math.pi * 2 - activeSweep - (angularClearance * 2);
+        if (trackSweep > 0.05) {
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: baseRadius),
+            trackStart,
+            trackSweep,
+            false,
+            trackPaint,
+          );
+        }
+      }
+    }
+
+    if (activeSweep > 0.01) {
+      _drawWavyArc(
+        canvas: canvas,
+        center: center,
+        baseRadius: baseRadius,
+        amplitude: effectiveAmp,
+        startAngle: activeStart,
+        sweepAngle: activeSweep,
+        phase: phase,
+        paint: activePaint,
+      );
+    }
+  }
+
+  void _drawWavyArc({
+    required Canvas canvas,
+    required Offset center,
+    required double baseRadius,
+    required double amplitude,
+    required double startAngle,
+    required double sweepAngle,
+    required double phase,
+    required Paint paint,
+  }) {
+    final fullCircle = sweepAngle >= math.pi * 2 - 0.005;
+    if (amplitude <= 0.05) {
+      if (fullCircle) {
+        canvas.drawCircle(center, baseRadius, paint);
+      } else {
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: baseRadius),
+          startAngle,
+          sweepAngle,
+          false,
+          paint,
+        );
+      }
+      return;
+    }
+
+    final arcLength = sweepAngle * math.max(baseRadius, 1.0);
+    final steps = math.max(12, (arcLength / 1.4).ceil());
+    final path = Path();
+    for (var i = 0; i <= steps; i++) {
+      final theta = startAngle + sweepAngle * (i / steps);
+      final r = baseRadius + amplitude * math.sin(waveCount * theta - phase);
+      final x = center.dx + r * math.cos(theta);
+      final y = center.dy + r * math.sin(theta);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    if (fullCircle) {
+      path.close();
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ExpressiveWavyCircularPainter oldDelegate) {
+    return oldDelegate.value != value ||
+        oldDelegate.cycle != cycle ||
+        oldDelegate.activeColor != activeColor ||
+        oldDelegate.trackColor != trackColor ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.amplitude != amplitude ||
+        oldDelegate.waveCount != waveCount ||
+        oldDelegate.trackGap != trackGap ||
+        oldDelegate.rotationOffset != rotationOffset ||
+        oldDelegate.showTrack != showTrack ||
+        oldDelegate.reducedMotion != reducedMotion;
+  }
+}
+
+/// Pull-to-refresh wrapper backed by [RefreshIndicator.noSpinner] that displays
+/// a floating Pixel pill badge with [ExpressiveWavyCircularIndicator] instead of
+/// the legacy material spinner.
+class ExpressiveRefreshIndicator extends StatefulWidget {
+  const ExpressiveRefreshIndicator({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.displacement = 16.0,
+    this.semanticsLabel,
+  });
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+  final double displacement;
+  final String? semanticsLabel;
+
+  @override
+  State<ExpressiveRefreshIndicator> createState() =>
+      _ExpressiveRefreshIndicatorState();
+}
+
+class _ExpressiveRefreshIndicatorState
+    extends State<ExpressiveRefreshIndicator> {
+  static const double _kPullExtent = 96.0;
+
+  double _pullProgress = 0.0;
+  bool _isRefreshing = false;
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (_isRefreshing) {
+      return false;
+    }
+
+    if (notification is ScrollUpdateNotification) {
+      if (notification.metrics.pixels < 0) {
+        final nextPull = (-notification.metrics.pixels / _kPullExtent).clamp(
+          0.0,
+          1.25,
+        );
+        if (nextPull != _pullProgress) {
+          setState(() => _pullProgress = nextPull);
+        }
+      } else if (notification.dragDetails != null && _pullProgress > 0) {
+        final nextPull =
+            (_pullProgress - (notification.scrollDelta ?? 0.0) / _kPullExtent)
+                .clamp(0.0, 1.25);
+        if (nextPull != _pullProgress) {
+          setState(() => _pullProgress = nextPull);
+        }
+      }
+    } else if (notification is OverscrollNotification) {
+      if (notification.overscroll < 0) {
+        final delta = -notification.overscroll / _kPullExtent;
+        final nextPull = (_pullProgress + delta).clamp(0.0, 1.25);
+        if (nextPull != _pullProgress) {
+          setState(() => _pullProgress = nextPull);
+        }
+      }
+    } else if (notification is ScrollEndNotification) {
+      if (!_isRefreshing && _pullProgress > 0) {
+        setState(() => _pullProgress = 0.0);
+      }
+    }
+    return false;
+  }
+
+  void _handleStatusChange(RefreshIndicatorStatus? status) {
+    switch (status) {
+      case RefreshIndicatorStatus.armed:
+        HapticFeedback.selectionClick();
+        if (_pullProgress < 1.0) {
+          setState(() => _pullProgress = 1.0);
+        }
+      case RefreshIndicatorStatus.snap:
+      case RefreshIndicatorStatus.refresh:
+        if (!_isRefreshing) {
+          setState(() => _isRefreshing = true);
+        }
+      case RefreshIndicatorStatus.done:
+      case RefreshIndicatorStatus.canceled:
+        if (_isRefreshing || _pullProgress > 0) {
+          setState(() {
+            _isRefreshing = false;
+            _pullProgress = 0.0;
+          });
+        }
+      case RefreshIndicatorStatus.drag:
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _handleRefresh() async {
+    if (mounted && !_isRefreshing) {
+      setState(() => _isRefreshing = true);
+    }
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshing = false;
+          _pullProgress = 0.0;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final reducedMotion = ExpressiveMotion.isReduced(context);
-    final resolvedContainerColor =
-        widget.containerColor ?? colorScheme.primaryContainer;
-    final resolvedShapeColor = widget.contained
-        ? (widget.color ?? colorScheme.onPrimaryContainer)
-        : (widget.color ?? IconTheme.of(context).color ?? colorScheme.primary);
-    final indicatorSize = widget.contained ? widget.size * 0.66 : widget.size;
-    final label =
-        widget.semanticsLabel ??
-        AppLocalizations.of(context).loadingSemanticsLabel;
+    final visible = _isRefreshing || _pullProgress > 0.02;
+    final clampedPull = _pullProgress.clamp(0.0, 1.0);
+    final topOffset = _isRefreshing
+        ? widget.displacement
+        : (-18.0 + (widget.displacement + 18.0) * clampedPull);
+    final scale = _isRefreshing ? 1.0 : (0.65 + 0.35 * clampedPull);
+    final opacity = _isRefreshing ? 1.0 : (_pullProgress * 1.4).clamp(0.0, 1.0);
 
-    final morphingShape = reducedMotion
-        ? SizedBox.square(
-            dimension: indicatorSize,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: resolvedShapeColor,
-                shape: MaterialShapeBorder(
-                  shape: ExpressiveLoadingIndicator.defaultPolygons.first,
-                ),
-              ),
-            ),
-          )
-        : AnimatedBuilder(
-            animation: _controller,
-            builder: (BuildContext context, _) {
-              final count = ExpressiveLoadingIndicator._tweens.length;
-              final scaled = _controller.value * count;
-              final stepIndex = scaled.floor() % count;
-              final localT = scaled - scaled.floor();
-              final springT = _evaluateStepSpring(localT);
-              final angle = (stepIndex + springT) * (4 * math.pi / count);
-              final shape =
-                  ExpressiveLoadingIndicator._tweens[stepIndex].lerp(springT) ??
-                  MaterialShapeBorder(
-                    shape: ExpressiveLoadingIndicator.defaultPolygons.first,
-                  );
-
-              return SizedBox.square(
-                dimension: indicatorSize,
-                child: Transform.rotate(
-                  angle: angle,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: resolvedShapeColor,
-                      shape: shape,
+    return NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          RefreshIndicator.noSpinner(
+            onRefresh: _handleRefresh,
+            onStatusChange: _handleStatusChange,
+            semanticsLabel: widget.semanticsLabel,
+            child: widget.child,
+          ),
+          if (visible)
+            Positioned(
+              top: topOffset,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: Opacity(
+                    opacity: opacity,
+                    child: Transform.scale(
+                      scale: scale,
+                      child: Container(
+                        key: const ValueKey<String>('expressive_refresh_badge'),
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHigh,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: colorScheme.shadow.withValues(alpha: 0.16),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        child: _isRefreshing
+                            ? ExpressiveWavyCircularIndicator(
+                                size: 28,
+                                strokeWidth: 3.0,
+                                amplitude: 1.5,
+                                waveCount: 7,
+                                semanticsLabel: widget.semanticsLabel,
+                              )
+                            : ExpressiveWavyCircularIndicator(
+                                size: 28,
+                                value: clampedPull,
+                                rotationOffset: clampedPull * math.pi,
+                                strokeWidth: 3.0,
+                                amplitude: 1.5,
+                                waveCount: 7,
+                                animateWave: false,
+                                semanticsLabel: widget.semanticsLabel,
+                              ),
+                      ),
                     ),
                   ),
                 ),
-              );
-            },
-          );
-
-    return Semantics(
-      label: label,
-      child: ExcludeSemantics(
-        child: widget.contained
-            ? Container(
-                width: widget.size,
-                height: widget.size,
-                decoration: BoxDecoration(
-                  color: resolvedContainerColor,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: morphingShape,
-              )
-            : SizedBox.square(
-                dimension: widget.size,
-                child: Center(child: morphingShape),
               ),
+            ),
+        ],
       ),
     );
   }

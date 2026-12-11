@@ -355,7 +355,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: appointmentsAsync.when(
-              loading: () => const Center(child: ExpressiveLoadingIndicator()),
+              loading: () =>
+                  const Center(child: ExpressiveWavyCircularIndicator()),
               error: (_, __) => Center(child: Text(l10n.archiveLoadError)),
               data: (_) {
                 if (sections.isEmpty) {

@@ -258,7 +258,7 @@ class _DuplicatesReviewSheetState extends ConsumerState<DuplicatesReviewSheet> {
                                 ? null
                                 : () => _cleanAll(clientGroups, deviceGroups),
                             icon: _isBusy
-                                ? const ExpressiveLoadingIndicator.compact(
+                                ? const ExpressiveWavyCircularIndicator.compact(
                                     size: 18,
                                   )
                                 : const Icon(Icons.cleaning_services_outlined),

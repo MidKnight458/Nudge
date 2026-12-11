@@ -543,7 +543,9 @@ class _BreakEditorSheetState extends ConsumerState<BreakEditorSheet> {
                     child: FilledButton.icon(
                       onPressed: _isSaving ? null : () => _save(prefs),
                       icon: _isSaving
-                          ? const ExpressiveLoadingIndicator.compact(size: 18)
+                          ? const ExpressiveWavyCircularIndicator.compact(
+                              size: 18,
+                            )
                           : const Icon(Icons.check_rounded),
                       label: Text(l10n.save),
                     ),

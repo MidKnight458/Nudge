@@ -242,7 +242,9 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
                   FilledButton.icon(
                     onPressed: _isSaving ? null : () => _save(l10n),
                     icon: _isSaving
-                        ? const ExpressiveLoadingIndicator.compact(size: 18)
+                        ? const ExpressiveWavyCircularIndicator.compact(
+                            size: 18,
+                          )
                         : const Icon(Icons.save_outlined),
                     label: Text(l10n.save),
                   ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter/services.dart';
@@ -617,9 +619,9 @@ void main() {
     );
   });
 
-  group('ExpressiveLoadingIndicator & ExpressiveWavyProgressIndicator', () {
+  group('ExpressiveWavyCircularIndicator, ExpressiveRefreshIndicator & ExpressiveWavyProgressIndicator', () {
     testWidgets(
-      'ExpressiveLoadingIndicator morphs cleanly through all 7 MaterialShapes without throwing and respects reduced motion',
+      'ExpressiveWavyCircularIndicator renders indeterminate and determinate wavy rings without throwing and respects reduced motion',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -636,9 +638,15 @@ void main() {
               body: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  ExpressiveLoadingIndicator(),
+                  ExpressiveWavyCircularIndicator(),
                   SizedBox(height: 16),
-                  ExpressiveLoadingIndicator.compact(),
+                  ExpressiveWavyCircularIndicator.compact(),
+                  SizedBox(height: 16),
+                  ExpressiveWavyCircularIndicator(value: 0.0),
+                  SizedBox(height: 16),
+                  ExpressiveWavyCircularIndicator(value: 0.55),
+                  SizedBox(height: 16),
+                  ExpressiveWavyCircularIndicator(value: 1.0),
                 ],
               ),
             ),
@@ -646,13 +654,13 @@ void main() {
         );
 
         await tester.pump();
-        expect(find.byType(ExpressiveLoadingIndicator), findsNWidgets(2));
-        expect(find.bySemanticsLabel('Cargando'), findsNWidgets(2));
+        expect(find.byType(ExpressiveWavyCircularIndicator), findsNWidgets(5));
+        expect(find.bySemanticsLabel('Cargando'), findsNWidgets(5));
         expect(tester.takeException(), isNull);
 
-        // Step across multiple full 650ms shape-morph cycles including overshoot phases.
-        for (var step = 0; step < 18; step++) {
-          await tester.pump(const Duration(milliseconds: 260));
+        // Step across the full 2400ms wavy circular animation loop.
+        for (var step = 0; step < 12; step++) {
+          await tester.pump(const Duration(milliseconds: 220));
           expect(tester.takeException(), isNull);
         }
 
@@ -671,13 +679,83 @@ void main() {
             home: const MediaQuery(
               data: MediaQueryData(disableAnimations: true),
               child: Scaffold(
-                body: Center(child: ExpressiveLoadingIndicator()),
+                body: Center(child: ExpressiveWavyCircularIndicator()),
               ),
             ),
           ),
         );
         await tester.pumpAndSettle();
         expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'ExpressiveRefreshIndicator reveals wavy circular floating badge on pull and clears it when complete',
+      (WidgetTester tester) async {
+        mockPlatformHaptics();
+        final refreshCompleter = Completer<void>();
+        var refreshCalls = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.light),
+            locale: const Locale('es'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: Scaffold(
+              body: ExpressiveRefreshIndicator(
+                onRefresh: () {
+                  refreshCalls++;
+                  return refreshCompleter.future;
+                },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const <Widget>[
+                    ListTile(title: Text('Cita 1')),
+                    ListTile(title: Text('Cita 2')),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('expressive_refresh_badge')),
+          findsNothing,
+        );
+
+        await tester.fling(find.byType(ListView), const Offset(0, 320), 800);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+
+        expect(refreshCalls, 1);
+        expect(
+          find.byKey(const ValueKey<String>('expressive_refresh_badge')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('expressive_refresh_badge')),
+            matching: find.byType(ExpressiveWavyCircularIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        refreshCompleter.complete();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('expressive_refresh_badge')),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       },
     );

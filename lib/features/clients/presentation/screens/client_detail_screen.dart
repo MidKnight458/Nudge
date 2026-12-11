@@ -659,7 +659,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
         ],
       ),
       body: clientAsync.when(
-        loading: () => const Center(child: ExpressiveLoadingIndicator()),
+        loading: () => const Center(child: ExpressiveWavyCircularIndicator()),
         error: (_, __) => Center(child: Text(l10n.profileLoadError)),
         data: (ClientEntity? client) {
           if (client == null) {
@@ -833,7 +833,9 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                             ),
                           ),
                           if (_isUploadingAttachment || _isSyncingDrive)
-                            const ExpressiveLoadingIndicator.compact(size: 18),
+                            const ExpressiveWavyCircularIndicator.compact(
+                              size: 18,
+                            ),
                         ],
                       ),
                       const SizedBox(height: 6),

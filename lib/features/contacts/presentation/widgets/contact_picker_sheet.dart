@@ -311,7 +311,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                                       );
                                 },
                           icon: state.isRefreshing
-                              ? const ExpressiveLoadingIndicator.compact(
+                              ? const ExpressiveWavyCircularIndicator.compact(
                                   size: 18,
                                 )
                               : const Icon(Icons.sync_rounded),
@@ -745,7 +745,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                 ? null
                 : () => _submitManualContact(state, activeCountry),
             icon: _isSavingManual
-                ? const ExpressiveLoadingIndicator.compact(size: 18)
+                ? const ExpressiveWavyCircularIndicator.compact(size: 18)
                 : const Icon(Icons.check_rounded),
             label: Text(
               _saveToGoogleContacts
@@ -906,7 +906,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
   }) {
     if (savedContacts.isEmpty) {
       if (state.isLoading) {
-        return const Center(child: ExpressiveLoadingIndicator());
+        return const Center(child: ExpressiveWavyCircularIndicator());
       }
 
       if (state.permissionState != ContactsPermissionState.granted) {

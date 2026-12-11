@@ -281,7 +281,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                 ? null
                 : () => _triggerManualSync(context),
             icon: syncState.isSyncing
-                ? const ExpressiveLoadingIndicator.compact(size: 20)
+                ? const ExpressiveWavyCircularIndicator.compact(size: 20)
                 : Badge(
                     isLabelVisible: pendingSyncCount > 0,
                     label: Text('$pendingSyncCount'),
@@ -579,7 +579,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                   ),
                 );
               },
-              child: RefreshIndicator(
+              child: ExpressiveRefreshIndicator(
                 onRefresh: () => _triggerManualSync(context),
                 child: PageTransitionSwitcher(
                   duration: ExpressiveMotion.duration(
@@ -604,8 +604,9 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                   child: KeyedSubtree(
                     key: ValueKey<DateTime>(selectedDate),
                     child: dayAppointmentsAsync.when(
-                      loading: () =>
-                          const Center(child: ExpressiveLoadingIndicator()),
+                      loading: () => const Center(
+                        child: ExpressiveWavyCircularIndicator(),
+                      ),
                       error: (_, __) => ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(24),
@@ -1025,7 +1026,9 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                                 }
                               },
                         icon: auth.isLoading
-                            ? const ExpressiveLoadingIndicator.compact(size: 18)
+                            ? const ExpressiveWavyCircularIndicator.compact(
+                                size: 18,
+                              )
                             : const Icon(Icons.login_rounded),
                         label: Text(l10n.connectWithGoogle),
                       ),
@@ -1505,7 +1508,7 @@ class _AppUpdateAvailableBanner extends StatelessWidget {
               Row(
                 children: [
                   if (isDownloading)
-                    ExpressiveLoadingIndicator.compact(
+                    ExpressiveWavyCircularIndicator.compact(
                       size: 20,
                       color: foregroundColor,
                     )

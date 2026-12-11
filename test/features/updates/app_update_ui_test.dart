@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter/services.dart';
@@ -48,11 +50,18 @@ class _StubAuthController extends AuthController {
 }
 
 class _StubSyncController extends SyncController {
+  _StubSyncController([this._syncCompleter]);
+
+  final Completer<void>? _syncCompleter;
+
   @override
   SyncUiState build() => const SyncUiState();
 
   @override
   Future<SyncResult> syncNow({bool silent = false, int? expectedEpoch}) async {
+    if (_syncCompleter != null) {
+      await _syncCompleter.future;
+    }
     return const SyncResult();
   }
 }
@@ -529,9 +538,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 120));
 
-        // Live downloading banner displays wavy bar and morphing loading indicator.
+        // Live downloading banner displays wavy bar and wavy circular loading indicator.
         expect(find.byType(ExpressiveWavyProgressIndicator), findsOneWidget);
-        expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+        expect(find.byType(ExpressiveWavyCircularIndicator), findsOneWidget);
+        expect(find.byType(ExpressiveRefreshIndicator), findsOneWidget);
 
         final pillFinder = find.byKey(
           const ValueKey<String>('agenda_expand_pill'),
@@ -565,6 +575,102 @@ void main() {
         final restoredPillTop = tester.getTopLeft(pillFinder).dy;
         expect(restoredPillTop, greaterThan(collapsedPillTop + 100));
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AgendaScreen pull-to-refresh shows wavy circular badge and triggers silent update check',
+      (WidgetTester tester) async {
+        mockPlatformHaptics();
+        final syncCompleter = Completer<void>();
+        final spyController = _SpyAppUpdateController(
+          AppUpdateState(
+            installedVersion: const AppVersion(major: 1, minor: 16, patch: 0),
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey<String>('agenda_ptr_scope'),
+            overrides: [
+              authControllerProvider.overrideWith(_StubAuthController.new),
+              syncControllerProvider.overrideWith(
+                () => _StubSyncController(syncCompleter),
+              ),
+              contactsControllerProvider.overrideWith(
+                _StubContactsController.new,
+              ),
+              appUpdateControllerProvider.overrideWith(() => spyController),
+              appPreferencesProvider.overrideWith(
+                (Ref ref) => Stream<AppPreferencesEntity>.value(
+                  AppPreferencesEntity(updatedAt: DateTime.utc(2026)),
+                ),
+              ),
+              selectedDayAppointmentsProvider.overrideWith(
+                (Ref ref) => Stream<List<AppointmentEntity>>.value(
+                  const <AppointmentEntity>[],
+                ),
+              ),
+              tomorrowAppointmentsProvider.overrideWith(
+                (Ref ref) => Stream<List<AppointmentEntity>>.value(
+                  const <AppointmentEntity>[],
+                ),
+              ),
+              agendaWindowAppointmentsProvider.overrideWith(
+                (Ref ref) => Stream<List<AppointmentEntity>>.value(
+                  const <AppointmentEntity>[],
+                ),
+              ),
+              pendingSyncCountProvider.overrideWith(
+                (Ref ref) => Stream<int>.value(0),
+              ),
+              nextUpcomingDayProvider.overrideWith(
+                (Ref ref) =>
+                    Stream<
+                      ({DateTime? date, List<AppointmentEntity> appointments})
+                    >.value((
+                      date: null,
+                      appointments: const <AppointmentEntity>[],
+                    )),
+              ),
+            ],
+            child: const MaterialApp(
+              locale: Locale('es'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: AgendaScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spyController.checkCalls, 0);
+        await tester.fling(
+          find.byType(ExpressiveRefreshIndicator),
+          const Offset(0, 320),
+          800,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+
+        expect(
+          find.byKey(const ValueKey<String>('expressive_refresh_badge')),
+          findsOneWidget,
+        );
+        expect(spyController.checkCalls, 1);
+        expect(spyController.lastSilentCheck, isTrue);
+
+        syncCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('expressive_refresh_badge')),
+          findsNothing,
+        );
       },
     );
   });
