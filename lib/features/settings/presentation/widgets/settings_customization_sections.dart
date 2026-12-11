@@ -17,6 +17,7 @@ import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/screens/worker_detail_screen.dart';
+import 'package:nudge/features/settings/presentation/widgets/break_editor_sheet.dart';
 
 /// Shared Pixel Material 3 customization section cards used by BOTH
 /// [SettingsScreen] and [OnboardingScreen] so new features and setting changes
@@ -561,6 +562,14 @@ class MultiWorkerCustomizationCard extends ConsumerWidget {
           enabled: prefs.multiWorkerEnabled,
           workers: updated,
         );
+    final remainingBreaks = prefs.schedule.breaks
+        .where((ScheduleBreak b) => b.workerId != worker.id)
+        .toList(growable: false);
+    if (remainingBreaks.length != prefs.schedule.breaks.length) {
+      await ref
+          .read(settingsRepositoryProvider)
+          .saveSchedule(prefs.schedule.copyWith(breaks: remainingBreaks));
+    }
     _triggerCalendarReconcileInBackground(ref);
   }
 
@@ -1028,6 +1037,19 @@ class _ScheduleCustomizationCardState
         );
   }
 
+  Future<void> _deleteBreak(
+    AppPreferencesEntity prefs,
+    ScheduleBreak item,
+  ) async {
+    await HapticFeedback.lightImpact();
+    final updated = prefs.schedule.breaks
+        .where((ScheduleBreak b) => b.id != item.id)
+        .toList(growable: false);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveSchedule(prefs.schedule.copyWith(breaks: updated));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -1173,6 +1195,112 @@ class _ScheduleCustomizationCardState
                     );
                   })
                   .toList(growable: false),
+            ),
+          const Divider(height: 28),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  prefs.schedule.breaks.isEmpty
+                      ? l10n.breaksSectionTitle
+                      : '${l10n.breaksSectionTitle} (${prefs.schedule.breaks.length})',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: () => BreakEditorSheet.show(context),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text(l10n.add),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.breaksSectionSubtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (prefs.schedule.breaks.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.45,
+                ),
+                borderRadius: PixelShapes.inputBorderRadius,
+              ),
+              child: Text(
+                l10n.noBreaksConfiguredMessage,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            Column(
+              children: [
+                for (final item in prefs.schedule.breaks)
+                  Builder(
+                    builder: (BuildContext context) {
+                      final assignedWorker = prefs.isMultiWorkerActive
+                          ? prefs.workerById(item.workerId)
+                          : null;
+                      final startStr = ScheduleConfig.formatMinutesOfDay(
+                        item.startMinutes,
+                      );
+                      final endStr = item.endMinutes >= 24 * 60
+                          ? '24:00'
+                          : ScheduleConfig.formatMinutesOfDay(item.endMinutes);
+                      final scopeSuffix = prefs.isMultiWorkerActive
+                          ? ' · ${assignedWorker?.name ?? l10n.allWorkersBreakOption}'
+                          : '';
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: ExpressiveIconBadge(
+                          icon: Icons.free_breakfast_rounded,
+                          backgroundColor: assignedWorker != null
+                              ? Color(assignedWorker.colorValue)
+                                    .withValues(alpha: 0.16)
+                              : colorScheme.secondaryContainer,
+                          foregroundColor: assignedWorker != null
+                              ? Color(assignedWorker.colorValue)
+                              : colorScheme.onSecondaryContainer,
+                          size: 38,
+                          iconSize: 18,
+                        ),
+                        title: Text(
+                          '$startStr - $endStr · ${l10n.breakDisplayLabel(item)}',
+                        ),
+                        subtitle: Text(
+                          '${l10n.formatBreakRecurrence(item)}$scopeSuffix',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: l10n.edit,
+                              onPressed: () => BreakEditorSheet.show(
+                                context,
+                                existing: item,
+                              ),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                            IconButton(
+                              tooltip: l10n.delete,
+                              onPressed: () => _deleteBreak(prefs, item),
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                color: colorScheme.error,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
             ),
         ],
       ),

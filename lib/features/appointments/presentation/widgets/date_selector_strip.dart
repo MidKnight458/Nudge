@@ -18,6 +18,7 @@ class DateSelectorStrip extends StatelessWidget {
     this.isNonWorkingDay,
     this.dateDotColors,
     this.workerFilterId,
+    this.onAddBreakTap,
   });
 
   final DateTime selectedDate;
@@ -26,6 +27,7 @@ class DateSelectorStrip extends StatelessWidget {
   final bool Function(DateTime day)? isNonWorkingDay;
   final Map<DateTime, List<Color>>? dateDotColors;
   final String? workerFilterId;
+  final VoidCallback? onAddBreakTap;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +85,17 @@ class DateSelectorStrip extends StatelessWidget {
                     child: Text(l10n.today),
                   ),
                 ),
+              if (onAddBreakTap != null) ...[
+                IconButton.filledTonal(
+                  tooltip: l10n.addBreakTooltip,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    onAddBreakTap!();
+                  },
+                  icon: const Icon(Icons.free_breakfast_outlined),
+                ),
+                const SizedBox(width: 4),
+              ],
               IconButton.filledTonal(
                 tooltip: l10n.pickDateTooltip,
                 onPressed: () => _pickDate(context, selectedStart),

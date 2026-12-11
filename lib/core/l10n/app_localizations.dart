@@ -1293,6 +1293,98 @@ class AppLocalizations {
         : '$dur · $slotCount espacios disponibles · Toca para agendar';
   }
 
+  // Worker breaks ("descansos")
+  String get breaksSectionTitle => isEnglish ? 'Breaks' : 'Descansos';
+  String get breaksSectionSubtitle => isEnglish
+      ? 'Block lunch or rest windows so they do not appear as bookable slots.'
+      : 'Bloquea horarios de comida o pausa para no mostrarlos como disponibles.';
+  String get addBreakTitle => isEnglish ? 'New break' : 'Nuevo descanso';
+  String get editBreakTitle => isEnglish ? 'Edit break' : 'Editar descanso';
+  String get addBreakTooltip => isEnglish ? 'Add break' : 'Agregar descanso';
+  String get defaultBreakLabel => isEnglish ? 'Break' : 'Descanso';
+  String get breakLabelField =>
+      isEnglish ? 'Label (optional)' : 'Etiqueta (opcional)';
+  String get breakLabelHint => isEnglish
+      ? 'e.g. Lunch, Rest, Midday break'
+      : 'Ej. Comida, Pausa, Receso';
+  String get breakRecurrenceLabel => isEnglish ? 'Frequency' : 'Frecuencia';
+  String get breakRecurrenceDaily => isEnglish ? 'Daily' : 'Diario';
+  String get breakRecurrenceWeekdays => isEnglish ? 'Weekdays' : 'Días';
+  String get breakRecurrenceSpecificDate => isEnglish ? 'Single date' : 'Fecha';
+  String get breakWorkerScopeLabel => isEnglish ? 'Applies to' : 'Aplica para';
+  String get allWorkersBreakOption =>
+      isEnglish ? 'All workers' : 'Todos los agentes';
+  String get selectAtLeastOneWeekdayError => isEnglish
+      ? 'Select at least one day of the week.'
+      : 'Selecciona al menos un día de la semana.';
+  String get noBreaksConfiguredMessage => isEnglish
+      ? 'No breaks configured yet.'
+      : 'Aún no hay descansos configurados.';
+  String get deleteBreakConfirmTitle =>
+      isEnglish ? 'Delete break' : 'Eliminar descanso';
+  String deleteBreakConfirmBody(String label) => isEnglish
+      ? 'Remove "$label" from your schedule?'
+      : '¿Eliminar "$label" de tus horarios?';
+  String breaksCountSummary(int count) {
+    if (isEnglish) {
+      return count == 1 ? '1 break' : '$count breaks';
+    }
+    return count == 1 ? '1 descanso' : '$count descansos';
+  }
+
+  String slotBreakTooltip(String label) =>
+      isEnglish ? 'Break: $label' : 'Descanso: $label';
+  String breakOverlapInlineNotice(String label, String range) => isEnglish
+      ? 'Overlaps with break "$label" ($range).'
+      : 'Coincide con el descanso "$label" ($range).';
+  String get scheduleDuringBreakTitle =>
+      isEnglish ? 'Schedule during break?' : '¿Agendar en horario de descanso?';
+  String scheduleDuringBreakBody(String label, String range) => isEnglish
+      ? 'This appointment overlaps with "$label" ($range). Do you want to book it anyway?'
+      : 'Esta cita se empalma con el descanso "$label" ($range). ¿Quieres agendarla de todas formas?';
+  String get scheduleAnywayButton =>
+      isEnglish ? 'Book anyway' : 'Agendar igual';
+  String get breaksTodayHeading =>
+      isEnglish ? 'Scheduled breaks' : 'Descansos del día';
+
+  String breakDisplayLabel(ScheduleBreak item) =>
+      item.label.trim().isNotEmpty ? item.label.trim() : defaultBreakLabel;
+
+  String weekdayShortChipLabel(int isoWeekday) {
+    if (isEnglish) {
+      return const <int, String>{
+            1: 'Mon',
+            2: 'Tue',
+            3: 'Wed',
+            4: 'Thu',
+            5: 'Fri',
+            6: 'Sat',
+            7: 'Sun',
+          }[isoWeekday] ??
+          '';
+    }
+    return const <int, String>{
+          1: 'Lun',
+          2: 'Mar',
+          3: 'Mié',
+          4: 'Jue',
+          5: 'Vie',
+          6: 'Sáb',
+          7: 'Dom',
+        }[isoWeekday] ??
+        '';
+  }
+
+  String formatBreakRecurrence(ScheduleBreak item) {
+    if (item.isSpecificDate && item.specificDateTime != null) {
+      return DateFormatters.formatShortDate(item.specificDateTime!);
+    }
+    if (item.isDaily) {
+      return breakRecurrenceDaily;
+    }
+    return item.weekdays.map(weekdayShortChipLabel).join(', ');
+  }
+
   static String _capitalize(String value) {
     if (value.isEmpty) {
       return value;

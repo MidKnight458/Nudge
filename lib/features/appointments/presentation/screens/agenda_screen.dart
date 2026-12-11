@@ -20,6 +20,7 @@ import 'package:nudge/features/appointments/presentation/controllers/sync_contro
 import 'package:nudge/features/appointments/presentation/screens/appointment_form_sheet.dart';
 import 'package:nudge/features/appointments/presentation/widgets/appointment_card.dart';
 import 'package:nudge/features/appointments/presentation/widgets/available_slot_card.dart';
+import 'package:nudge/features/appointments/presentation/widgets/break_card.dart';
 import 'package:nudge/features/appointments/presentation/widgets/date_selector_strip.dart';
 import 'package:nudge/features/appointments/presentation/widgets/tomorrow_reminders_sheet.dart';
 import 'package:nudge/features/auth/domain/auth_repository.dart';
@@ -30,6 +31,7 @@ import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
+import 'package:nudge/features/settings/presentation/widgets/break_editor_sheet.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
 
@@ -146,6 +148,15 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
     }
 
     final nonWorkingPeriod = prefs.nonWorkingPeriodForDate(selectedDate);
+    final activeWorkerIds = prefs.workers
+        .map((WorkerProfile w) => w.id)
+        .toSet();
+    final dayBreaks = prefs.schedule.breaksForDay(
+      day: selectedDate,
+      multiWorkerEnabled: isMultiWorker,
+      workerId: effectiveWorkerFilter,
+      activeWorkerIds: activeWorkerIds,
+    );
     final allDayAppointments =
         dayAppointmentsAsync.valueOrNull ?? const <AppointmentEntity>[];
     final filteredDayAppointments = effectiveWorkerFilter == null
@@ -255,6 +266,14 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
             onDateSelected: (DateTime day) {
               ref.read(selectedDateProvider.notifier).state = day;
             },
+            onAddBreakTap: () => BreakEditorSheet.show(
+              context,
+              initialDate: selectedDate,
+              initialWorkerId:
+                  effectiveWorkerFilter == AppConstants.unassignedWorkerFilterId
+                  ? null
+                  : effectiveWorkerFilter,
+            ),
           ),
           if (isMultiWorker) ...[
             const SizedBox(height: 8),
@@ -355,11 +374,14 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                         return _EmptyDayView(
                           selectedDate: selectedDate,
                           nonWorkingPeriod: nonWorkingPeriod,
+                          dayBreaks: dayBreaks,
                           upcomingDate: upcomingDay.date,
                           upcomingAppointments: upcomingDay.appointments,
                           resolveWorker: isMultiWorker
                               ? prefs.workerById
                               : null,
+                          onBreakTap: (ScheduleBreak item) =>
+                              BreakEditorSheet.show(context, existing: item),
                           onCreateTap: () {
                             HapticFeedback.lightImpact();
                             AppointmentFormSheet.show(
@@ -406,6 +428,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                         schedule: prefs.schedule,
                         multiWorkerEnabled: isMultiWorker,
                         workerFilterId: effectiveWorkerFilter,
+                        activeWorkerIds: activeWorkerIds,
                       );
                       final selectedFilterWorker =
                           (isMultiWorker &&
@@ -497,6 +520,21 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                                   ),
                                   initialDurationMinutes:
                                       prefs.schedule.defaultSlotDurationMinutes,
+                                ),
+                              );
+                            case DayBreakItem(:final scheduleBreak):
+                              final breakWorker = isMultiWorker
+                                  ? prefs.workerById(scheduleBreak.workerId)
+                                  : null;
+                              return BreakCard(
+                                scheduleBreak: scheduleBreak,
+                                worker: breakWorker,
+                                showAllWorkersBadge:
+                                    isMultiWorker &&
+                                    scheduleBreak.workerId == null,
+                                onTap: () => BreakEditorSheet.show(
+                                  context,
+                                  existing: scheduleBreak,
                                 ),
                               );
                           }
@@ -1286,9 +1324,11 @@ class _EmptyDayView extends StatelessWidget {
     required this.selectedDate,
     required this.onCreateTap,
     this.nonWorkingPeriod,
+    this.dayBreaks = const <ScheduleBreak>[],
     this.upcomingDate,
     this.upcomingAppointments = const <AppointmentEntity>[],
     this.resolveWorker,
+    this.onBreakTap,
     this.onJumpToUpcomingDate,
     this.onEditUpcomingTap,
     this.onWhatsAppUpcomingTap,
@@ -1297,9 +1337,11 @@ class _EmptyDayView extends StatelessWidget {
 
   final DateTime selectedDate;
   final NonWorkingPeriod? nonWorkingPeriod;
+  final List<ScheduleBreak> dayBreaks;
   final DateTime? upcomingDate;
   final List<AppointmentEntity> upcomingAppointments;
   final WorkerProfile? Function(String? workerId)? resolveWorker;
+  final ValueChanged<ScheduleBreak>? onBreakTap;
   final VoidCallback onCreateTap;
   final VoidCallback? onJumpToUpcomingDate;
   final ValueChanged<AppointmentEntity>? onEditUpcomingTap;
@@ -1377,6 +1419,29 @@ class _EmptyDayView extends StatelessWidget {
             ),
           ),
         ),
+        if (dayBreaks.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              l10n.breaksTodayHeading,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final item in dayBreaks) ...[
+            BreakCard(
+              scheduleBreak: item,
+              worker: resolveWorker?.call(item.workerId),
+              showAllWorkersBadge:
+                  resolveWorker != null && item.workerId == null,
+              onTap: () => onBreakTap?.call(item),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ],
         if (upcomingDate != null && upcomingAppointments.isNotEmpty) ...[
           const SizedBox(height: 18),
           Padding(

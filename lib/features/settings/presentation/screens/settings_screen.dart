@@ -118,12 +118,18 @@ class SettingsScreen extends ConsumerWidget {
                     iconBackground: colorScheme.tertiaryContainer,
                     iconColor: colorScheme.onTertiaryContainer,
                     title: l10n.schedulesSectionTitle,
-                    subtitle: prefs.schedule.hasConfiguredSlots
-                        ? l10n.settingsScheduleSummary(
-                            prefs.schedule.slotMinutesFromMidnight.length,
-                            prefs.schedule.defaultSlotDurationMinutes,
-                          )
-                        : l10n.settingsFreeScheduleSummary,
+                    subtitle: () {
+                      final base = prefs.schedule.hasConfiguredSlots
+                          ? l10n.settingsScheduleSummary(
+                              prefs.schedule.slotMinutesFromMidnight.length,
+                              prefs.schedule.defaultSlotDurationMinutes,
+                            )
+                          : l10n.settingsFreeScheduleSummary;
+                      if (prefs.schedule.breaks.isEmpty) {
+                        return base;
+                      }
+                      return '$base · ${l10n.breaksCountSummary(prefs.schedule.breaks.length)}';
+                    }(),
                     onTap: () => SettingsSectionDetailScreen.push(
                       context,
                       SettingsSection.schedule,

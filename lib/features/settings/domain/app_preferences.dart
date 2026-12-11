@@ -454,11 +454,228 @@ class CustomServiceItem {
   int get hashCode => Object.hash(id, name, durationMinutes);
 }
 
+/// Configurable break window belonging either to solo mode / all workers
+/// (`workerId == null`) or to a specific worker (`workerId != null`).
+class ScheduleBreak {
+  const ScheduleBreak({
+    required this.id,
+    this.label = '',
+    required this.startMinutes,
+    required this.endMinutes,
+    this.workerId,
+    this.weekdays = const <int>[],
+    this.specificDate,
+  });
+
+  factory ScheduleBreak.fromMap(Map<String, dynamic> map) {
+    final rawStart = (map['startMinutes'] as num?)?.toInt() ?? -1;
+    final rawEnd = (map['endMinutes'] as num?)?.toInt() ?? -1;
+    final rawWorkerId = (map['workerId'] as String?)?.trim();
+    final rawSpecificDate = (map['specificDate'] as String?)?.trim();
+    final parsedSpecificDate =
+        (rawSpecificDate != null && rawSpecificDate.isNotEmpty)
+        ? NonWorkingPeriod.parseDateKey(rawSpecificDate)
+        : null;
+    final normalizedSpecificDate = parsedSpecificDate != null
+        ? NonWorkingPeriod.formatDateKey(parsedSpecificDate)
+        : null;
+
+    final weekdaySet = <int>{};
+    if (normalizedSpecificDate == null && map['weekdays'] is List<dynamic>) {
+      for (final value in map['weekdays'] as List<dynamic>) {
+        final day = (value as num?)?.toInt();
+        if (day != null && day >= 1 && day <= 7) {
+          weekdaySet.add(day);
+        }
+      }
+    }
+    final sortedWeekdays = weekdaySet.toList()..sort();
+
+    return ScheduleBreak(
+      id: (map['id'] as String?)?.trim() ?? '',
+      label: (map['label'] as String?)?.trim() ?? '',
+      startMinutes: rawStart,
+      endMinutes: rawEnd,
+      workerId: (rawWorkerId != null && rawWorkerId.isNotEmpty)
+          ? rawWorkerId
+          : null,
+      weekdays: List<int>.unmodifiable(sortedWeekdays),
+      specificDate: normalizedSpecificDate,
+    );
+  }
+
+  final String id;
+  final String label;
+  final int startMinutes;
+  final int endMinutes;
+  final String? workerId;
+  final List<int> weekdays;
+  final String? specificDate;
+
+  DateTime? get specificDateTime => specificDate != null
+      ? NonWorkingPeriod.parseDateKey(specificDate!)
+      : null;
+
+  bool get isSpecificDate => specificDate != null && specificDate!.isNotEmpty;
+
+  bool get isDaily =>
+      !isSpecificDate && (weekdays.isEmpty || weekdays.length == 7);
+
+  bool get isValid =>
+      id.trim().isNotEmpty &&
+      startMinutes >= 0 &&
+      startMinutes < 24 * 60 &&
+      endMinutes > startMinutes &&
+      endMinutes <= 24 * 60;
+
+  DateTime startDateTime(DateTime day) {
+    final local = day.toLocal();
+    return DateTime(
+      local.year,
+      local.month,
+      local.day,
+    ).add(Duration(minutes: startMinutes));
+  }
+
+  DateTime endDateTime(DateTime day) {
+    final local = day.toLocal();
+    return DateTime(
+      local.year,
+      local.month,
+      local.day,
+    ).add(Duration(minutes: endMinutes));
+  }
+
+  bool appliesToDate(DateTime day) {
+    if (!isValid) {
+      return false;
+    }
+    if (isSpecificDate) {
+      return specificDate == NonWorkingPeriod.formatDateKey(day);
+    }
+    if (weekdays.isNotEmpty) {
+      return weekdays.contains(day.toLocal().weekday);
+    }
+    return true;
+  }
+
+  bool overlapsRange(DateTime startTime, DateTime endTime) {
+    final startLocal = startTime.toLocal();
+    final endLocal = endTime.toLocal();
+    if (!isValid || !endLocal.isAfter(startLocal)) {
+      return false;
+    }
+    var currentDay = DateTime(
+      startLocal.year,
+      startLocal.month,
+      startLocal.day,
+    );
+    final lastDay = DateTime(endLocal.year, endLocal.month, endLocal.day);
+    while (!currentDay.isAfter(lastDay)) {
+      if (appliesToDate(currentDay)) {
+        final breakStart = startDateTime(currentDay);
+        final breakEnd = endDateTime(currentDay);
+        if (startLocal.isBefore(breakEnd) && endLocal.isAfter(breakStart)) {
+          return true;
+        }
+      }
+      currentDay = DateTime(
+        currentDay.year,
+        currentDay.month,
+        currentDay.day + 1,
+      );
+    }
+    return false;
+  }
+
+  ScheduleBreak copyWith({
+    String? id,
+    String? label,
+    int? startMinutes,
+    int? endMinutes,
+    String? workerId,
+    bool clearWorkerId = false,
+    List<int>? weekdays,
+    String? specificDate,
+    bool clearSpecificDate = false,
+  }) {
+    final nextSpecific = clearSpecificDate
+        ? null
+        : (specificDate ?? this.specificDate);
+    final nextWeekdays = (nextSpecific != null && nextSpecific.isNotEmpty)
+        ? const <int>[]
+        : List<int>.unmodifiable(
+            ((weekdays ?? this.weekdays)
+                  .where((int d) => d >= 1 && d <= 7)
+                  .toSet()
+                  .toList())
+              ..sort(),
+          );
+    return ScheduleBreak(
+      id: (id ?? this.id).trim(),
+      label: (label ?? this.label).trim(),
+      startMinutes: startMinutes ?? this.startMinutes,
+      endMinutes: endMinutes ?? this.endMinutes,
+      workerId: clearWorkerId ? null : (workerId ?? this.workerId),
+      weekdays: nextWeekdays,
+      specificDate: (nextSpecific != null && nextSpecific.isNotEmpty)
+          ? nextSpecific
+          : null,
+    );
+  }
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
+    'id': id.trim(),
+    if (label.trim().isNotEmpty) 'label': label.trim(),
+    'startMinutes': startMinutes,
+    'endMinutes': endMinutes,
+    if (workerId != null && workerId!.trim().isNotEmpty)
+      'workerId': workerId!.trim(),
+    if (specificDate != null && specificDate!.isNotEmpty)
+      'specificDate': specificDate
+    else if (weekdays.isNotEmpty)
+      'weekdays': weekdays,
+  };
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! ScheduleBreak ||
+        other.id != id ||
+        other.label != label ||
+        other.startMinutes != startMinutes ||
+        other.endMinutes != endMinutes ||
+        other.workerId != workerId ||
+        other.specificDate != specificDate ||
+        other.weekdays.length != weekdays.length) {
+      return false;
+    }
+    for (var i = 0; i < weekdays.length; i++) {
+      if (other.weekdays[i] != weekdays[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    label,
+    startMinutes,
+    endMinutes,
+    workerId,
+    specificDate,
+    Object.hashAll(weekdays),
+  );
+}
+
 /// Configurable appointment time slots & default duration.
 class ScheduleConfig {
   const ScheduleConfig({
     this.defaultSlotDurationMinutes = AppConstants.defaultSlotDurationMinutes,
     this.slotMinutesFromMidnight = const <int>[],
+    this.breaks = const <ScheduleBreak>[],
   });
 
   factory ScheduleConfig.fromMap(Map<String, dynamic> map) {
@@ -474,11 +691,26 @@ class ScheduleConfig {
       }
     }
     final sortedSlots = slots.toList()..sort();
+
+    final parsedBreaks = <ScheduleBreak>[];
+    final rawBreaks = map['breaks'];
+    if (rawBreaks is List<dynamic>) {
+      for (final item in rawBreaks) {
+        if (item is Map<dynamic, dynamic>) {
+          final parsed = ScheduleBreak.fromMap(Map<String, dynamic>.from(item));
+          if (parsed.isValid) {
+            parsedBreaks.add(parsed);
+          }
+        }
+      }
+    }
+
     return ScheduleConfig(
       defaultSlotDurationMinutes: (rawDuration != null && rawDuration > 0)
           ? rawDuration
           : AppConstants.defaultSlotDurationMinutes,
       slotMinutesFromMidnight: List<int>.unmodifiable(sortedSlots),
+      breaks: _normalizeBreaks(parsedBreaks),
     );
   }
 
@@ -494,12 +726,14 @@ class ScheduleConfig {
 
   final int defaultSlotDurationMinutes;
   final List<int> slotMinutesFromMidnight;
+  final List<ScheduleBreak> breaks;
 
   bool get hasConfiguredSlots => slotMinutesFromMidnight.isNotEmpty;
 
   ScheduleConfig copyWith({
     int? defaultSlotDurationMinutes,
     List<int>? slotMinutesFromMidnight,
+    List<ScheduleBreak>? breaks,
   }) {
     final normalized =
         (slotMinutesFromMidnight ?? this.slotMinutesFromMidnight)
@@ -511,12 +745,31 @@ class ScheduleConfig {
       defaultSlotDurationMinutes:
           defaultSlotDurationMinutes ?? this.defaultSlotDurationMinutes,
       slotMinutesFromMidnight: List<int>.unmodifiable(normalized),
+      breaks: _normalizeBreaks(breaks ?? this.breaks),
     );
+  }
+
+  static List<ScheduleBreak> _normalizeBreaks(Iterable<ScheduleBreak> raw) {
+    final list = raw.where((ScheduleBreak b) => b.isValid).toList()
+      ..sort((ScheduleBreak a, ScheduleBreak b) {
+        final startCmp = a.startMinutes.compareTo(b.startMinutes);
+        if (startCmp != 0) {
+          return startCmp;
+        }
+        final endCmp = a.endMinutes.compareTo(b.endMinutes);
+        if (endCmp != 0) {
+          return endCmp;
+        }
+        return a.id.compareTo(b.id);
+      });
+    return List<ScheduleBreak>.unmodifiable(list);
   }
 
   Map<String, dynamic> toMap() => <String, dynamic>{
     'defaultSlotDurationMinutes': defaultSlotDurationMinutes,
     'slotMinutesFromMidnight': slotMinutesFromMidnight,
+    if (breaks.isNotEmpty)
+      'breaks': breaks.map((ScheduleBreak b) => b.toMap()).toList(),
   };
 
   String toJson() => jsonEncode(toMap());
@@ -545,9 +798,10 @@ class ScheduleConfig {
   }
 
   /// Filters [slotMinutesFromMidnight] to exclude slots that overlap any
-  /// existing appointment on [day] (excluding [excludeAppointmentId]).
-  /// When [multiWorkerEnabled] is true, only appointments matching [workerId]
-  /// block the slot so different workers can overlap at the same time.
+  /// existing appointment on [day] (excluding [excludeAppointmentId]) or any
+  /// configured [ScheduleBreak].
+  /// When [multiWorkerEnabled] is true, only appointments/breaks affecting
+  /// [workerId] block the slot so different workers keep independent breaks.
   List<int> availableSlotsForDay({
     required DateTime day,
     required List<AppointmentEntity> dayAppointments,
@@ -571,17 +825,94 @@ class ScheduleConfig {
         .where((int slotMinutes) {
           final slotStart = baseDay.add(Duration(minutes: slotMinutes));
           final slotEnd = slotStart.add(slotDuration);
-          return findConflictingAppointment(
+          final hasApptConflict =
+              findConflictingAppointment(
                 startTime: slotStart,
                 endTime: slotEnd,
                 dayAppointments: dayAppointments,
                 excludeAppointmentId: excludeAppointmentId,
                 multiWorkerEnabled: multiWorkerEnabled,
                 workerId: workerId,
+              ) !=
+              null;
+          if (hasApptConflict) {
+            return false;
+          }
+          return findConflictingBreak(
+                startTime: slotStart,
+                endTime: slotEnd,
+                multiWorkerEnabled: multiWorkerEnabled,
+                workerId: workerId,
               ) ==
               null;
         })
         .toList(growable: false);
+  }
+
+  /// Returns all valid breaks active on [day] matching the current mode and
+  /// optional [workerId] filter.
+  List<ScheduleBreak> breaksForDay({
+    required DateTime day,
+    bool multiWorkerEnabled = false,
+    String? workerId,
+    Set<String>? activeWorkerIds,
+  }) {
+    if (breaks.isEmpty) {
+      return const <ScheduleBreak>[];
+    }
+    if (multiWorkerEnabled &&
+        workerId == AppConstants.unassignedWorkerFilterId) {
+      return const <ScheduleBreak>[];
+    }
+    final matching = breaks.where((ScheduleBreak b) {
+      if (!b.isValid || !b.appliesToDate(day)) {
+        return false;
+      }
+      if (!multiWorkerEnabled) {
+        return b.workerId == null;
+      }
+      if (workerId != null) {
+        return b.workerId == null || b.workerId == workerId;
+      }
+      return b.workerId == null ||
+          activeWorkerIds == null ||
+          activeWorkerIds.contains(b.workerId);
+    });
+    return _normalizeBreaks(matching);
+  }
+
+  /// Returns the first active [ScheduleBreak] overlapping `[startTime, endTime)`.
+  ScheduleBreak? findConflictingBreak({
+    required DateTime startTime,
+    required DateTime endTime,
+    bool multiWorkerEnabled = false,
+    String? workerId,
+  }) {
+    if (breaks.isEmpty || !endTime.isAfter(startTime)) {
+      return null;
+    }
+    for (final b in breaks) {
+      if (!b.isValid) {
+        continue;
+      }
+      if (!multiWorkerEnabled) {
+        if (b.workerId != null) {
+          continue;
+        }
+      } else if (workerId == null) {
+        if (b.workerId != null) {
+          continue;
+        }
+      } else {
+        if (b.workerId != null && b.workerId != workerId) {
+          continue;
+        }
+      }
+      if (b.overlapsRange(startTime, endTime)) {
+        return b;
+      }
+    }
+    return null;
   }
 
   /// Returns the first active appointment in [dayAppointments] overlapping
@@ -634,11 +965,17 @@ class ScheduleConfig {
     if (other is! ScheduleConfig ||
         other.defaultSlotDurationMinutes != defaultSlotDurationMinutes ||
         other.slotMinutesFromMidnight.length !=
-            slotMinutesFromMidnight.length) {
+            slotMinutesFromMidnight.length ||
+        other.breaks.length != breaks.length) {
       return false;
     }
     for (var i = 0; i < slotMinutesFromMidnight.length; i++) {
       if (other.slotMinutesFromMidnight[i] != slotMinutesFromMidnight[i]) {
+        return false;
+      }
+    }
+    for (var i = 0; i < breaks.length; i++) {
+      if (other.breaks[i] != breaks[i]) {
         return false;
       }
     }
@@ -649,6 +986,7 @@ class ScheduleConfig {
   int get hashCode => Object.hash(
     defaultSlotDurationMinutes,
     Object.hashAll(slotMinutesFromMidnight),
+    Object.hashAll(breaks),
   );
 }
 

@@ -53,8 +53,9 @@ class AvailableTimeRange {
   int get hashCode => Object.hash(startMinutes, endMinutes, slotCount);
 }
 
-/// Polymorphic element in the Agenda day list: either a booked appointment or
-/// an empty card representing an available time range.
+/// Polymorphic element in the Agenda day list: a booked appointment, a
+/// configured worker break, or an empty card representing an available time
+/// range.
 sealed class DayTimelineItem {
   const DayTimelineItem();
 }
@@ -65,14 +66,21 @@ final class DayAppointmentItem extends DayTimelineItem {
   final AppointmentEntity appointment;
 }
 
+final class DayBreakItem extends DayTimelineItem {
+  const DayBreakItem(this.scheduleBreak);
+
+  final ScheduleBreak scheduleBreak;
+}
+
 final class DayAvailableGapItem extends DayTimelineItem {
   const DayAvailableGapItem(this.range);
 
   final AvailableTimeRange range;
 }
 
-/// Builds a chronological mix of booked [DayAppointmentItem]s and empty
-/// [DayAvailableGapItem]s for a day that has at least one appointment.
+/// Builds a chronological mix of booked [DayAppointmentItem]s, worker
+/// [DayBreakItem]s, and empty [DayAvailableGapItem]s for a day that has at
+/// least one appointment.
 abstract final class DayTimelineBuilder {
   static List<DayTimelineItem> build({
     required DateTime day,
@@ -80,6 +88,7 @@ abstract final class DayTimelineBuilder {
     required ScheduleConfig schedule,
     bool multiWorkerEnabled = false,
     String? workerFilterId,
+    Set<String>? activeWorkerIds,
   }) {
     final activeAppointments = dayAppointments
         .where((AppointmentEntity a) {
@@ -127,6 +136,18 @@ abstract final class DayTimelineBuilder {
       return dt.toLocal().difference(dayStart).inMinutes.clamp(0, 24 * 60);
     }
 
+    final dayBreaks = schedule.breaksForDay(
+      day: dayStart,
+      multiWorkerEnabled: multiWorkerEnabled,
+      workerId: workerFilterId,
+      activeWorkerIds: activeWorkerIds,
+    );
+    final blockingBreaks = (multiWorkerEnabled && workerFilterId == null)
+        ? dayBreaks
+              .where((ScheduleBreak b) => b.workerId == null)
+              .toList(growable: false)
+        : dayBreaks;
+
     final ranges = schedule.hasConfiguredSlots
         ? _buildConfiguredGapRanges(
             day: dayStart,
@@ -137,35 +158,42 @@ abstract final class DayTimelineBuilder {
           )
         : _buildUnconfiguredGapRanges(
             sortedAppointments: sortedAppointments,
+            blockingBreaks: blockingBreaks,
             minutesFromDayStart: minutesFromDayStart,
             minimumGapMinutes: schedule.defaultSlotDurationMinutes,
           );
 
-    if (ranges.isEmpty) {
+    if (ranges.isEmpty && dayBreaks.isEmpty) {
       return sortedAppointments
           .map(DayAppointmentItem.new)
           .toList(growable: false);
     }
 
-    final items = <DayTimelineItem>[];
-    var gapIndex = 0;
+    final entries =
+        <({int startMinutes, int order, DayTimelineItem item})>[
+          for (final b in dayBreaks)
+            (startMinutes: b.startMinutes, order: 0, item: DayBreakItem(b)),
+          for (final appt in sortedAppointments)
+            (
+              startMinutes: minutesFromDayStart(appt.startTime),
+              order: 1,
+              item: DayAppointmentItem(appt),
+            ),
+          for (final range in ranges)
+            (
+              startMinutes: range.startMinutes,
+              order: 2,
+              item: DayAvailableGapItem(range),
+            ),
+        ]..sort((a, b) {
+          final startCmp = a.startMinutes.compareTo(b.startMinutes);
+          if (startCmp != 0) {
+            return startCmp;
+          }
+          return a.order.compareTo(b.order);
+        });
 
-    for (final appt in sortedAppointments) {
-      final apptStartMins = minutesFromDayStart(appt.startTime);
-      while (gapIndex < ranges.length &&
-          ranges[gapIndex].startMinutes < apptStartMins) {
-        items.add(DayAvailableGapItem(ranges[gapIndex]));
-        gapIndex++;
-      }
-      items.add(DayAppointmentItem(appt));
-    }
-
-    while (gapIndex < ranges.length) {
-      items.add(DayAvailableGapItem(ranges[gapIndex]));
-      gapIndex++;
-    }
-
-    return List<DayTimelineItem>.unmodifiable(items);
+    return List<DayTimelineItem>.unmodifiable(entries.map((e) => e.item));
   }
 
   static List<AvailableTimeRange> _buildConfiguredGapRanges({
@@ -231,28 +259,45 @@ abstract final class DayTimelineBuilder {
 
   static List<AvailableTimeRange> _buildUnconfiguredGapRanges({
     required List<AppointmentEntity> sortedAppointments,
+    required List<ScheduleBreak> blockingBreaks,
     required int Function(DateTime dt) minutesFromDayStart,
     required int minimumGapMinutes,
   }) {
+    final busyIntervals =
+        <({int start, int end})>[
+          for (final appt in sortedAppointments)
+            (
+              start: minutesFromDayStart(appt.startTime),
+              end: minutesFromDayStart(appt.endTime),
+            ),
+          for (final b in blockingBreaks)
+            (start: b.startMinutes, end: b.endMinutes),
+        ]..sort((a, b) {
+          final startCmp = a.start.compareTo(b.start);
+          return startCmp != 0 ? startCmp : a.end.compareTo(b.end);
+        });
+
+    if (busyIntervals.length < 2) {
+      return const <AvailableTimeRange>[];
+    }
+
     final threshold = minimumGapMinutes > 0 ? minimumGapMinutes : 15;
     final ranges = <AvailableTimeRange>[];
-    var runningEnd = minutesFromDayStart(sortedAppointments.first.endTime);
+    var runningEnd = busyIntervals.first.end;
 
-    for (var i = 1; i < sortedAppointments.length; i++) {
-      final appt = sortedAppointments[i];
-      final apptStart = minutesFromDayStart(appt.startTime);
-      final apptEnd = minutesFromDayStart(appt.endTime);
-      if (apptStart - runningEnd >= threshold) {
+    for (var i = 1; i < busyIntervals.length; i++) {
+      final interval = busyIntervals[i];
+      if (interval.start - runningEnd >= threshold) {
         ranges.add(
           AvailableTimeRange(
             startMinutes: runningEnd,
-            endMinutes: apptStart,
+            endMinutes: interval.start,
             slotCount: 0,
           ),
         );
       }
-      if (apptEnd > runningEnd) {
-        runningEnd = apptEnd;
+      if (interval.end > runningEnd) {
+        runningEnd = interval.end;
       }
     }
 

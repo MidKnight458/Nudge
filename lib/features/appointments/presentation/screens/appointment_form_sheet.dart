@@ -316,6 +316,45 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       }
     }
 
+    final conflictingBreak = prefs.schedule.findConflictingBreak(
+      startTime: start,
+      endTime: end,
+      multiWorkerEnabled: isMultiWorker,
+      workerId: effectiveWorkerId,
+    );
+    if (conflictingBreak != null) {
+      final breakRange =
+          '${ScheduleConfig.formatMinutesOfDay(conflictingBreak.startMinutes)} - '
+          '${conflictingBreak.endMinutes >= 24 * 60 ? '24:00' : ScheduleConfig.formatMinutesOfDay(conflictingBreak.endMinutes)}';
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext dialogContext) {
+          return AlertDialog(
+            title: Text(l10n.scheduleDuringBreakTitle),
+            content: Text(
+              l10n.scheduleDuringBreakBody(
+                l10n.breakDisplayLabel(conflictingBreak),
+                breakRange,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(l10n.scheduleAnywayButton),
+              ),
+            ],
+          );
+        },
+      );
+      if (proceed != true || !mounted) {
+        return;
+      }
+    }
+
     setState(() => _isSubmitting = true);
     try {
       final contact = _selectedContact!;
@@ -505,6 +544,14 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
             dayAppointments: dayAppointments,
             excludeAppointmentId: widget.existing?.id,
             multiWorkerEnabled: true,
+            workerId: effectiveWorkerId,
+          )
+        : null;
+    final conflictingBreak = endDateTime.isAfter(startDateTime)
+        ? prefs.schedule.findConflictingBreak(
+            startTime: startDateTime,
+            endTime: endDateTime,
+            multiWorkerEnabled: isMultiWorker,
             workerId: effectiveWorkerId,
           )
         : null;
@@ -898,10 +945,38 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                           final isOccupied = !availableSlotsSet.contains(
                             slotMinutes,
                           );
+                          final slotStart = DateTime(
+                            _selectedDate.year,
+                            _selectedDate.month,
+                            _selectedDate.day,
+                          ).add(Duration(minutes: slotMinutes));
+                          final slotEnd = slotStart.add(
+                            Duration(
+                              minutes: effectiveDuration > 0
+                                  ? effectiveDuration
+                                  : AppConstants.defaultSlotDurationMinutes,
+                            ),
+                          );
+                          final slotBreak = isOccupied
+                              ? prefs.schedule.findConflictingBreak(
+                                  startTime: slotStart,
+                                  endTime: slotEnd,
+                                  multiWorkerEnabled: isMultiWorker,
+                                  workerId: effectiveWorkerId,
+                                )
+                              : null;
                           final selected =
                               !isOccupied &&
                               selectedStartMinutes == slotMinutes;
                           final chip = ChoiceChip(
+                            avatar: slotBreak != null
+                                ? Icon(
+                                    Icons.free_breakfast_outlined,
+                                    size: 14,
+                                    color: colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.55),
+                                  )
+                                : null,
                             label: Text(
                               ScheduleConfig.formatMinutesOfDay(slotMinutes),
                               style: isOccupied
@@ -938,7 +1013,11 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                             return chip;
                           }
                           return Tooltip(
-                            message: l10n.slotOccupiedBadge,
+                            message: slotBreak != null
+                                ? l10n.slotBreakTooltip(
+                                    l10n.breakDisplayLabel(slotBreak),
+                                  )
+                                : l10n.slotOccupiedBadge,
                             child: chip,
                           );
                         })
@@ -1013,6 +1092,42 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     ],
                   ),
                 const SizedBox(height: 14),
+                if (conflictingBreak != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.secondaryContainer,
+                      borderRadius: PixelShapes.inputBorderRadius,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.free_breakfast_rounded,
+                          size: 18,
+                          color: colorScheme.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.breakOverlapInlineNotice(
+                              l10n.breakDisplayLabel(conflictingBreak),
+                              '${ScheduleConfig.formatMinutesOfDay(conflictingBreak.startMinutes)} - '
+                              '${conflictingBreak.endMinutes >= 24 * 60 ? '24:00' : ScheduleConfig.formatMinutesOfDay(conflictingBreak.endMinutes)}',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSecondaryContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 if (conflictingAppointment != null &&
                     selectedWorker != null) ...[
                   Container(
