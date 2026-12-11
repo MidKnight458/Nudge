@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/appointments/presentation/controllers/sync_controller.dart';
 import 'package:nudge/features/appointments/presentation/screens/agenda_screen.dart';
+import 'package:nudge/features/appointments/presentation/widgets/date_selector_strip.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -161,6 +163,7 @@ void main() {
 
         expect(find.text('Seguir en segundo plano'), findsOneWidget);
         expect(find.text('Cancelar descarga'), findsOneWidget);
+        expect(find.byType(ExpressiveWavyProgressIndicator), findsOneWidget);
         expect(
           find.textContaining('Puedes cerrar esta ventana'),
           findsOneWidget,
@@ -443,6 +446,125 @@ void main() {
 
         expect(spyController.checkCalls, 1);
         expect(spyController.lastSilentCheck, isTrue);
+      },
+    );
+
+    testWidgets(
+      'AgendaScreen expandable panel pill drags upward to collapse header to NUDGE and toggles open/closed',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        mockPlatformHaptics();
+        final info = _sampleUpdate();
+        final spyController = _SpyAppUpdateController(
+          AppUpdateState(
+            installedVersion: const AppVersion(major: 1, minor: 14, patch: 0),
+            availableUpdate: info,
+            isDownloading: true,
+            downloadProgress: 0.52,
+            receivedBytes: 2130,
+            totalBytes: 4096,
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey<String>('agenda_expand_scope'),
+            overrides: [
+              authControllerProvider.overrideWith(_StubAuthController.new),
+              syncControllerProvider.overrideWith(_StubSyncController.new),
+              contactsControllerProvider.overrideWith(
+                _StubContactsController.new,
+              ),
+              appUpdateControllerProvider.overrideWith(() => spyController),
+              appPreferencesProvider.overrideWith(
+                (Ref ref) => Stream<AppPreferencesEntity>.value(
+                  AppPreferencesEntity(updatedAt: DateTime.utc(2026)),
+                ),
+              ),
+              selectedDayAppointmentsProvider.overrideWith(
+                (Ref ref) => Stream<List<AppointmentEntity>>.value(
+                  const <AppointmentEntity>[],
+                ),
+              ),
+              tomorrowAppointmentsProvider.overrideWith(
+                (Ref ref) => Stream<List<AppointmentEntity>>.value(
+                  const <AppointmentEntity>[],
+                ),
+              ),
+              agendaWindowAppointmentsProvider.overrideWith(
+                (Ref ref) => Stream<List<AppointmentEntity>>.value(
+                  const <AppointmentEntity>[],
+                ),
+              ),
+              pendingSyncCountProvider.overrideWith(
+                (Ref ref) => Stream<int>.value(0),
+              ),
+              nextUpcomingDayProvider.overrideWith(
+                (Ref ref) =>
+                    Stream<
+                      ({DateTime? date, List<AppointmentEntity> appointments})
+                    >.value((
+                      date: null,
+                      appointments: const <AppointmentEntity>[],
+                    )),
+              ),
+            ],
+            child: const MaterialApp(
+              locale: Locale('es'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: AgendaScreen(),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+
+        // Live downloading banner displays wavy bar and morphing loading indicator.
+        expect(find.byType(ExpressiveWavyProgressIndicator), findsOneWidget);
+        expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+
+        final pillFinder = find.byKey(
+          const ValueKey<String>('agenda_expand_pill'),
+        );
+        final stripFinder = find.byType(DateSelectorStrip);
+        expect(pillFinder, findsOneWidget);
+        expect(stripFinder, findsOneWidget);
+
+        final initialPillTop = tester.getTopLeft(pillFinder).dy;
+        final initialNudgeBottom = tester.getBottomLeft(find.text('NUDGE')).dy;
+        expect(initialPillTop, greaterThan(initialNudgeBottom + 120));
+
+        // Drag the pill handle upward smoothly to collapse top header up to NUDGE AppBar.
+        await tester.drag(pillFinder, const Offset(0, -360));
+        await tester.pump();
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        final collapsedPillTop = tester.getTopLeft(pillFinder).dy;
+        expect(collapsedPillTop, lessThan(initialPillTop - 100));
+        expect(collapsedPillTop, lessThan(initialNudgeBottom + 60));
+        expect(find.text('NUDGE'), findsOneWidget);
+
+        // Tap the pill handle to restore full calendar & banners header.
+        await tester.tap(pillFinder);
+        for (var i = 0; i < 14; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        final restoredPillTop = tester.getTopLeft(pillFinder).dy;
+        expect(restoredPillTop, greaterThan(collapsedPillTop + 100));
+        expect(tester.takeException(), isNull);
       },
     );
   });

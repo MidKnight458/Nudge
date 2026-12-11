@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
@@ -80,7 +81,7 @@ class TomorrowRemindersSheet extends ConsumerWidget {
               Expanded(
                 child: tomorrowAsync.when(
                   loading: () =>
-                      const Center(child: CircularProgressIndicator()),
+                      const Center(child: ExpressiveLoadingIndicator()),
                   error: (_, __) => Center(child: Text(l10n.tomorrowLoadError)),
                   data: (List<AppointmentEntity> appointments) {
                     if (appointments.isEmpty) {
@@ -166,12 +167,13 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 10),
-                                LinearProgressIndicator(
+                                ExpressiveWavyProgressIndicator(
                                   value: progress,
-                                  minHeight: 8,
-                                  borderRadius: PixelShapes.pillBorderRadius,
-                                  backgroundColor: colorScheme.surface
-                                      .withValues(alpha: 0.5),
+                                  height: 12,
+                                  strokeWidth: 4,
+                                  trackColor: colorScheme.surface.withValues(
+                                    alpha: 0.55,
+                                  ),
                                 ),
                               ],
                             ),

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/clients/data/clients_repository.dart';
@@ -257,12 +258,8 @@ class _DuplicatesReviewSheetState extends ConsumerState<DuplicatesReviewSheet> {
                                 ? null
                                 : () => _cleanAll(clientGroups, deviceGroups),
                             icon: _isBusy
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
+                                ? const ExpressiveLoadingIndicator.compact(
+                                    size: 18,
                                   )
                                 : const Icon(Icons.cleaning_services_outlined),
                             label: Text(l10n.cleanAllButton),

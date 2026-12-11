@@ -12,6 +12,7 @@ import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
@@ -96,7 +97,7 @@ class _AppEntryGateState extends ConsumerState<_AppEntryGate> {
 
     return onboardingAsync.when(
       loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
+          const Scaffold(body: Center(child: ExpressiveLoadingIndicator())),
       error: (_, __) => const HomeShellScreen(),
       data: (bool completed) {
         if (!completed) {

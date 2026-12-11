@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
@@ -658,7 +659,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
         ],
       ),
       body: clientAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: ExpressiveLoadingIndicator()),
         error: (_, __) => Center(child: Text(l10n.profileLoadError)),
         data: (ClientEntity? client) {
           if (client == null) {
@@ -832,11 +833,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                             ),
                           ),
                           if (_isUploadingAttachment || _isSyncingDrive)
-                            const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
+                            const ExpressiveLoadingIndicator.compact(size: 18),
                         ],
                       ),
                       const SizedBox(height: 6),

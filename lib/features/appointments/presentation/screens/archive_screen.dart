@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/appointments/domain/archive_filter.dart';
@@ -354,7 +355,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: appointmentsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveLoadingIndicator()),
               error: (_, __) => Center(child: Text(l10n.archiveLoadError)),
               data: (_) {
                 if (sections.isEmpty) {

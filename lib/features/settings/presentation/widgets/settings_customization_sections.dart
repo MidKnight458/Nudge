@@ -1729,10 +1729,9 @@ class AppUpdatesCustomizationCard extends ConsumerWidget {
             ),
             if (updateState.isDownloading) ...[
               const SizedBox(height: 12),
-              LinearProgressIndicator(
+              ExpressiveWavyProgressIndicator(
                 value: updateState.downloadProgress,
-                minHeight: 6,
-                borderRadius: PixelShapes.pillBorderRadius,
+                animateWave: true,
               ),
               const SizedBox(height: 6),
               Text(
@@ -1867,11 +1866,7 @@ class AppUpdatesCustomizationCard extends ConsumerWidget {
                             }
                           },
                     icon: updateState.isChecking
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? const ExpressiveLoadingIndicator.compact(size: 18)
                         : const Icon(Icons.refresh_rounded, size: 18),
                     label: Text(
                       updateState.isChecking

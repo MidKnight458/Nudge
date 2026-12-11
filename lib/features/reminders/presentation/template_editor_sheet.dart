@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/domain/reminder_template.dart';
@@ -241,11 +242,7 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
                   FilledButton.icon(
                     onPressed: _isSaving ? null : () => _save(l10n),
                     icon: _isSaving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? const ExpressiveLoadingIndicator.compact(size: 18)
                         : const Icon(Icons.save_outlined),
                     label: Text(l10n.save),
                   ),

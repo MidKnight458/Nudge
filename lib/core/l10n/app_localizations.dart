@@ -1011,6 +1011,11 @@ class AppLocalizations {
   String get laterActionButton => isEnglish ? 'Later' : 'Más tarde';
   String get installActionButton => isEnglish ? 'Install' : 'Instalar';
   String get viewProgressButton => isEnglish ? 'View progress' : 'Ver progreso';
+  String get loadingSemanticsLabel => isEnglish ? 'Loading' : 'Cargando';
+  String get expandAppointmentsPanel =>
+      isEnglish ? 'Expand appointments' : 'Expandir citas';
+  String get collapseAppointmentsPanel =>
+      isEnglish ? 'Show calendar and filters' : 'Mostrar calendario y filtros';
 
   // Initial onboarding wizard
   String onboardingStepCounter(int current, int total) =>

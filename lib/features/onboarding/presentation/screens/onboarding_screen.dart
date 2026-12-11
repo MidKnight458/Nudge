@@ -126,11 +126,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      LinearProgressIndicator(
+                      ExpressiveWavyProgressIndicator(
                         value: (_currentPage + 1) / _totalSteps,
-                        minHeight: 6,
-                        borderRadius: PixelShapes.pillBorderRadius,
-                        backgroundColor: colorScheme.surfaceContainerHighest,
+                        height: 12,
+                        strokeWidth: 4,
+                        trackColor: colorScheme.surfaceContainerHighest,
                       ),
                     ],
                   ),
@@ -198,13 +198,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                 }
                               },
                         icon: _finishing
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
+                            ? const ExpressiveLoadingIndicator.compact(size: 18)
                             : Icon(
                                 _currentPage < _totalSteps - 1
                                     ? Icons.arrow_forward_rounded
@@ -509,11 +503,7 @@ class _AccountStepPage extends ConsumerWidget {
                     ref.read(authControllerProvider.notifier).signIn();
                   },
             icon: auth.isLoading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const ExpressiveLoadingIndicator.compact(size: 18)
                 : const Icon(Icons.login_rounded),
             label: Text(l10n.connectWithGoogle),
           ),

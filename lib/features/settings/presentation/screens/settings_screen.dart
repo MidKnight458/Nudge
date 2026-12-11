@@ -463,11 +463,7 @@ class _SettingsSectionDetailScreenState
                           ? null
                           : () => _syncAllDriveFolders(prefs),
                       icon: _isSyncingDrive
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const ExpressiveLoadingIndicator.compact(size: 18)
                           : const Icon(Icons.sync_rounded, size: 18),
                       label: Text(l10n.syncAllDriveFoldersButton),
                     ),

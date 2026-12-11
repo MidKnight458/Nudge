@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/core/utils/text_normalizer.dart';
@@ -310,12 +311,8 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                                       );
                                 },
                           icon: state.isRefreshing
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                              ? const ExpressiveLoadingIndicator.compact(
+                                  size: 18,
                                 )
                               : const Icon(Icons.sync_rounded),
                         ),
@@ -748,11 +745,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                 ? null
                 : () => _submitManualContact(state, activeCountry),
             icon: _isSavingManual
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const ExpressiveLoadingIndicator.compact(size: 18)
                 : const Icon(Icons.check_rounded),
             label: Text(
               _saveToGoogleContacts
@@ -913,7 +906,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
   }) {
     if (savedContacts.isEmpty) {
       if (state.isLoading) {
-        return const Center(child: CircularProgressIndicator());
+        return const Center(child: ExpressiveLoadingIndicator());
       }
 
       if (state.permissionState != ContactsPermissionState.granted) {

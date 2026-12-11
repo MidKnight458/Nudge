@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:animations/animations.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,17 +47,100 @@ class AgendaScreen extends ConsumerStatefulWidget {
 }
 
 class _AgendaScreenState extends ConsumerState<AgendaScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final AnimationController _panelExpandController;
+  final GlobalKey _collapsibleHeaderKey = GlobalKey();
+  double _cachedHeaderHeight = 260.0;
+  bool _isDraggingPanel = false;
+
   @override
   void initState() {
     super.initState();
+    _panelExpandController = AnimationController.unbounded(
+      vsync: this,
+      value: 0.0,
+    );
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    _panelExpandController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  double _measureHeaderHeight() {
+    final box =
+        _collapsibleHeaderKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.size.height > 80) {
+      _cachedHeaderHeight = box.size.height;
+    }
+    return _cachedHeaderHeight;
+  }
+
+  void _animatePanelTo(double target, {double velocity = 0.0}) {
+    if (!mounted) {
+      return;
+    }
+    final clampedTarget = target.clamp(0.0, 1.0);
+    if (ExpressiveMotion.isReduced(context)) {
+      _panelExpandController.value = clampedTarget;
+      return;
+    }
+    final normalizedVelocity = velocity.clamp(-4.0, 4.0);
+    unawaited(
+      _panelExpandController.animateWith(
+        SpringSimulation(
+          ExpressiveMotion.spatialDefault,
+          _panelExpandController.value,
+          clampedTarget,
+          normalizedVelocity,
+          tolerance: const Tolerance(distance: 0.002, velocity: 0.01),
+        ),
+      ),
+    );
+  }
+
+  void _togglePanelExpanded() {
+    HapticFeedback.selectionClick();
+    final expanded = _panelExpandController.value >= 0.5;
+    _animatePanelTo(expanded ? 0.0 : 1.0);
+  }
+
+  void _handlePanelDragStart(DragStartDetails details) {
+    _measureHeaderHeight();
+    _panelExpandController.stop();
+    setState(() => _isDraggingPanel = true);
+  }
+
+  void _handlePanelDragUpdate(DragUpdateDetails details) {
+    final height = _measureHeaderHeight();
+    final delta = -(details.primaryDelta ?? 0.0) / height;
+    _panelExpandController.value = (_panelExpandController.value + delta).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
+  void _handlePanelDragEnd(DragEndDetails details) {
+    final height = _measureHeaderHeight();
+    final flingVelocity = -(details.primaryVelocity ?? 0.0) / height;
+    final double target;
+    if (flingVelocity.abs() > 0.6) {
+      target = flingVelocity > 0 ? 1.0 : 0.0;
+    } else {
+      target = _panelExpandController.value >= 0.5 ? 1.0 : 0.0;
+    }
+    setState(() => _isDraggingPanel = false);
+    HapticFeedback.selectionClick();
+    _animatePanelTo(target, velocity: flingVelocity);
+  }
+
+  void _handlePanelDragCancel() {
+    final target = _panelExpandController.value >= 0.5 ? 1.0 : 0.0;
+    setState(() => _isDraggingPanel = false);
+    _animatePanelTo(target);
   }
 
   @override
@@ -196,11 +281,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                 ? null
                 : () => _triggerManualSync(context),
             icon: syncState.isSyncing
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.2),
-                  )
+                ? const ExpressiveLoadingIndicator.compact(size: 20)
                 : Badge(
                     isLabelVisible: pendingSyncCount > 0,
                     label: Text('$pendingSyncCount'),
@@ -222,342 +303,492 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
       ),
       body: Column(
         children: [
-          if (updateState.availableUpdate != null &&
-              (!updateState.dismissedBanner || updateState.isDownloading))
-            _AppUpdateAvailableBanner(
-              updateState: updateState,
-              onUpdateTap: () async {
-                await HapticFeedback.lightImpact();
-                if (!context.mounted) {
-                  return;
-                }
-                if (updateState.isReadyToInstall) {
-                  final outcome = await ref
-                      .read(appUpdateControllerProvider.notifier)
-                      .retryInstallDownloadedApk();
-                  if (outcome != ApkInstallLaunchResult.launched &&
-                      context.mounted) {
-                    await AppUpdateDialog.show(
+          AnimatedBuilder(
+            animation: _panelExpandController,
+            child: KeyedSubtree(
+              key: _collapsibleHeaderKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (updateState.availableUpdate != null &&
+                      (!updateState.dismissedBanner ||
+                          updateState.isDownloading))
+                    _AppUpdateAvailableBanner(
+                      updateState: updateState,
+                      onUpdateTap: () async {
+                        await HapticFeedback.lightImpact();
+                        if (!context.mounted) {
+                          return;
+                        }
+                        if (updateState.isReadyToInstall) {
+                          final outcome = await ref
+                              .read(appUpdateControllerProvider.notifier)
+                              .retryInstallDownloadedApk();
+                          if (outcome != ApkInstallLaunchResult.launched &&
+                              context.mounted) {
+                            await AppUpdateDialog.show(
+                              context,
+                              installReadyPrompt: true,
+                            );
+                          }
+                        } else {
+                          await AppUpdateDialog.show(context);
+                        }
+                      },
+                      onDismissTap: () {
+                        HapticFeedback.lightImpact();
+                        ref
+                            .read(appUpdateControllerProvider.notifier)
+                            .dismissBanner();
+                      },
+                    ),
+                  if (!syncState.isOnline || pendingSyncCount > 0)
+                    _OfflineOrPendingBanner(
+                      isOnline: syncState.isOnline,
+                      pendingCount: pendingSyncCount,
+                      onSyncTap: syncState.isOnline && !syncState.isSyncing
+                          ? () => _triggerManualSync(context)
+                          : null,
+                    ),
+                  if (authState.isSignedIn && syncState.lastError != null)
+                    _SyncErrorBanner(
+                      errorMessage: syncState.lastError!,
+                      onRetryTap: syncState.isSyncing
+                          ? null
+                          : () => _triggerManualSync(context),
+                    ),
+                  _TomorrowRemindersBanner(
+                    totalCount: tomorrowTotal,
+                    pendingCount: tomorrowPending,
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      TomorrowRemindersSheet.show(context);
+                    },
+                  ),
+                  DateSelectorStrip(
+                    selectedDate: selectedDate,
+                    markedDates: markedDates,
+                    isNonWorkingDay: prefs.isNonWorkingDay,
+                    dateDotColors: isMultiWorker ? dateDotColors : null,
+                    workerFilterId: effectiveWorkerFilter,
+                    onDateSelected: (DateTime day) {
+                      ref.read(selectedDateProvider.notifier).state = day;
+                    },
+                    onAddBreakTap: () => BreakEditorSheet.show(
                       context,
-                      installReadyPrompt: true,
-                    );
-                  }
-                } else {
-                  await AppUpdateDialog.show(context);
-                }
-              },
-              onDismissTap: () {
-                HapticFeedback.lightImpact();
-                ref.read(appUpdateControllerProvider.notifier).dismissBanner();
-              },
-            ),
-          if (!syncState.isOnline || pendingSyncCount > 0)
-            _OfflineOrPendingBanner(
-              isOnline: syncState.isOnline,
-              pendingCount: pendingSyncCount,
-              onSyncTap: syncState.isOnline && !syncState.isSyncing
-                  ? () => _triggerManualSync(context)
-                  : null,
-            ),
-          if (authState.isSignedIn && syncState.lastError != null)
-            _SyncErrorBanner(
-              errorMessage: syncState.lastError!,
-              onRetryTap: syncState.isSyncing
-                  ? null
-                  : () => _triggerManualSync(context),
-            ),
-          _TomorrowRemindersBanner(
-            totalCount: tomorrowTotal,
-            pendingCount: tomorrowPending,
-            onTap: () {
-              HapticFeedback.lightImpact();
-              TomorrowRemindersSheet.show(context);
-            },
-          ),
-          DateSelectorStrip(
-            selectedDate: selectedDate,
-            markedDates: markedDates,
-            isNonWorkingDay: prefs.isNonWorkingDay,
-            dateDotColors: isMultiWorker ? dateDotColors : null,
-            workerFilterId: effectiveWorkerFilter,
-            onDateSelected: (DateTime day) {
-              ref.read(selectedDateProvider.notifier).state = day;
-            },
-            onAddBreakTap: () => BreakEditorSheet.show(
-              context,
-              initialDate: selectedDate,
-              initialWorkerId:
-                  effectiveWorkerFilter == AppConstants.unassignedWorkerFilterId
-                  ? null
-                  : effectiveWorkerFilter,
-            ),
-          ),
-          if (isMultiWorker) ...[
-            const SizedBox(height: 8),
-            _WorkerFilterBar(
-              workers: prefs.workers,
-              selectedWorkerId: effectiveWorkerFilter,
-              dayAppointments: allDayAppointments,
-              onSelectWorker: (String? id) {
-                HapticFeedback.lightImpact();
-                ref.read(selectedWorkerFilterProvider.notifier).state = id;
-              },
-              onManageTap: () {
-                HapticFeedback.lightImpact();
-                SettingsScreen.push(
-                  context,
-                  initialSection: SettingsSection.workers,
-                );
-              },
-            ),
-          ],
-          if (nonWorkingPeriod != null)
-            _NonWorkingDayBanner(period: nonWorkingPeriod),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    DateFormatters.formatFullDate(selectedDate),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
+                      initialDate: selectedDate,
+                      initialWorkerId:
+                          effectiveWorkerFilter ==
+                              AppConstants.unassignedWorkerFilterId
+                          ? null
+                          : effectiveWorkerFilter,
                     ),
                   ),
-                ),
-                dayAppointmentsAsync.maybeWhen(
-                  data: (_) => Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                  if (isMultiWorker) ...[
+                    const SizedBox(height: 8),
+                    _WorkerFilterBar(
+                      workers: prefs.workers,
+                      selectedWorkerId: effectiveWorkerFilter,
+                      dayAppointments: allDayAppointments,
+                      onSelectWorker: (String? id) {
+                        HapticFeedback.lightImpact();
+                        ref.read(selectedWorkerFilterProvider.notifier).state =
+                            id;
+                      },
+                      onManageTap: () {
+                        HapticFeedback.lightImpact();
+                        SettingsScreen.push(
+                          context,
+                          initialSection: SettingsSection.workers,
+                        );
+                      },
                     ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: PixelShapes.pillBorderRadius,
-                    ),
-                    child: Text(
-                      l10n.appointmentsCount(filteredDayAppointments.length),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  orElse: () => const SizedBox.shrink(),
-                ),
-              ],
+                  ],
+                  if (nonWorkingPeriod != null)
+                    _NonWorkingDayBanner(period: nonWorkingPeriod),
+                  const SizedBox(height: 8),
+                ],
+              ),
             ),
+            builder: (BuildContext context, Widget? headerChild) {
+              final t = _panelExpandController.value.clamp(0.0, 1.0);
+              final factor = (1.0 - t).clamp(0.0, 1.0);
+              return ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: factor,
+                  child: Opacity(
+                    opacity: (1.0 - t * 1.15).clamp(0.0, 1.0),
+                    child: IgnorePointer(ignoring: t > 0.4, child: headerChild),
+                  ),
+                ),
+              );
+            },
           ),
           Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => _triggerManualSync(context),
-              child: PageTransitionSwitcher(
-                duration: ExpressiveMotion.duration(
-                  context,
-                  ExpressiveMotion.standardDuration,
-                ),
-                transitionBuilder:
-                    (
-                      Widget child,
-                      Animation<double> primaryAnimation,
-                      Animation<double> secondaryAnimation,
-                    ) {
-                      if (ExpressiveMotion.isReduced(context)) {
-                        return child;
-                      }
-                      return FadeThroughTransition(
-                        animation: primaryAnimation,
-                        secondaryAnimation: secondaryAnimation,
-                        child: child,
-                      );
-                    },
-                child: KeyedSubtree(
-                  key: ValueKey<DateTime>(selectedDate),
-                  child: dayAppointmentsAsync.when(
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
-                    error: (_, __) => ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+            child: AnimatedBuilder(
+              animation: _panelExpandController,
+              builder: (BuildContext context, Widget? listChild) {
+                final t = _panelExpandController.value.clamp(0.0, 1.0);
+                final isExpanded = t >= 0.5;
+                final panelSurface = theme.brightness == Brightness.dark
+                    ? colorScheme.surfaceContainerLow
+                    : colorScheme.surfaceContainer;
+
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: panelSurface,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                    border: Border(
+                      top: BorderSide(
+                        color: colorScheme.outlineVariant.withValues(
+                          alpha: 0.35 + 0.25 * t,
+                        ),
+                      ),
+                    ),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: colorScheme.shadow.withValues(
+                          alpha:
+                              (theme.brightness == Brightness.dark
+                                  ? 0.24
+                                  : 0.06) *
+                              (0.4 + 0.6 * t),
+                        ),
+                        blurRadius: 16 + 8 * t,
+                        offset: const Offset(0, -3),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                    child: Column(
                       children: [
-                        Center(child: Text(l10n.localAppointmentsLoadError)),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _togglePanelExpanded,
+                          onVerticalDragStart: _handlePanelDragStart,
+                          onVerticalDragUpdate: _handlePanelDragUpdate,
+                          onVerticalDragEnd: _handlePanelDragEnd,
+                          onVerticalDragCancel: _handlePanelDragCancel,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 16, 10),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Semantics(
+                                  button: true,
+                                  label: isExpanded
+                                      ? l10n.collapseAppointmentsPanel
+                                      : l10n.expandAppointmentsPanel,
+                                  onTap: _togglePanelExpanded,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                      vertical: 6,
+                                    ),
+                                    child: AnimatedContainer(
+                                      key: const ValueKey<String>(
+                                        'agenda_expand_pill',
+                                      ),
+                                      duration: ExpressiveMotion.duration(
+                                        context,
+                                        ExpressiveMotion.fastDuration,
+                                      ),
+                                      curve: ExpressiveMotion.curve(
+                                        context,
+                                        ExpressiveMotion.spatialCurve,
+                                      ),
+                                      width: (_isDraggingPanel || isExpanded)
+                                          ? 52
+                                          : 40,
+                                      height: 4.5,
+                                      decoration: BoxDecoration(
+                                        color: (_isDraggingPanel || isExpanded)
+                                            ? colorScheme.primary
+                                            : colorScheme.onSurfaceVariant
+                                                  .withValues(alpha: 0.42),
+                                        borderRadius:
+                                            PixelShapes.pillBorderRadius,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        DateFormatters.formatFullDate(
+                                          selectedDate,
+                                        ),
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: -0.3,
+                                            ),
+                                      ),
+                                    ),
+                                    dayAppointmentsAsync.maybeWhen(
+                                      data: (_) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.primaryContainer,
+                                          borderRadius:
+                                              PixelShapes.pillBorderRadius,
+                                        ),
+                                        child: Text(
+                                          l10n.appointmentsCount(
+                                            filteredDayAppointments.length,
+                                          ),
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                                color: colorScheme
+                                                    .onPrimaryContainer,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                      ),
+                                      orElse: () => const SizedBox.shrink(),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Transform.rotate(
+                                      angle: t * math.pi,
+                                      child: Icon(
+                                        Icons.keyboard_arrow_up_rounded,
+                                        size: 22,
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(child: listChild!),
                       ],
                     ),
-                    data: (_) {
-                      final appointments = filteredDayAppointments;
-                      if (appointments.isEmpty) {
-                        return _EmptyDayView(
-                          selectedDate: selectedDate,
-                          nonWorkingPeriod: nonWorkingPeriod,
-                          dayBreaks: dayBreaks,
-                          upcomingDate: upcomingDay.date,
-                          upcomingAppointments: upcomingDay.appointments,
-                          resolveWorker: isMultiWorker
-                              ? prefs.workerById
-                              : null,
-                          onBreakTap: (ScheduleBreak item) =>
-                              BreakEditorSheet.show(context, existing: item),
-                          onCreateTap: () {
-                            HapticFeedback.lightImpact();
-                            AppointmentFormSheet.show(
-                              context,
-                              initialDate: selectedDate,
-                              initialWorkerId:
-                                  effectiveWorkerFilter ==
-                                      AppConstants.unassignedWorkerFilterId
-                                  ? null
-                                  : effectiveWorkerFilter,
-                            );
-                          },
-                          onJumpToUpcomingDate: upcomingDay.date == null
-                              ? null
-                              : () {
-                                  HapticFeedback.lightImpact();
-                                  ref
-                                          .read(selectedDateProvider.notifier)
-                                          .state =
-                                      upcomingDay.date!;
-                                },
-                          onEditUpcomingTap: (AppointmentEntity appt) =>
+                  ),
+                );
+              },
+              child: RefreshIndicator(
+                onRefresh: () => _triggerManualSync(context),
+                child: PageTransitionSwitcher(
+                  duration: ExpressiveMotion.duration(
+                    context,
+                    ExpressiveMotion.standardDuration,
+                  ),
+                  transitionBuilder:
+                      (
+                        Widget child,
+                        Animation<double> primaryAnimation,
+                        Animation<double> secondaryAnimation,
+                      ) {
+                        if (ExpressiveMotion.isReduced(context)) {
+                          return child;
+                        }
+                        return FadeThroughTransition(
+                          animation: primaryAnimation,
+                          secondaryAnimation: secondaryAnimation,
+                          child: child,
+                        );
+                      },
+                  child: KeyedSubtree(
+                    key: ValueKey<DateTime>(selectedDate),
+                    child: dayAppointmentsAsync.when(
+                      loading: () =>
+                          const Center(child: ExpressiveLoadingIndicator()),
+                      error: (_, __) => ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          Center(child: Text(l10n.localAppointmentsLoadError)),
+                        ],
+                      ),
+                      data: (_) {
+                        final appointments = filteredDayAppointments;
+                        if (appointments.isEmpty) {
+                          return _EmptyDayView(
+                            selectedDate: selectedDate,
+                            nonWorkingPeriod: nonWorkingPeriod,
+                            dayBreaks: dayBreaks,
+                            upcomingDate: upcomingDay.date,
+                            upcomingAppointments: upcomingDay.appointments,
+                            resolveWorker: isMultiWorker
+                                ? prefs.workerById
+                                : null,
+                            onBreakTap: (ScheduleBreak item) =>
+                                BreakEditorSheet.show(context, existing: item),
+                            onCreateTap: () {
+                              HapticFeedback.lightImpact();
                               AppointmentFormSheet.show(
                                 context,
-                                initialDate: DateFormatters.startOfDay(
-                                  appt.startTime,
-                                ),
-                                existing: appt,
-                              ),
-                          onWhatsAppUpcomingTap: (AppointmentEntity appt) =>
-                              _sendCardReminder(context, appt),
-                          onUnconfirmUpcomingTap: (AppointmentEntity appt) =>
-                              AppointmentCard.unconfirmWithUndo(
-                                context,
-                                ref,
-                                appt,
-                              ),
-                        );
-                      }
-
-                      final timelineItems = DayTimelineBuilder.build(
-                        day: selectedDate,
-                        dayAppointments: appointments,
-                        schedule: prefs.schedule,
-                        multiWorkerEnabled: isMultiWorker,
-                        workerFilterId: effectiveWorkerFilter,
-                        activeWorkerIds: activeWorkerIds,
-                      );
-                      final selectedFilterWorker =
-                          (isMultiWorker &&
-                              effectiveWorkerFilter != null &&
-                              effectiveWorkerFilter !=
-                                  AppConstants.unassignedWorkerFilterId)
-                          ? prefs.workerById(effectiveWorkerFilter)
-                          : null;
-
-                      return ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          4,
-                          16,
-                          96 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                        itemCount: timelineItems.length,
-                        separatorBuilder: (_, int index) {
-                          final currentIsAppt =
-                              timelineItems[index] is DayAppointmentItem;
-                          final nextIsAppt =
-                              index + 1 < timelineItems.length &&
-                              timelineItems[index + 1] is DayAppointmentItem;
-                          return SizedBox(
-                            height: (currentIsAppt && nextIsAppt) ? 4 : 10,
-                          );
-                        },
-                        itemBuilder: (BuildContext context, int index) {
-                          final item = timelineItems[index];
-                          switch (item) {
-                            case DayAppointmentItem(:final appointment):
-                              final assignedWorker = isMultiWorker
-                                  ? prefs.workerById(appointment.workerId)
-                                  : null;
-                              final prevIsAppt =
-                                  index > 0 &&
-                                  timelineItems[index - 1]
-                                      is DayAppointmentItem;
-                              final nextIsAppt =
-                                  index + 1 < timelineItems.length &&
-                                  timelineItems[index + 1]
-                                      is DayAppointmentItem;
-                              final cardRadius = BorderRadius.vertical(
-                                top: Radius.circular(
-                                  prevIsAppt ? 8.0 : PixelShapes.cardRadius,
-                                ),
-                                bottom: Radius.circular(
-                                  nextIsAppt ? 8.0 : PixelShapes.cardRadius,
-                                ),
+                                initialDate: selectedDate,
+                                initialWorkerId:
+                                    effectiveWorkerFilter ==
+                                        AppConstants.unassignedWorkerFilterId
+                                    ? null
+                                    : effectiveWorkerFilter,
                               );
-                              return AppointmentCard(
-                                appointment: appointment,
-                                worker: assignedWorker,
-                                borderRadius: cardRadius,
-                                showUnassignedBadge:
-                                    isMultiWorker && assignedWorker == null,
-                                onTap: () => AppointmentFormSheet.show(
+                            },
+                            onJumpToUpcomingDate: upcomingDay.date == null
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    ref
+                                            .read(selectedDateProvider.notifier)
+                                            .state =
+                                        upcomingDay.date!;
+                                  },
+                            onEditUpcomingTap: (AppointmentEntity appt) =>
+                                AppointmentFormSheet.show(
                                   context,
-                                  initialDate: selectedDate,
-                                  existing: appointment,
-                                ),
-                                onWhatsAppTap: () =>
-                                    _sendCardReminder(context, appointment),
-                                onUnconfirmTap: appointment.reminderSent
-                                    ? () => AppointmentCard.unconfirmWithUndo(
-                                        context,
-                                        ref,
-                                        appointment,
-                                      )
-                                    : null,
-                              );
-                            case DayAvailableGapItem(:final range):
-                              return AvailableSlotCard(
-                                day: selectedDate,
-                                range: range,
-                                worker: selectedFilterWorker,
-                                onTap: () => AppointmentFormSheet.show(
-                                  context,
-                                  initialDate: selectedDate,
-                                  initialWorkerId:
-                                      effectiveWorkerFilter ==
-                                          AppConstants.unassignedWorkerFilterId
-                                      ? null
-                                      : effectiveWorkerFilter,
-                                  initialStartTime: TimeOfDay(
-                                    hour: range.startMinutes ~/ 60,
-                                    minute: range.startMinutes % 60,
+                                  initialDate: DateFormatters.startOfDay(
+                                    appt.startTime,
                                   ),
-                                  initialDurationMinutes:
-                                      prefs.schedule.defaultSlotDurationMinutes,
+                                  existing: appt,
                                 ),
-                              );
-                            case DayBreakItem(:final scheduleBreak):
-                              final breakWorker = isMultiWorker
-                                  ? prefs.workerById(scheduleBreak.workerId)
-                                  : null;
-                              return BreakCard(
-                                scheduleBreak: scheduleBreak,
-                                worker: breakWorker,
-                                showAllWorkersBadge:
-                                    isMultiWorker &&
-                                    scheduleBreak.workerId == null,
-                                onTap: () => BreakEditorSheet.show(
+                            onWhatsAppUpcomingTap: (AppointmentEntity appt) =>
+                                _sendCardReminder(context, appt),
+                            onUnconfirmUpcomingTap: (AppointmentEntity appt) =>
+                                AppointmentCard.unconfirmWithUndo(
                                   context,
-                                  existing: scheduleBreak,
+                                  ref,
+                                  appt,
                                 ),
-                              );
-                          }
-                        },
-                      );
-                    },
+                          );
+                        }
+
+                        final timelineItems = DayTimelineBuilder.build(
+                          day: selectedDate,
+                          dayAppointments: appointments,
+                          schedule: prefs.schedule,
+                          multiWorkerEnabled: isMultiWorker,
+                          workerFilterId: effectiveWorkerFilter,
+                          activeWorkerIds: activeWorkerIds,
+                        );
+                        final selectedFilterWorker =
+                            (isMultiWorker &&
+                                effectiveWorkerFilter != null &&
+                                effectiveWorkerFilter !=
+                                    AppConstants.unassignedWorkerFilterId)
+                            ? prefs.workerById(effectiveWorkerFilter)
+                            : null;
+
+                        return ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            4,
+                            16,
+                            96 + MediaQuery.paddingOf(context).bottom,
+                          ),
+                          itemCount: timelineItems.length,
+                          separatorBuilder: (_, int index) {
+                            final currentIsAppt =
+                                timelineItems[index] is DayAppointmentItem;
+                            final nextIsAppt =
+                                index + 1 < timelineItems.length &&
+                                timelineItems[index + 1] is DayAppointmentItem;
+                            return SizedBox(
+                              height: (currentIsAppt && nextIsAppt) ? 4 : 10,
+                            );
+                          },
+                          itemBuilder: (BuildContext context, int index) {
+                            final item = timelineItems[index];
+                            switch (item) {
+                              case DayAppointmentItem(:final appointment):
+                                final assignedWorker = isMultiWorker
+                                    ? prefs.workerById(appointment.workerId)
+                                    : null;
+                                final prevIsAppt =
+                                    index > 0 &&
+                                    timelineItems[index - 1]
+                                        is DayAppointmentItem;
+                                final nextIsAppt =
+                                    index + 1 < timelineItems.length &&
+                                    timelineItems[index + 1]
+                                        is DayAppointmentItem;
+                                final cardRadius = BorderRadius.vertical(
+                                  top: Radius.circular(
+                                    prevIsAppt ? 8.0 : PixelShapes.cardRadius,
+                                  ),
+                                  bottom: Radius.circular(
+                                    nextIsAppt ? 8.0 : PixelShapes.cardRadius,
+                                  ),
+                                );
+                                return AppointmentCard(
+                                  appointment: appointment,
+                                  worker: assignedWorker,
+                                  borderRadius: cardRadius,
+                                  showUnassignedBadge:
+                                      isMultiWorker && assignedWorker == null,
+                                  onTap: () => AppointmentFormSheet.show(
+                                    context,
+                                    initialDate: selectedDate,
+                                    existing: appointment,
+                                  ),
+                                  onWhatsAppTap: () =>
+                                      _sendCardReminder(context, appointment),
+                                  onUnconfirmTap: appointment.reminderSent
+                                      ? () => AppointmentCard.unconfirmWithUndo(
+                                          context,
+                                          ref,
+                                          appointment,
+                                        )
+                                      : null,
+                                );
+                              case DayAvailableGapItem(:final range):
+                                return AvailableSlotCard(
+                                  day: selectedDate,
+                                  range: range,
+                                  worker: selectedFilterWorker,
+                                  onTap: () => AppointmentFormSheet.show(
+                                    context,
+                                    initialDate: selectedDate,
+                                    initialWorkerId:
+                                        effectiveWorkerFilter ==
+                                            AppConstants
+                                                .unassignedWorkerFilterId
+                                        ? null
+                                        : effectiveWorkerFilter,
+                                    initialStartTime: TimeOfDay(
+                                      hour: range.startMinutes ~/ 60,
+                                      minute: range.startMinutes % 60,
+                                    ),
+                                    initialDurationMinutes: prefs
+                                        .schedule
+                                        .defaultSlotDurationMinutes,
+                                  ),
+                                );
+                              case DayBreakItem(:final scheduleBreak):
+                                final breakWorker = isMultiWorker
+                                    ? prefs.workerById(scheduleBreak.workerId)
+                                    : null;
+                                return BreakCard(
+                                  scheduleBreak: scheduleBreak,
+                                  worker: breakWorker,
+                                  showAllWorkersBadge:
+                                      isMultiWorker &&
+                                      scheduleBreak.workerId == null,
+                                  onTap: () => BreakEditorSheet.show(
+                                    context,
+                                    existing: scheduleBreak,
+                                  ),
+                                );
+                            }
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -794,13 +1025,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                                 }
                               },
                         icon: auth.isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
+                            ? const ExpressiveLoadingIndicator.compact(size: 18)
                             : const Icon(Icons.login_rounded),
                         label: Text(l10n.connectWithGoogle),
                       ),
@@ -1280,14 +1505,9 @@ class _AppUpdateAvailableBanner extends StatelessWidget {
               Row(
                 children: [
                   if (isDownloading)
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        value: updateState.downloadProgress,
-                        strokeWidth: 2.4,
-                        color: foregroundColor,
-                      ),
+                    ExpressiveLoadingIndicator.compact(
+                      size: 20,
+                      color: foregroundColor,
                     )
                   else
                     Icon(
@@ -1339,12 +1559,14 @@ class _AppUpdateAvailableBanner extends StatelessWidget {
               ),
               if (isDownloading) ...[
                 const SizedBox(height: 8),
-                LinearProgressIndicator(
+                ExpressiveWavyProgressIndicator(
                   value: updateState.downloadProgress,
-                  minHeight: 4,
-                  borderRadius: PixelShapes.pillBorderRadius,
+                  animateWave: true,
+                  height: 10,
+                  strokeWidth: 3.5,
+                  amplitude: 2.5,
                   color: foregroundColor,
-                  backgroundColor: foregroundColor.withValues(alpha: 0.18),
+                  trackColor: foregroundColor.withValues(alpha: 0.22),
                 ),
               ],
             ],

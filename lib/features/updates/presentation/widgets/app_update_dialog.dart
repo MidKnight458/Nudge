@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -161,10 +162,9 @@ class AppUpdateDialog extends ConsumerWidget {
               ),
               if (updateState.isDownloading) ...[
                 const SizedBox(height: 14),
-                LinearProgressIndicator(
+                ExpressiveWavyProgressIndicator(
                   value: updateState.downloadProgress,
-                  minHeight: 6,
-                  borderRadius: PixelShapes.pillBorderRadius,
+                  animateWave: true,
                 ),
                 const SizedBox(height: 6),
                 Text(

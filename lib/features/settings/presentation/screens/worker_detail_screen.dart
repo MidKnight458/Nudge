@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
@@ -544,7 +545,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
         ],
       ),
       body: prefsAsync.isLoading && worker == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ExpressiveLoadingIndicator())
           : (worker == null
                 ? Center(child: Text(l10n.workerNotFoundMessage))
                 : ListView(
@@ -672,12 +673,8 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                     ),
                                   ),
                                   if (_isUploadingAttachment || _isSyncingDrive)
-                                    const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
+                                    const ExpressiveLoadingIndicator.compact(
+                                      size: 18,
                                     ),
                                 ],
                               ),

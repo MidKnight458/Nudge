@@ -616,4 +616,178 @@ void main() {
       },
     );
   });
+
+  group('ExpressiveLoadingIndicator & ExpressiveWavyProgressIndicator', () {
+    testWidgets(
+      'ExpressiveLoadingIndicator morphs cleanly through all 7 MaterialShapes without throwing and respects reduced motion',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.light),
+            locale: const Locale('es'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const Scaffold(
+              body: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ExpressiveLoadingIndicator(),
+                  SizedBox(height: 16),
+                  ExpressiveLoadingIndicator.compact(),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        expect(find.byType(ExpressiveLoadingIndicator), findsNWidgets(2));
+        expect(find.bySemanticsLabel('Cargando'), findsNWidgets(2));
+        expect(tester.takeException(), isNull);
+
+        // Step across multiple full 650ms shape-morph cycles including overshoot phases.
+        for (var step = 0; step < 18; step++) {
+          await tester.pump(const Duration(milliseconds: 260));
+          expect(tester.takeException(), isNull);
+        }
+
+        // Verify reduced motion stops looping animation without errors.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.dark),
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const MediaQuery(
+              data: MediaQueryData(disableAnimations: true),
+              child: Scaffold(
+                body: Center(child: ExpressiveLoadingIndicator()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'ExpressiveWavyProgressIndicator supports determinate settle, continuous animateWave, indeterminate, RTL, and reduced motion',
+      (WidgetTester tester) async {
+        // 1. Discrete determinate bar settles cleanly via pumpAndSettle.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.light),
+            home: const Scaffold(
+              body: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    ExpressiveWavyProgressIndicator(value: 0.0),
+                    SizedBox(height: 12),
+                    ExpressiveWavyProgressIndicator(value: 0.55),
+                    SizedBox(height: 12),
+                    ExpressiveWavyProgressIndicator(value: 1.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ExpressiveWavyProgressIndicator), findsNWidgets(3));
+        expect(tester.takeException(), isNull);
+
+        // Update discrete value triggers finite wave-glide and settles.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.light),
+            home: const Scaffold(
+              body: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    ExpressiveWavyProgressIndicator(value: 0.25),
+                    SizedBox(height: 12),
+                    ExpressiveWavyProgressIndicator(value: 0.8),
+                    SizedBox(height: 12),
+                    ExpressiveWavyProgressIndicator(value: 1.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        // 2. Continuous animateWave + indeterminate + RTL render smoothly across frames.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.dark),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      ExpressiveWavyProgressIndicator(
+                        value: 0.45,
+                        animateWave: true,
+                      ),
+                      SizedBox(height: 16),
+                      ExpressiveWavyProgressIndicator(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 180));
+          expect(tester.takeException(), isNull);
+        }
+
+        // 3. Reduced motion settles even for animateWave: true and indeterminate.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.buildTheme(brightness: Brightness.light),
+            home: const MediaQuery(
+              data: MediaQueryData(disableAnimations: true),
+              child: Scaffold(
+                body: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      ExpressiveWavyProgressIndicator(
+                        value: 0.45,
+                        animateWave: true,
+                      ),
+                      SizedBox(height: 16),
+                      ExpressiveWavyProgressIndicator(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }

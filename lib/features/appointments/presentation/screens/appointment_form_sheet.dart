@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
@@ -1218,11 +1219,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       ? null
                       : () => _save(singularLower, prefs, dayAppointments),
                   icon: _isSubmitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const ExpressiveLoadingIndicator.compact(size: 18)
                       : const Icon(Icons.check_rounded),
                   label: Text(
                     _isEditing

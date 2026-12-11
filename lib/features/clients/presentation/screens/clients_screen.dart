@@ -7,6 +7,7 @@ import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
+import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/core/utils/text_normalizer.dart';
@@ -137,11 +138,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
               tooltip: l10n.syncDirectoryTooltip,
               onPressed: syncState.isSyncing ? null : _refreshDirectory,
               icon: syncState.isSyncing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const ExpressiveLoadingIndicator.compact(size: 18)
                   : const Icon(Icons.sync_rounded),
             ),
           ),
@@ -268,7 +265,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                   onRefresh: _refreshDirectory,
                   child: clientsAsync.when(
                     loading: () =>
-                        const Center(child: CircularProgressIndicator()),
+                        const Center(child: ExpressiveLoadingIndicator()),
                     error: (_, __) => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
