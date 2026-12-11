@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show VoidCallback;
+
 /// Parsed semantic version (`major.minor.patch`) supporting release tags like
 /// `v1.7.0` or pubspec versions like `1.7.0+15`.
 class AppVersion implements Comparable<AppVersion> {
@@ -100,3 +104,56 @@ class AppUpdateInfo {
 
 /// Outcome of attempting to invoke the Android package installer for an APK.
 enum ApkInstallLaunchResult { launched, needsUnknownSourcesPermission, failed }
+
+/// Result reported after cleaning stale or already-installed APK files.
+class UpdateCacheCleanupResult {
+  const UpdateCacheCleanupResult({
+    required this.deletedFiles,
+    required this.freedBytes,
+    this.preservedApkFile,
+  });
+
+  final int deletedFiles;
+  final int freedBytes;
+  final File? preservedApkFile;
+}
+
+/// Exception thrown when an active APK download is cancelled by the user.
+class UpdateDownloadCancelledException implements Exception {
+  const UpdateDownloadCancelledException();
+
+  @override
+  String toString() => 'UpdateDownloadCancelledException';
+}
+
+/// Cooperative cancellation token for in-flight APK downloads.
+class UpdateDownloadCancelToken {
+  bool _cancelled = false;
+  final List<VoidCallback> _listeners = <VoidCallback>[];
+
+  bool get isCancelled => _cancelled;
+
+  void addListener(VoidCallback listener) {
+    if (_cancelled) {
+      listener();
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  void removeListener(VoidCallback listener) {
+    _listeners.remove(listener);
+  }
+
+  void cancel() {
+    if (_cancelled) {
+      return;
+    }
+    _cancelled = true;
+    final snapshot = List<VoidCallback>.of(_listeners);
+    _listeners.clear();
+    for (final listener in snapshot) {
+      listener();
+    }
+  }
+}

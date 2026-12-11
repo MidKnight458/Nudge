@@ -1355,6 +1355,20 @@ class $SyncMetadataTable extends SyncMetadata
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _autoDownloadUpdatesMeta =
+      const VerificationMeta('autoDownloadUpdates');
+  @override
+  late final GeneratedColumn<bool> autoDownloadUpdates = GeneratedColumn<bool>(
+    'auto_download_updates',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_download_updates" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1362,6 +1376,7 @@ class $SyncMetadataTable extends SyncMetadata
     lastSyncTimestamp,
     lastAccountUid,
     onboardingCompleted,
+    autoDownloadUpdates,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1411,6 +1426,15 @@ class $SyncMetadataTable extends SyncMetadata
         ),
       );
     }
+    if (data.containsKey('auto_download_updates')) {
+      context.handle(
+        _autoDownloadUpdatesMeta,
+        autoDownloadUpdates.isAcceptableOrUnknown(
+          data['auto_download_updates']!,
+          _autoDownloadUpdatesMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1440,6 +1464,10 @@ class $SyncMetadataTable extends SyncMetadata
         DriftSqlType.bool,
         data['${effectivePrefix}onboarding_completed'],
       )!,
+      autoDownloadUpdates: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_download_updates'],
+      )!,
     );
   }
 
@@ -1456,12 +1484,14 @@ class SyncMetadataRecord extends DataClass
   final DateTime? lastSyncTimestamp;
   final String? lastAccountUid;
   final bool onboardingCompleted;
+  final bool autoDownloadUpdates;
   const SyncMetadataRecord({
     required this.id,
     this.syncToken,
     this.lastSyncTimestamp,
     this.lastAccountUid,
     required this.onboardingCompleted,
+    required this.autoDownloadUpdates,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1477,6 +1507,7 @@ class SyncMetadataRecord extends DataClass
       map['last_account_uid'] = Variable<String>(lastAccountUid);
     }
     map['onboarding_completed'] = Variable<bool>(onboardingCompleted);
+    map['auto_download_updates'] = Variable<bool>(autoDownloadUpdates);
     return map;
   }
 
@@ -1493,6 +1524,7 @@ class SyncMetadataRecord extends DataClass
           ? const Value.absent()
           : Value(lastAccountUid),
       onboardingCompleted: Value(onboardingCompleted),
+      autoDownloadUpdates: Value(autoDownloadUpdates),
     );
   }
 
@@ -1511,6 +1543,9 @@ class SyncMetadataRecord extends DataClass
       onboardingCompleted: serializer.fromJson<bool>(
         json['onboardingCompleted'],
       ),
+      autoDownloadUpdates: serializer.fromJson<bool>(
+        json['autoDownloadUpdates'],
+      ),
     );
   }
   @override
@@ -1522,6 +1557,7 @@ class SyncMetadataRecord extends DataClass
       'lastSyncTimestamp': serializer.toJson<DateTime?>(lastSyncTimestamp),
       'lastAccountUid': serializer.toJson<String?>(lastAccountUid),
       'onboardingCompleted': serializer.toJson<bool>(onboardingCompleted),
+      'autoDownloadUpdates': serializer.toJson<bool>(autoDownloadUpdates),
     };
   }
 
@@ -1531,6 +1567,7 @@ class SyncMetadataRecord extends DataClass
     Value<DateTime?> lastSyncTimestamp = const Value.absent(),
     Value<String?> lastAccountUid = const Value.absent(),
     bool? onboardingCompleted,
+    bool? autoDownloadUpdates,
   }) => SyncMetadataRecord(
     id: id ?? this.id,
     syncToken: syncToken.present ? syncToken.value : this.syncToken,
@@ -1541,6 +1578,7 @@ class SyncMetadataRecord extends DataClass
         ? lastAccountUid.value
         : this.lastAccountUid,
     onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+    autoDownloadUpdates: autoDownloadUpdates ?? this.autoDownloadUpdates,
   );
   SyncMetadataRecord copyWithCompanion(SyncMetadataCompanion data) {
     return SyncMetadataRecord(
@@ -1555,6 +1593,9 @@ class SyncMetadataRecord extends DataClass
       onboardingCompleted: data.onboardingCompleted.present
           ? data.onboardingCompleted.value
           : this.onboardingCompleted,
+      autoDownloadUpdates: data.autoDownloadUpdates.present
+          ? data.autoDownloadUpdates.value
+          : this.autoDownloadUpdates,
     );
   }
 
@@ -1565,7 +1606,8 @@ class SyncMetadataRecord extends DataClass
           ..write('syncToken: $syncToken, ')
           ..write('lastSyncTimestamp: $lastSyncTimestamp, ')
           ..write('lastAccountUid: $lastAccountUid, ')
-          ..write('onboardingCompleted: $onboardingCompleted')
+          ..write('onboardingCompleted: $onboardingCompleted, ')
+          ..write('autoDownloadUpdates: $autoDownloadUpdates')
           ..write(')'))
         .toString();
   }
@@ -1577,6 +1619,7 @@ class SyncMetadataRecord extends DataClass
     lastSyncTimestamp,
     lastAccountUid,
     onboardingCompleted,
+    autoDownloadUpdates,
   );
   @override
   bool operator ==(Object other) =>
@@ -1586,7 +1629,8 @@ class SyncMetadataRecord extends DataClass
           other.syncToken == this.syncToken &&
           other.lastSyncTimestamp == this.lastSyncTimestamp &&
           other.lastAccountUid == this.lastAccountUid &&
-          other.onboardingCompleted == this.onboardingCompleted);
+          other.onboardingCompleted == this.onboardingCompleted &&
+          other.autoDownloadUpdates == this.autoDownloadUpdates);
 }
 
 class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
@@ -1595,12 +1639,14 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
   final Value<DateTime?> lastSyncTimestamp;
   final Value<String?> lastAccountUid;
   final Value<bool> onboardingCompleted;
+  final Value<bool> autoDownloadUpdates;
   const SyncMetadataCompanion({
     this.id = const Value.absent(),
     this.syncToken = const Value.absent(),
     this.lastSyncTimestamp = const Value.absent(),
     this.lastAccountUid = const Value.absent(),
     this.onboardingCompleted = const Value.absent(),
+    this.autoDownloadUpdates = const Value.absent(),
   });
   SyncMetadataCompanion.insert({
     this.id = const Value.absent(),
@@ -1608,6 +1654,7 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     this.lastSyncTimestamp = const Value.absent(),
     this.lastAccountUid = const Value.absent(),
     this.onboardingCompleted = const Value.absent(),
+    this.autoDownloadUpdates = const Value.absent(),
   });
   static Insertable<SyncMetadataRecord> custom({
     Expression<int>? id,
@@ -1615,6 +1662,7 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     Expression<DateTime>? lastSyncTimestamp,
     Expression<String>? lastAccountUid,
     Expression<bool>? onboardingCompleted,
+    Expression<bool>? autoDownloadUpdates,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1623,6 +1671,8 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
       if (lastAccountUid != null) 'last_account_uid': lastAccountUid,
       if (onboardingCompleted != null)
         'onboarding_completed': onboardingCompleted,
+      if (autoDownloadUpdates != null)
+        'auto_download_updates': autoDownloadUpdates,
     });
   }
 
@@ -1632,6 +1682,7 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     Value<DateTime?>? lastSyncTimestamp,
     Value<String?>? lastAccountUid,
     Value<bool>? onboardingCompleted,
+    Value<bool>? autoDownloadUpdates,
   }) {
     return SyncMetadataCompanion(
       id: id ?? this.id,
@@ -1639,6 +1690,7 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
       lastSyncTimestamp: lastSyncTimestamp ?? this.lastSyncTimestamp,
       lastAccountUid: lastAccountUid ?? this.lastAccountUid,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      autoDownloadUpdates: autoDownloadUpdates ?? this.autoDownloadUpdates,
     );
   }
 
@@ -1660,6 +1712,9 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     if (onboardingCompleted.present) {
       map['onboarding_completed'] = Variable<bool>(onboardingCompleted.value);
     }
+    if (autoDownloadUpdates.present) {
+      map['auto_download_updates'] = Variable<bool>(autoDownloadUpdates.value);
+    }
     return map;
   }
 
@@ -1670,7 +1725,8 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
           ..write('syncToken: $syncToken, ')
           ..write('lastSyncTimestamp: $lastSyncTimestamp, ')
           ..write('lastAccountUid: $lastAccountUid, ')
-          ..write('onboardingCompleted: $onboardingCompleted')
+          ..write('onboardingCompleted: $onboardingCompleted, ')
+          ..write('autoDownloadUpdates: $autoDownloadUpdates')
           ..write(')'))
         .toString();
   }
@@ -4864,6 +4920,7 @@ typedef $$SyncMetadataTableCreateCompanionBuilder =
       Value<DateTime?> lastSyncTimestamp,
       Value<String?> lastAccountUid,
       Value<bool> onboardingCompleted,
+      Value<bool> autoDownloadUpdates,
     });
 typedef $$SyncMetadataTableUpdateCompanionBuilder =
     SyncMetadataCompanion Function({
@@ -4872,6 +4929,7 @@ typedef $$SyncMetadataTableUpdateCompanionBuilder =
       Value<DateTime?> lastSyncTimestamp,
       Value<String?> lastAccountUid,
       Value<bool> onboardingCompleted,
+      Value<bool> autoDownloadUpdates,
     });
 
 class $$SyncMetadataTableFilterComposer
@@ -4905,6 +4963,11 @@ class $$SyncMetadataTableFilterComposer
 
   ColumnFilters<bool> get onboardingCompleted => $composableBuilder(
     column: $table.onboardingCompleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoDownloadUpdates => $composableBuilder(
+    column: $table.autoDownloadUpdates,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4942,6 +5005,11 @@ class $$SyncMetadataTableOrderingComposer
     column: $table.onboardingCompleted,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get autoDownloadUpdates => $composableBuilder(
+    column: $table.autoDownloadUpdates,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncMetadataTableAnnotationComposer
@@ -4971,6 +5039,11 @@ class $$SyncMetadataTableAnnotationComposer
 
   GeneratedColumn<bool> get onboardingCompleted => $composableBuilder(
     column: $table.onboardingCompleted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get autoDownloadUpdates => $composableBuilder(
+    column: $table.autoDownloadUpdates,
     builder: (column) => column,
   );
 }
@@ -5015,12 +5088,14 @@ class $$SyncMetadataTableTableManager
                 Value<DateTime?> lastSyncTimestamp = const Value.absent(),
                 Value<String?> lastAccountUid = const Value.absent(),
                 Value<bool> onboardingCompleted = const Value.absent(),
+                Value<bool> autoDownloadUpdates = const Value.absent(),
               }) => SyncMetadataCompanion(
                 id: id,
                 syncToken: syncToken,
                 lastSyncTimestamp: lastSyncTimestamp,
                 lastAccountUid: lastAccountUid,
                 onboardingCompleted: onboardingCompleted,
+                autoDownloadUpdates: autoDownloadUpdates,
               ),
           createCompanionCallback:
               ({
@@ -5029,12 +5104,14 @@ class $$SyncMetadataTableTableManager
                 Value<DateTime?> lastSyncTimestamp = const Value.absent(),
                 Value<String?> lastAccountUid = const Value.absent(),
                 Value<bool> onboardingCompleted = const Value.absent(),
+                Value<bool> autoDownloadUpdates = const Value.absent(),
               }) => SyncMetadataCompanion.insert(
                 id: id,
                 syncToken: syncToken,
                 lastSyncTimestamp: lastSyncTimestamp,
                 lastAccountUid: lastAccountUid,
                 onboardingCompleted: onboardingCompleted,
+                autoDownloadUpdates: autoDownloadUpdates,
               ),
           withReferenceMapper: (p0) => p0
               .map(

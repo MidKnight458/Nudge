@@ -43,6 +43,8 @@ class GitHubUpdateService {
   static const int _maxRedirects = 5;
   static const int _maxApkBytes = 250 * 1024 * 1024;
   static const String _apkMimeType = 'application/vnd.android.package-archive';
+  static const String _metaFileName = 'update_meta.json';
+  static const Duration maxCachedApkAge = Duration(days: 7);
 
   final HttpClient Function() _httpClientFactory;
   final Future<Directory> Function() _tempDirectoryProvider;
@@ -205,28 +207,235 @@ class GitHubUpdateService {
     }
   }
 
+  Future<Directory> _getUpdatesDirectory() async {
+    final tempDir = await _tempDirectoryProvider();
+    return Directory(p.join(tempDir.path, 'nudge_updates'));
+  }
+
+  /// Removes stale, corrupted, partial, or already-installed update files
+  /// inside the updates cache directory.
+  Future<UpdateCacheCleanupResult> cleanupStaleApks({
+    required AppVersion installedVersion,
+    AppUpdateInfo? keepUpdate,
+    bool deleteAll = false,
+    DateTime? now,
+  }) async {
+    final updatesDir = await _getUpdatesDirectory();
+    if (!await updatesDir.exists()) {
+      return const UpdateCacheCleanupResult(deletedFiles: 0, freedBytes: 0);
+    }
+
+    final currentTime = (now ?? DateTime.now()).toUtc();
+    var deletedFiles = 0;
+    var freedBytes = 0;
+
+    Future<void> deleteEntity(FileSystemEntity entity) async {
+      if (entity is File) {
+        try {
+          freedBytes += await entity.length();
+        } catch (_) {}
+        try {
+          await entity.delete();
+          deletedFiles++;
+        } catch (_) {}
+      } else if (entity is Directory) {
+        try {
+          await for (final child in entity.list(recursive: true)) {
+            if (child is File) {
+              try {
+                freedBytes += await child.length();
+              } catch (_) {}
+              deletedFiles++;
+            }
+          }
+          await entity.delete(recursive: true);
+        } catch (_) {}
+      } else {
+        try {
+          await entity.delete();
+          deletedFiles++;
+        } catch (_) {}
+      }
+    }
+
+    Future<void> deleteDirectoryIfEmpty() async {
+      try {
+        if (await updatesDir.exists() && await updatesDir.list().isEmpty) {
+          await updatesDir.delete();
+        }
+      } catch (_) {}
+    }
+
+    if (deleteAll) {
+      await for (final entity in updatesDir.list()) {
+        await deleteEntity(entity);
+      }
+      await deleteDirectoryIfEmpty();
+      return UpdateCacheCleanupResult(
+        deletedFiles: deletedFiles,
+        freedBytes: freedBytes,
+      );
+    }
+
+    final metaFile = File(p.join(updatesDir.path, _metaFileName));
+    File? preservedFile;
+
+    Map<String, dynamic>? readMeta() {
+      if (!metaFile.existsSync()) {
+        return null;
+      }
+      try {
+        final decoded = jsonDecode(metaFile.readAsStringSync());
+        if (decoded is Map<dynamic, dynamic>) {
+          return Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    if (keepUpdate != null) {
+      if (keepUpdate.version.isNewerThan(installedVersion)) {
+        final safeName = _sanitizeApkFileName(keepUpdate.apkFileName);
+        final candidatePath = p.join(updatesDir.path, safeName);
+        if (p.isWithin(updatesDir.path, candidatePath)) {
+          final candidateFile = File(candidatePath);
+          if (await candidateFile.exists()) {
+            final actualLength = await candidateFile.length();
+            final sizeMatches =
+                actualLength > 0 &&
+                (keepUpdate.apkSizeBytes <= 0 ||
+                    actualLength == keepUpdate.apkSizeBytes);
+            if (sizeMatches) {
+              final meta = readMeta();
+              if (meta != null) {
+                if (meta['tagName'] == keepUpdate.tagName &&
+                    meta['fileName'] == safeName) {
+                  preservedFile = candidateFile;
+                }
+              } else if (keepUpdate.apkSizeBytes > 0) {
+                await _writeUpdateMetadata(
+                  metaFile: metaFile,
+                  tagName: keepUpdate.tagName,
+                  version: keepUpdate.version,
+                  fileName: safeName,
+                  sizeBytes: actualLength,
+                  downloadedAtUtc: currentTime,
+                );
+                preservedFile = candidateFile;
+              }
+            }
+          }
+        }
+      }
+    } else {
+      final meta = readMeta();
+      if (meta != null) {
+        final metaVersion = AppVersion.tryParse(meta['version'] as String?);
+        final downloadedAt = DateTime.tryParse(
+          (meta['downloadedAtUtc'] as String?) ?? '',
+        )?.toUtc();
+        final rawFileName = (meta['fileName'] as String?)?.trim() ?? '';
+        final metaSizeBytes = (meta['sizeBytes'] as num?)?.toInt() ?? 0;
+
+        if (metaVersion != null &&
+            metaVersion.isNewerThan(installedVersion) &&
+            downloadedAt != null &&
+            currentTime.difference(downloadedAt) <= maxCachedApkAge &&
+            rawFileName.isNotEmpty) {
+          final safeName = _sanitizeApkFileName(rawFileName);
+          final candidatePath = p.join(updatesDir.path, safeName);
+          if (safeName == rawFileName &&
+              p.isWithin(updatesDir.path, candidatePath)) {
+            final candidateFile = File(candidatePath);
+            if (await candidateFile.exists()) {
+              final actualLength = await candidateFile.length();
+              if (actualLength > 0 &&
+                  (metaSizeBytes <= 0 || actualLength == metaSizeBytes)) {
+                preservedFile = candidateFile;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    final entities = await updatesDir.list().toList();
+    for (final entity in entities) {
+      if (preservedFile != null &&
+          (p.equals(entity.path, preservedFile.path) ||
+              p.equals(entity.path, metaFile.path))) {
+        continue;
+      }
+      await deleteEntity(entity);
+    }
+
+    if (preservedFile == null) {
+      await deleteDirectoryIfEmpty();
+    }
+
+    return UpdateCacheCleanupResult(
+      deletedFiles: deletedFiles,
+      freedBytes: freedBytes,
+      preservedApkFile: preservedFile,
+    );
+  }
+
+  /// Cleans stale APKs and returns an already-verified cached APK matching [info],
+  /// or `null` when a fresh download is required.
+  Future<File?> findVerifiedCachedApk(
+    AppUpdateInfo info, {
+    required AppVersion installedVersion,
+    DateTime? now,
+  }) async {
+    final cleanup = await cleanupStaleApks(
+      installedVersion: installedVersion,
+      keepUpdate: info,
+      now: now,
+    );
+    return cleanup.preservedApkFile;
+  }
+
+  /// Returns total bytes currently used inside the updates cache directory.
+  Future<int> getCachedUpdatesSizeBytes() async {
+    final updatesDir = await _getUpdatesDirectory();
+    if (!await updatesDir.exists()) {
+      return 0;
+    }
+    var total = 0;
+    await for (final entity in updatesDir.list(recursive: true)) {
+      if (entity is File) {
+        try {
+          total += await entity.length();
+        } catch (_) {}
+      }
+    }
+    return total;
+  }
+
   /// Downloads [info.apkDownloadUrl] into a temporary updates directory using an
   /// atomic `.part` file and verifies expected byte length when provided.
   Future<File> downloadApk(
     AppUpdateInfo info, {
     void Function(int receivedBytes, int totalBytes)? onProgress,
     bool enforceGitHubAllowlist = true,
+    UpdateDownloadCancelToken? cancelToken,
   }) async {
     if (enforceGitHubAllowlist && !isTrustedGitHubUrl(info.apkDownloadUrl)) {
       throw ArgumentError('Untrusted APK download host.');
     }
+    if (cancelToken?.isCancelled ?? false) {
+      throw const UpdateDownloadCancelledException();
+    }
 
-    final tempDir = await _tempDirectoryProvider();
-    final updatesDir = Directory(p.join(tempDir.path, 'nudge_updates'));
+    final updatesDir = await _getUpdatesDirectory();
     if (!await updatesDir.exists()) {
       await updatesDir.create(recursive: true);
     } else {
-      await for (final entity in updatesDir.list()) {
-        if (entity is File) {
-          try {
-            await entity.delete();
-          } catch (_) {}
-        }
+      final existing = await updatesDir.list().toList();
+      for (final entity in existing) {
+        try {
+          await entity.delete(recursive: true);
+        } catch (_) {}
       }
     }
 
@@ -237,12 +446,21 @@ class GitHubUpdateService {
     }
     final partFile = File('$finalPath.part');
     final finalFile = File(finalPath);
+    final metaFile = File(p.join(updatesDir.path, _metaFileName));
 
     final installed = await getInstalledVersion();
     final client = _httpClientFactory();
     client.connectionTimeout = const Duration(seconds: 20);
+    void onCancel() {
+      client.close(force: true);
+    }
+
+    cancelToken?.addListener(onCancel);
 
     try {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const UpdateDownloadCancelledException();
+      }
       final response = await _getFollowingTrustedRedirects(
         client,
         info.apkDownloadUrl,
@@ -250,6 +468,9 @@ class GitHubUpdateService {
         userAgent: 'Nudge-App/${installed.rawNumeric}',
         enforceGitHubAllowlist: enforceGitHubAllowlist,
       );
+      if (cancelToken?.isCancelled ?? false) {
+        throw const UpdateDownloadCancelledException();
+      }
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException(
           'APK download failed with HTTP ${response.statusCode}',
@@ -268,6 +489,9 @@ class GitHubUpdateService {
       var received = 0;
       try {
         await for (final chunk in response) {
+          if (cancelToken?.isCancelled ?? false) {
+            throw const UpdateDownloadCancelledException();
+          }
           received += chunk.length;
           if (received > _maxApkBytes) {
             throw const FormatException('APK stream exceeded safety limit.');
@@ -278,6 +502,10 @@ class GitHubUpdateService {
         await sink.flush();
       } finally {
         await sink.close();
+      }
+
+      if (cancelToken?.isCancelled ?? false) {
+        throw const UpdateDownloadCancelledException();
       }
 
       if (received == 0 ||
@@ -291,17 +519,58 @@ class GitHubUpdateService {
       if (await finalFile.exists()) {
         await finalFile.delete();
       }
-      return await partFile.rename(finalPath);
+      final renamed = await partFile.rename(finalPath);
+      await _writeUpdateMetadata(
+        metaFile: metaFile,
+        tagName: info.tagName,
+        version: info.version,
+        fileName: safeName,
+        sizeBytes: received,
+        downloadedAtUtc: DateTime.now().toUtc(),
+      );
+      return renamed;
     } catch (_) {
       if (await partFile.exists()) {
         try {
           await partFile.delete();
         } catch (_) {}
       }
+      if (!await finalFile.exists() && await metaFile.exists()) {
+        try {
+          await metaFile.delete();
+        } catch (_) {}
+      }
+      if (cancelToken?.isCancelled ?? false) {
+        throw const UpdateDownloadCancelledException();
+      }
       rethrow;
     } finally {
+      cancelToken?.removeListener(onCancel);
       client.close(force: true);
     }
+  }
+
+  Future<void> _writeUpdateMetadata({
+    required File metaFile,
+    required String tagName,
+    required AppVersion version,
+    required String fileName,
+    required int sizeBytes,
+    required DateTime downloadedAtUtc,
+  }) async {
+    final payload = jsonEncode(<String, Object>{
+      'tagName': tagName,
+      'version': version.rawNumeric,
+      'fileName': fileName,
+      'sizeBytes': sizeBytes,
+      'downloadedAtUtc': downloadedAtUtc.toUtc().toIso8601String(),
+    });
+    final tmpFile = File('${metaFile.path}.tmp');
+    await tmpFile.writeAsString(payload, flush: true);
+    if (await metaFile.exists()) {
+      await metaFile.delete();
+    }
+    await tmpFile.rename(metaFile.path);
   }
 
   Future<bool> canRequestPackageInstalls() async {

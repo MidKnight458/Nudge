@@ -32,6 +32,7 @@ import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
 import 'package:nudge/features/settings/presentation/widgets/break_editor_sheet.dart';
+import 'package:nudge/features/updates/domain/app_update_info.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
 
@@ -222,12 +223,28 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
       body: Column(
         children: [
           if (updateState.availableUpdate != null &&
-              !updateState.dismissedBanner)
+              (!updateState.dismissedBanner || updateState.isDownloading))
             _AppUpdateAvailableBanner(
-              versionLabel: updateState.availableUpdate!.version.display,
-              onUpdateTap: () {
-                HapticFeedback.lightImpact();
-                AppUpdateDialog.show(context);
+              updateState: updateState,
+              onUpdateTap: () async {
+                await HapticFeedback.lightImpact();
+                if (!context.mounted) {
+                  return;
+                }
+                if (updateState.isReadyToInstall) {
+                  final outcome = await ref
+                      .read(appUpdateControllerProvider.notifier)
+                      .retryInstallDownloadedApk();
+                  if (outcome != ApkInstallLaunchResult.launched &&
+                      context.mounted) {
+                    await AppUpdateDialog.show(
+                      context,
+                      installReadyPrompt: true,
+                    );
+                  }
+                } else {
+                  await AppUpdateDialog.show(context);
+                }
               },
               onDismissTap: () {
                 HapticFeedback.lightImpact();
@@ -578,6 +595,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
       ref
           .read(contactsControllerProvider.notifier)
           .refreshContacts(requestPermissionIfDenied: false),
+    );
+    unawaited(
+      ref
+          .read(appUpdateControllerProvider.notifier)
+          .checkForUpdate(silent: true),
     );
     final result = await ref
         .read(syncControllerProvider.notifier)
@@ -1184,12 +1206,12 @@ Future<_PendingSwitchAction?> _confirmSwitchWithPending(
 
 class _AppUpdateAvailableBanner extends StatelessWidget {
   const _AppUpdateAvailableBanner({
-    required this.versionLabel,
+    required this.updateState,
     required this.onUpdateTap,
     required this.onDismissTap,
   });
 
-  final String versionLabel;
+  final AppUpdateState updateState;
   final VoidCallback onUpdateTap;
   final VoidCallback onDismissTap;
 
@@ -1198,64 +1220,133 @@ class _AppUpdateAvailableBanner extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final info = updateState.availableUpdate!;
+    final versionLabel = info.version.display;
+
+    final isDownloading = updateState.isDownloading;
+    final isReady = updateState.isReadyToInstall;
+
+    final backgroundColor = isDownloading
+        ? colorScheme.secondaryContainer
+        : (isReady
+              ? colorScheme.tertiaryContainer
+              : colorScheme.primaryContainer);
+    final foregroundColor = isDownloading
+        ? colorScheme.onSecondaryContainer
+        : (isReady
+              ? colorScheme.onTertiaryContainer
+              : colorScheme.onPrimaryContainer);
+
+    final totalBytes = updateState.totalBytes > 0
+        ? updateState.totalBytes
+        : info.apkSizeBytes;
+    final downloadedMb = (updateState.receivedBytes / (1024 * 1024))
+        .toStringAsFixed(1);
+    final totalMb = totalBytes > 0
+        ? (totalBytes / (1024 * 1024)).toStringAsFixed(1)
+        : '?';
+
+    final title = isDownloading
+        ? l10n.downloadingUpdateBannerTitle(
+            versionLabel,
+            updateState.downloadPercent,
+          )
+        : (isReady
+              ? l10n.updateReadyBannerTitle(versionLabel)
+              : l10n.updateAvailableBannerTitle(versionLabel));
+    final subtitle = isDownloading
+        ? l10n.downloadingUpdateBannerSubtitle(downloadedMb, totalMb)
+        : (isReady
+              ? l10n.updateReadyBannerSubtitle
+              : l10n.updateAvailableBannerSubtitle);
+    final actionLabel = isDownloading
+        ? l10n.viewProgressButton
+        : (isReady ? l10n.installActionButton : l10n.updateActionButton);
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       decoration: BoxDecoration(
-        color: colorScheme.primaryContainer,
+        color: backgroundColor,
         borderRadius: PixelShapes.inputBorderRadius,
       ),
       child: InkWell(
         borderRadius: PixelShapes.inputBorderRadius,
         onTap: onUpdateTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-          child: Row(
+          padding: EdgeInsets.fromLTRB(14, 10, isDownloading ? 10 : 6, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.system_update_rounded,
-                size: 20,
-                color: colorScheme.onPrimaryContainer,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.updateAvailableBannerTitle(versionLabel),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  if (isDownloading)
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        value: updateState.downloadProgress,
+                        strokeWidth: 2.4,
+                        color: foregroundColor,
                       ),
+                    )
+                  else
+                    Icon(
+                      isReady
+                          ? Icons.install_mobile_rounded
+                          : Icons.system_update_rounded,
+                      size: 20,
+                      color: foregroundColor,
                     ),
-                    Text(
-                      l10n.updateAvailableBannerSubtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onPrimaryContainer.withValues(
-                          alpha: 0.85,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: foregroundColor,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
+                        Text(
+                          subtitle,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: foregroundColor.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onUpdateTap,
+                    child: Text(
+                      actionLabel,
+                      style: TextStyle(color: foregroundColor),
+                    ),
+                  ),
+                  if (!isDownloading)
+                    IconButton(
+                      tooltip: l10n.dismissTooltip,
+                      onPressed: onDismissTap,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: foregroundColor,
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
-              TextButton(
-                onPressed: onUpdateTap,
-                child: Text(
-                  l10n.updateActionButton,
-                  style: TextStyle(color: colorScheme.onPrimaryContainer),
+              if (isDownloading) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: updateState.downloadProgress,
+                  minHeight: 4,
+                  borderRadius: PixelShapes.pillBorderRadius,
+                  color: foregroundColor,
+                  backgroundColor: foregroundColor.withValues(alpha: 0.18),
                 ),
-              ),
-              IconButton(
-                tooltip: l10n.dismissTooltip,
-                onPressed: onDismissTap,
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: colorScheme.onPrimaryContainer,
-                ),
-              ),
+              ],
             ],
           ),
         ),

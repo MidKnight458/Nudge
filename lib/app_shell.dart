@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,8 @@ import 'package:nudge/features/appointments/presentation/screens/archive_screen.
 import 'package:nudge/features/clients/presentation/screens/clients_screen.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
+import 'package:nudge/features/updates/presentation/app_update_controller.dart';
+import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
 
 /// Top-level Pixel Material 3 navigation shell connecting Schedule/Agenda,
 /// Archive, Clients, and Settings, with system back navigation and Android
@@ -54,6 +58,28 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
     super.initState();
     _selectedIndex = widget.initialIndex.clamp(0, _defaultTabs.length - 1);
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _maybeShowInstallPrompt(),
+    );
+  }
+
+  void _maybeShowInstallPrompt() {
+    if (!mounted) {
+      return;
+    }
+    final pendingTag = ref
+        .read(appUpdateControllerProvider)
+        .pendingInstallPromptTag;
+    if (pendingTag == null) {
+      return;
+    }
+    final tag = ref
+        .read(appUpdateControllerProvider.notifier)
+        .consumeInstallPrompt();
+    if (tag == null || AppUpdateDialog.isOpen) {
+      return;
+    }
+    unawaited(AppUpdateDialog.show(context, installReadyPrompt: true));
   }
 
   @override
@@ -131,6 +157,19 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(
+      appUpdateControllerProvider.select(
+        (AppUpdateState s) => s.pendingInstallPromptTag,
+      ),
+      (String? previous, String? next) {
+        if (next != null) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _maybeShowInstallPrompt(),
+          );
+        }
+      },
+    );
+
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
     final prefs = ref.watch(appPreferencesProvider).valueOrNull;

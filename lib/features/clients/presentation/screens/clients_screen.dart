@@ -20,6 +20,7 @@ import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/contacts/presentation/widgets/contact_picker_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 
 /// Directory of clients/patients with general notes, files, and appointment history.
 class ClientsScreen extends ConsumerStatefulWidget {
@@ -45,6 +46,11 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
       ref
           .read(contactsControllerProvider.notifier)
           .refreshContacts(requestPermissionIfDenied: false),
+    );
+    unawaited(
+      ref
+          .read(appUpdateControllerProvider.notifier)
+          .checkForUpdate(silent: true),
     );
     await ref.read(syncControllerProvider.notifier).syncNow(silent: false);
   }

@@ -110,6 +110,8 @@ class SyncMetadata extends Table {
   TextColumn get lastAccountUid => text().nullable()();
   BoolColumn get onboardingCompleted =>
       boolean().withDefault(const Constant(false))();
+  BoolColumn get autoDownloadUpdates =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -142,7 +144,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -244,6 +246,14 @@ class AppDatabase extends _$AppDatabase {
 
       if (from < 6) {
         await m.createTable(workerAttachments);
+      }
+
+      if (from < 7) {
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'auto_download_updates',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
       }
     },
     beforeOpen: (OpeningDetails details) async {

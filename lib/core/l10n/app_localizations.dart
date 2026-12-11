@@ -972,6 +972,45 @@ class AppLocalizations {
   String get updatesAndroidOnlyMessage => isEnglish
       ? 'Automatic APK updates are only available on Android.'
       : 'Las actualizaciones automáticas por APK solo están disponibles en Android.';
+  String get autoUpdatesToggleTitle =>
+      isEnglish ? 'Automatic updates' : 'Actualizaciones automáticas';
+  String get autoUpdatesToggleSubtitle => isEnglish
+      ? 'Downloads new releases in the background and only prompts you when ready to install.'
+      : 'Descarga nuevas versiones en segundo plano y solo te avisa cuando estén listas para instalar.';
+  String get autoUpdatesShortLabel => isEnglish ? 'Auto' : 'Automáticas';
+  String get apkStorageAutoCleanNote => isEnglish
+      ? 'Downloaded installers are automatically deleted after updating so they do not waste storage.'
+      : 'Los instaladores descargados se eliminan automáticamente tras actualizar para no ocupar espacio.';
+  String downloadingUpdateBannerTitle(String version, int percent) => isEnglish
+      ? 'Downloading $version… $percent%'
+      : 'Descargando $version… $percent%';
+  String downloadingUpdateBannerSubtitle(String downloadedMb, String totalMb) =>
+      isEnglish
+      ? 'In background · $downloadedMb / $totalMb MB'
+      : 'En segundo plano · $downloadedMb / $totalMb MB';
+  String updateReadyBannerTitle(String version) =>
+      isEnglish ? 'Update $version ready' : 'Actualización $version lista';
+  String get updateReadyBannerSubtitle => isEnglish
+      ? 'Downloaded in background. Tap to install.'
+      : 'Descargada en segundo plano. Toca para instalar.';
+  String settingsUpdateReadySummary(String version) =>
+      isEnglish ? 'Ready to install $version' : 'Lista para instalar $version';
+  String updateReadyDialogTitle(String version) => isEnglish
+      ? 'Update $version ready to install'
+      : 'Actualización $version lista para instalar';
+  String get updateDownloadedReadyMessage => isEnglish
+      ? 'Download complete. You can install the update now without losing your data.'
+      : 'Descarga completada. Ya puedes instalar la actualización sin perder tus datos.';
+  String get downloadContinuesInBackgroundHint => isEnglish
+      ? 'You can close this window and keep using Nudge while the download finishes.'
+      : 'Puedes cerrar esta ventana y seguir usando Nudge mientras termina la descarga.';
+  String get continueInBackgroundButton =>
+      isEnglish ? 'Continue in background' : 'Seguir en segundo plano';
+  String get cancelDownloadButton =>
+      isEnglish ? 'Cancel download' : 'Cancelar descarga';
+  String get laterActionButton => isEnglish ? 'Later' : 'Más tarde';
+  String get installActionButton => isEnglish ? 'Install' : 'Instalar';
+  String get viewProgressButton => isEnglish ? 'View progress' : 'Ver progreso';
 
   // Initial onboarding wizard
   String onboardingStepCounter(int current, int total) =>

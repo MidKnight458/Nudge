@@ -18,6 +18,9 @@ import 'package:nudge/features/settings/data/worker_attachments_repository.dart'
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/screens/worker_detail_screen.dart';
 import 'package:nudge/features/settings/presentation/widgets/break_editor_sheet.dart';
+import 'package:nudge/features/updates/domain/app_update_info.dart';
+import 'package:nudge/features/updates/presentation/app_update_controller.dart';
+import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
 
 /// Shared Pixel Material 3 customization section cards used by BOTH
 /// [SettingsScreen] and [OnboardingScreen] so new features and setting changes
@@ -1634,6 +1637,254 @@ class NonWorkingPeriodsCustomizationCard extends ConsumerWidget {
                   })
                   .toList(growable: false),
             ),
+    );
+  }
+}
+
+/// Shared app updates configuration card used by BOTH [SettingsScreen] and
+/// [OnboardingScreen] so the automatic-updates toggle stays consistent
+/// between first-run onboarding and Settings.
+class AppUpdatesCustomizationCard extends ConsumerWidget {
+  const AppUpdatesCustomizationCard({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final updateState = ref.watch(appUpdateControllerProvider);
+    final available = updateState.availableUpdate;
+    final totalBytes = available == null
+        ? updateState.totalBytes
+        : (updateState.totalBytes > 0
+              ? updateState.totalBytes
+              : available.apkSizeBytes);
+    final downloadedMb = (updateState.receivedBytes / (1024 * 1024))
+        .toStringAsFixed(1);
+    final totalMb = totalBytes > 0
+        ? (totalBytes / (1024 * 1024)).toStringAsFixed(1)
+        : '?';
+
+    return SettingsSectionCard(
+      icon: Icons.system_update_outlined,
+      title: l10n.appUpdatesSectionTitle,
+      subtitle: l10n.appUpdatesSectionSubtitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: updateState.autoDownloadEnabled,
+            onChanged: (bool value) {
+              HapticFeedback.lightImpact();
+              unawaited(
+                ref
+                    .read(appUpdateControllerProvider.notifier)
+                    .setAutoDownloadEnabled(value),
+              );
+            },
+            title: Text(
+              l10n.autoUpdatesToggleTitle,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: Text(
+              l10n.autoUpdatesToggleSubtitle,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (!compact) ...[
+            const Divider(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.currentVersionLabel(
+                      updateState.installedVersion.display,
+                    ),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (available != null)
+                  Chip(
+                    label: Text(available.version.display),
+                    backgroundColor: updateState.isReadyToInstall
+                        ? colorScheme.tertiaryContainer
+                        : colorScheme.secondaryContainer,
+                    labelStyle: theme.textTheme.labelMedium?.copyWith(
+                      color: updateState.isReadyToInstall
+                          ? colorScheme.onTertiaryContainer
+                          : colorScheme.onSecondaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+            if (updateState.isDownloading) ...[
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                value: updateState.downloadProgress,
+                minHeight: 6,
+                borderRadius: PixelShapes.pillBorderRadius,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                l10n.downloadingUpdateProgress(
+                  updateState.downloadPercent,
+                  downloadedMb,
+                  totalMb,
+                ),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.downloadContinuesInBackgroundHint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ] else if (updateState.isReadyToInstall) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.updateDownloadedReadyMessage,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.tertiary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ] else if (updateState.checkedUpToDate && available == null) ...[
+              const SizedBox(height: 6),
+              Text(
+                l10n.appUpToDateMessage,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.primary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              l10n.apkStorageAutoCleanNote,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (updateState.errorMessage != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                updateState.errorMessage!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.error,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                if (updateState.isDownloading) ...[
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      AppUpdateDialog.show(context);
+                    },
+                    icon: const Icon(Icons.downloading_rounded, size: 18),
+                    label: Text(l10n.viewProgressButton),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      ref
+                          .read(appUpdateControllerProvider.notifier)
+                          .cancelDownload();
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    label: Text(l10n.cancelDownloadButton),
+                  ),
+                ] else ...[
+                  if (available != null)
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await HapticFeedback.lightImpact();
+                        if (!context.mounted) {
+                          return;
+                        }
+                        if (updateState.isReadyToInstall) {
+                          final outcome = await ref
+                              .read(appUpdateControllerProvider.notifier)
+                              .retryInstallDownloadedApk();
+                          if (outcome != ApkInstallLaunchResult.launched &&
+                              context.mounted) {
+                            await AppUpdateDialog.show(
+                              context,
+                              installReadyPrompt: true,
+                            );
+                          }
+                        } else {
+                          await AppUpdateDialog.show(context);
+                        }
+                      },
+                      icon: Icon(
+                        updateState.isReadyToInstall
+                            ? Icons.install_mobile_rounded
+                            : Icons.download_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        updateState.isReadyToInstall
+                            ? l10n.installNowButton
+                            : l10n.updateDialogTitle(available.version.display),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: updateState.isChecking
+                        ? null
+                        : () async {
+                            await HapticFeedback.lightImpact();
+                            final hasUpdate = await ref
+                                .read(appUpdateControllerProvider.notifier)
+                                .checkForUpdate(silent: false);
+                            if (hasUpdate && context.mounted) {
+                              final current = ref.read(
+                                appUpdateControllerProvider,
+                              );
+                              if (!current.isDownloading) {
+                                await AppUpdateDialog.show(
+                                  context,
+                                  installReadyPrompt: current.isReadyToInstall,
+                                );
+                              }
+                            }
+                          },
+                    icon: updateState.isChecking
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(
+                      updateState.isChecking
+                          ? l10n.checkingForUpdates
+                          : l10n.checkForUpdatesButton,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

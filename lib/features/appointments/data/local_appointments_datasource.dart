@@ -953,6 +953,30 @@ class LocalAppointmentsDatasource {
     );
   }
 
+  /// Watches whether automatic background APK updates are enabled.
+  Stream<bool> watchAutoDownloadUpdates() {
+    final query = _db.select(_db.syncMetadata)
+      ..where((m) => m.id.equals(1))
+      ..limit(1);
+    return query.watchSingleOrNull().map(
+      (SyncMetadataRecord? row) => row?.autoDownloadUpdates ?? false,
+    );
+  }
+
+  /// Returns whether automatic background APK updates are enabled.
+  Future<bool> isAutoDownloadUpdatesEnabled() async {
+    final metadata = await getSyncMetadata();
+    return metadata.autoDownloadUpdates;
+  }
+
+  /// Persists whether automatic background APK updates are enabled.
+  Future<void> setAutoDownloadUpdates(bool enabled) async {
+    await getSyncMetadata();
+    await (_db.update(_db.syncMetadata)..where((m) => m.id.equals(1))).write(
+      SyncMetadataCompanion(autoDownloadUpdates: Value(enabled)),
+    );
+  }
+
   Future<String?> getLastAccountUid() async {
     final metadata = await getSyncMetadata();
     return metadata.lastAccountUid;
@@ -966,7 +990,8 @@ class LocalAppointmentsDatasource {
   }
 
   /// Clears user-scoped SQLite tables when switching to a different Google UID,
-  /// preserving [SyncMetadata.onboardingCompleted] across account changes.
+  /// preserving [SyncMetadata.onboardingCompleted] and
+  /// [SyncMetadata.autoDownloadUpdates] across account changes.
   Future<void> clearAllLocalUserData() async {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
     await _db.transaction(() async {
@@ -976,6 +1001,7 @@ class LocalAppointmentsDatasource {
                 ..limit(1))
               .getSingleOrNull();
       final preserveOnboarding = metadata?.onboardingCompleted ?? false;
+      final preserveAutoUpdates = metadata?.autoDownloadUpdates ?? false;
 
       await _db.delete(_db.clientAttachments).go();
       await _db.delete(_db.workerAttachments).go();
@@ -992,6 +1018,7 @@ class LocalAppointmentsDatasource {
               lastSyncTimestamp: const Value(null),
               lastAccountUid: const Value(null),
               onboardingCompleted: Value(preserveOnboarding),
+              autoDownloadUpdates: Value(preserveAutoUpdates),
             ),
           );
       await _db

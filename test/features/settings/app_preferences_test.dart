@@ -733,4 +733,115 @@ void main() {
       }
     });
   });
+
+  group('AppDatabase v6 -> v7 auto-updates migration & persistence', () {
+    test('upgrades v6 database with autoDownloadUpdates = false and preserves it across account switches', () async {
+      final upgradedExecutor = NativeDatabase.memory(
+        setup: (rawDb) {
+          rawDb.execute('''
+              CREATE TABLE clients (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                google_contact_id TEXT UNIQUE,
+                name TEXT NOT NULL,
+                raw_phone TEXT NOT NULL,
+                phone_e164 TEXT NOT NULL,
+                general_notes TEXT,
+                sync_status TEXT NOT NULL DEFAULT 'synced',
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE appointments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                google_calendar_event_id TEXT UNIQUE,
+                worker_id TEXT,
+                client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                notes TEXT,
+                start_time INTEGER NOT NULL,
+                end_time INTEGER NOT NULL,
+                reminder_sent INTEGER NOT NULL DEFAULT 0,
+                sync_status TEXT NOT NULL DEFAULT 'synced',
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE client_attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                local_path TEXT,
+                drive_file_id TEXT,
+                sync_status TEXT NOT NULL DEFAULT 'pending_create',
+                created_at INTEGER NOT NULL,
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE worker_attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                worker_id TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                local_path TEXT,
+                drive_file_id TEXT,
+                sync_status TEXT NOT NULL DEFAULT 'pending_create',
+                created_at INTEGER NOT NULL,
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE app_settings (
+                id INTEGER PRIMARY KEY DEFAULT 1,
+                client_label_plural TEXT NOT NULL DEFAULT 'Clientes',
+                client_label_singular TEXT NOT NULL DEFAULT 'Cliente',
+                services_json TEXT NOT NULL DEFAULT '[]',
+                schedule_json TEXT NOT NULL DEFAULT '{}',
+                non_working_periods_json TEXT NOT NULL DEFAULT '[]',
+                multi_worker_enabled INTEGER NOT NULL DEFAULT 0,
+                workers_json TEXT NOT NULL DEFAULT '[]',
+                updated_at INTEGER NOT NULL
+              );
+              CREATE TABLE sync_metadata (
+                id INTEGER PRIMARY KEY DEFAULT 1,
+                sync_token TEXT,
+                last_sync_timestamp INTEGER,
+                last_account_uid TEXT,
+                onboarding_completed INTEGER NOT NULL DEFAULT 1
+              );
+              CREATE TABLE reminder_templates (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                body TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+              );
+              INSERT INTO sync_metadata (id, last_account_uid, onboarding_completed)
+              VALUES (1, 'uid_v6', 1);
+              PRAGMA user_version = 6;
+            ''');
+        },
+      );
+
+      final upgradedDb = AppDatabase(upgradedExecutor);
+      final freshDb = AppDatabase(NativeDatabase.memory());
+      try {
+        final upgradedLocal = LocalAppointmentsDatasource(upgradedDb);
+        final freshLocal = LocalAppointmentsDatasource(freshDb);
+
+        expect(await upgradedLocal.isOnboardingCompleted(), isTrue);
+        expect(await upgradedLocal.isAutoDownloadUpdatesEnabled(), isFalse);
+        expect(await freshLocal.isAutoDownloadUpdatesEnabled(), isFalse);
+
+        await upgradedLocal.setAutoDownloadUpdates(true);
+        expect(await upgradedLocal.isAutoDownloadUpdatesEnabled(), isTrue);
+
+        // Switching Google accounts clears user-scoped data while preserving auto-updates.
+        await upgradedLocal.clearAllLocalUserData();
+        expect(await upgradedLocal.isAutoDownloadUpdatesEnabled(), isTrue);
+        expect(await upgradedLocal.isOnboardingCompleted(), isTrue);
+      } finally {
+        await upgradedDb.close();
+        await freshDb.close();
+      }
+    });
+  });
 }

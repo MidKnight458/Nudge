@@ -18,7 +18,6 @@ import 'package:nudge/features/settings/data/worker_attachments_repository.dart'
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/widgets/settings_customization_sections.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
-import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Sections inside Settings that open into dedicated sub-screens.
@@ -202,20 +201,46 @@ class SettingsScreen extends ConsumerWidget {
                   _SettingsHubTile(
                     icon: Icons.system_update_outlined,
                     iconBackground: availableUpdate != null
-                        ? colorScheme.tertiaryContainer
+                        ? (updateState.isReadyToInstall
+                              ? colorScheme.tertiaryContainer
+                              : colorScheme.secondaryContainer)
                         : colorScheme.surfaceContainerHighest,
                     iconColor: availableUpdate != null
-                        ? colorScheme.onTertiaryContainer
+                        ? (updateState.isReadyToInstall
+                              ? colorScheme.onTertiaryContainer
+                              : colorScheme.onSecondaryContainer)
                         : colorScheme.onSurfaceVariant,
                     title: l10n.appUpdatesSectionTitle,
-                    subtitle: availableUpdate != null
-                        ? l10n.settingsUpdateAvailableSummary(
-                            availableUpdate.version.display,
-                          )
-                        : l10n.currentVersionLabel(
-                            updateState.installedVersion.display,
-                          ),
-                    trailingBadge: availableUpdate?.version.display,
+                    subtitle: () {
+                      if (updateState.isDownloading &&
+                          availableUpdate != null) {
+                        return l10n.downloadingUpdateBannerTitle(
+                          availableUpdate.version.display,
+                          updateState.downloadPercent,
+                        );
+                      }
+                      if (updateState.isReadyToInstall &&
+                          availableUpdate != null) {
+                        return l10n.settingsUpdateReadySummary(
+                          availableUpdate.version.display,
+                        );
+                      }
+                      if (availableUpdate != null) {
+                        return l10n.settingsUpdateAvailableSummary(
+                          availableUpdate.version.display,
+                        );
+                      }
+                      final baseVersion = l10n.currentVersionLabel(
+                        updateState.installedVersion.display,
+                      );
+                      if (updateState.autoDownloadEnabled) {
+                        return '$baseVersion · ${l10n.autoUpdatesShortLabel}';
+                      }
+                      return baseVersion;
+                    }(),
+                    trailingBadge: updateState.isDownloading
+                        ? '${updateState.downloadPercent}%'
+                        : availableUpdate?.version.display,
                     onTap: () => SettingsSectionDetailScreen.push(
                       context,
                       SettingsSection.updates,
@@ -376,7 +401,7 @@ class _SettingsSectionDetailScreenState
       SettingsSection.schedule => const ScheduleCustomizationCard(),
       SettingsSection.nonWorkingDays =>
         const NonWorkingPeriodsCustomizationCard(),
-      SettingsSection.updates => const _AppUpdatesSectionCard(),
+      SettingsSection.updates => const AppUpdatesCustomizationCard(),
       SettingsSection.integrations => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -734,113 +759,5 @@ class _SettingsSectionDetailScreenState
         ).showSnackBar(SnackBar(content: Text(l10n.calendarShareGenericError)));
       }
     }
-  }
-}
-
-class _AppUpdatesSectionCard extends ConsumerWidget {
-  const _AppUpdatesSectionCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final updateState = ref.watch(appUpdateControllerProvider);
-    final available = updateState.availableUpdate;
-
-    return SettingsSectionCard(
-      icon: Icons.system_update_outlined,
-      title: l10n.appUpdatesSectionTitle,
-      subtitle: l10n.appUpdatesSectionSubtitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.currentVersionLabel(
-                    updateState.installedVersion.display,
-                  ),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (available != null)
-                Chip(
-                  label: Text(available.version.display),
-                  backgroundColor: colorScheme.tertiaryContainer,
-                  labelStyle: theme.textTheme.labelMedium?.copyWith(
-                    color: colorScheme.onTertiaryContainer,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-            ],
-          ),
-          if (updateState.checkedUpToDate && available == null) ...[
-            const SizedBox(height: 6),
-            Text(
-              l10n.appUpToDateMessage,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.primary,
-              ),
-            ),
-          ],
-          if (updateState.errorMessage != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              updateState.errorMessage!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.error,
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              if (available != null)
-                FilledButton.icon(
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    AppUpdateDialog.show(context);
-                  },
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: Text(
-                    l10n.updateDialogTitle(available.version.display),
-                  ),
-                ),
-              OutlinedButton.icon(
-                onPressed: updateState.isChecking || updateState.isDownloading
-                    ? null
-                    : () async {
-                        await HapticFeedback.lightImpact();
-                        final hasUpdate = await ref
-                            .read(appUpdateControllerProvider.notifier)
-                            .checkForUpdate(silent: false);
-                        if (hasUpdate && context.mounted) {
-                          await AppUpdateDialog.show(context);
-                        }
-                      },
-                icon: updateState.isChecking
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(
-                  updateState.isChecking
-                      ? l10n.checkingForUpdates
-                      : l10n.checkForUpdatesButton,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 }

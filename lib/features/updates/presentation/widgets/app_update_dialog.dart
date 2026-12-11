@@ -6,16 +6,32 @@ import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Material 3 Expressive dialog displaying GitHub Release notes, download
-/// progress, unknown-apps permission guidance, and APK install trigger.
+/// Material 3 Expressive dialog displaying GitHub Release notes, background
+/// download progress, unknown-apps permission guidance, and APK install trigger.
 class AppUpdateDialog extends ConsumerWidget {
-  const AppUpdateDialog({super.key});
+  const AppUpdateDialog({super.key, this.installReadyPrompt = false});
 
-  static Future<void> show(BuildContext context) {
-    return showDialog<void>(
-      context: context,
-      builder: (_) => const AppUpdateDialog(),
-    );
+  final bool installReadyPrompt;
+
+  static bool _isOpen = false;
+  static bool get isOpen => _isOpen;
+
+  static Future<void> show(
+    BuildContext context, {
+    bool installReadyPrompt = false,
+  }) async {
+    if (_isOpen) {
+      return;
+    }
+    _isOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AppUpdateDialog(installReadyPrompt: installReadyPrompt),
+      );
+    } finally {
+      _isOpen = false;
+    }
   }
 
   @override
@@ -50,161 +66,235 @@ class AppUpdateDialog extends ConsumerWidget {
     final totalMb = totalBytes > 0
         ? (totalBytes / (1024 * 1024)).toStringAsFixed(1)
         : '?';
-    final percent = ((updateState.downloadProgress ?? 0) * 100).round().clamp(
-      0,
-      100,
-    );
+    final percent = updateState.downloadPercent;
     final hasDownloadedApk = updateState.downloadedApkPath != null;
+    final isReadyToInstall = updateState.isReadyToInstall;
 
-    return AlertDialog(
-      title: Text(l10n.updateDialogTitle(info.version.display)),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                Chip(
-                  avatar: const Icon(Icons.system_update_rounded, size: 16),
-                  label: Text(
-                    '${updateState.installedVersion.display} → ${info.version.display}',
-                  ),
-                ),
-                if (sizeMb != null)
+    return PopScope(
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (didPop && updateState.isDownloading) {
+          ref
+              .read(appUpdateControllerProvider.notifier)
+              .continueDownloadInBackground();
+        }
+      },
+      child: AlertDialog(
+        title: Text(
+          isReadyToInstall
+              ? l10n.updateReadyDialogTitle(info.version.display)
+              : l10n.updateDialogTitle(info.version.display),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
                   Chip(
-                    avatar: const Icon(Icons.android_rounded, size: 16),
-                    label: Text('$sizeMb MB'),
+                    avatar: const Icon(Icons.system_update_rounded, size: 16),
+                    label: Text(
+                      '${updateState.installedVersion.display} → ${info.version.display}',
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              l10n.releaseNotesHeading,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
+                  if (sizeMb != null)
+                    Chip(
+                      avatar: const Icon(Icons.android_rounded, size: 16),
+                      label: Text('$sizeMb MB'),
+                    ),
+                ],
               ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 180),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: PixelShapes.inputBorderRadius,
-              ),
-              child: SingleChildScrollView(
-                child: Text(
-                  info.releaseNotes.isNotEmpty
-                      ? info.releaseNotes
-                      : l10n.noReleaseNotesFallback,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-            ),
-            if (updateState.isDownloading) ...[
-              const SizedBox(height: 14),
-              LinearProgressIndicator(
-                value: updateState.downloadProgress,
-                minHeight: 6,
-                borderRadius: PixelShapes.pillBorderRadius,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l10n.downloadingUpdateProgress(percent, downloadedMb, totalMb),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (updateState.needsInstallPermission) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: PixelShapes.inputBorderRadius,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      l10n.installPermissionRequiredMessage,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSecondaryContainer,
+              if (isReadyToInstall) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.tertiaryContainer,
+                    borderRadius: PixelShapes.inputBorderRadius,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 20,
+                        color: colorScheme.onTertiaryContainer,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        ref
-                            .read(appUpdateControllerProvider.notifier)
-                            .openInstallPermissionSettings();
-                      },
-                      icon: const Icon(Icons.security_rounded, size: 18),
-                      label: Text(l10n.openInstallPermissionSettingsButton),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          l10n.updateDownloadedReadyMessage,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onTertiaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-            if (updateState.errorMessage != null) ...[
+              ],
               const SizedBox(height: 12),
               Text(
-                updateState.errorMessage!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.error,
+                l10n.releaseNotesHeading,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: updateState.isDownloading
-              ? null
-              : () => launchUrl(
-                  info.htmlUrl,
-                  mode: LaunchMode.externalApplication,
+              const SizedBox(height: 6),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 180),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: PixelShapes.inputBorderRadius,
                 ),
-          child: Text(l10n.openOnGitHubButton),
+                child: SingleChildScrollView(
+                  child: Text(
+                    info.releaseNotes.isNotEmpty
+                        ? info.releaseNotes
+                        : l10n.noReleaseNotesFallback,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ),
+              if (updateState.isDownloading) ...[
+                const SizedBox(height: 14),
+                LinearProgressIndicator(
+                  value: updateState.downloadProgress,
+                  minHeight: 6,
+                  borderRadius: PixelShapes.pillBorderRadius,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.downloadingUpdateProgress(
+                    percent,
+                    downloadedMb,
+                    totalMb,
+                  ),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.downloadContinuesInBackgroundHint,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (updateState.needsInstallPermission) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer,
+                    borderRadius: PixelShapes.inputBorderRadius,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        l10n.installPermissionRequiredMessage,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSecondaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          ref
+                              .read(appUpdateControllerProvider.notifier)
+                              .openInstallPermissionSettings();
+                        },
+                        icon: const Icon(Icons.security_rounded, size: 18),
+                        label: Text(l10n.openInstallPermissionSettingsButton),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (updateState.errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  updateState.errorMessage!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.error,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton.icon(
-          onPressed: updateState.isDownloading
-              ? null
-              : () {
-                  HapticFeedback.lightImpact();
-                  if (hasDownloadedApk) {
+        actions: updateState.isDownloading
+            ? [
+                TextButton(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
                     ref
                         .read(appUpdateControllerProvider.notifier)
-                        .retryInstallDownloadedApk();
-                  } else {
+                        .cancelDownload();
+                    Navigator.of(context).pop();
+                  },
+                  child: Text(l10n.cancelDownloadButton),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
                     ref
                         .read(appUpdateControllerProvider.notifier)
-                        .downloadAndInstall();
-                  }
-                },
-          icon: Icon(
-            hasDownloadedApk
-                ? Icons.install_mobile_rounded
-                : Icons.download_rounded,
-            size: 18,
-          ),
-          label: Text(
-            hasDownloadedApk
-                ? l10n.installNowButton
-                : l10n.downloadAndInstallButton,
-          ),
-        ),
-      ],
+                        .continueDownloadInBackground();
+                    Navigator.of(context).pop();
+                  },
+                  icon: const Icon(Icons.downloading_rounded, size: 18),
+                  label: Text(l10n.continueInBackgroundButton),
+                ),
+              ]
+            : [
+                TextButton(
+                  onPressed: () => launchUrl(
+                    info.htmlUrl,
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: Text(l10n.openOnGitHubButton),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(
+                    isReadyToInstall ? l10n.laterActionButton : l10n.cancel,
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    if (hasDownloadedApk) {
+                      ref
+                          .read(appUpdateControllerProvider.notifier)
+                          .retryInstallDownloadedApk();
+                    } else {
+                      ref
+                          .read(appUpdateControllerProvider.notifier)
+                          .downloadAndInstall();
+                    }
+                  },
+                  icon: Icon(
+                    hasDownloadedApk
+                        ? Icons.install_mobile_rounded
+                        : Icons.download_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    hasDownloadedApk
+                        ? l10n.installNowButton
+                        : l10n.downloadAndInstallButton,
+                  ),
+                ),
+              ],
+      ),
     );
   }
 }

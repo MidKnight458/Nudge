@@ -669,6 +669,8 @@ class _VacationsStepPage extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         const NonWorkingPeriodsCustomizationCard(),
+        const SizedBox(height: 14),
+        const AppUpdatesCustomizationCard(compact: true),
       ],
     );
   }
