@@ -20,6 +20,7 @@ import 'package:nudge/features/contacts/domain/contact_duplicate_finder.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/contacts/presentation/widgets/country_code_picker_sheet.dart';
+import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:open_filex/open_filex.dart';
@@ -113,12 +114,16 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     final hasDirectLink =
         client.googleContactId != null &&
         client.googleContactId!.trim().isNotEmpty;
-    final matchedDeviceContact =
-        ContactDuplicateFinder.findExactDeviceContactMatch(
-          contactsState.allContacts,
-          displayName: client.name,
-          phoneE164: client.phoneE164,
-        );
+    final matchedDeviceContact = client.phoneE164.trim().isNotEmpty
+        ? ContactDuplicateFinder.findExactDeviceContactMatch(
+            contactsState.allContacts,
+            displayName: client.name,
+            phoneE164: client.phoneE164,
+          )
+        : ContactDuplicateFinder.findPhoneLessDeviceContactMatch(
+            contactsState.allContacts,
+            displayName: client.name,
+          );
     var updateDeviceContact =
         hasDirectLink ||
         (!sharesPhoneWithOther && matchedDeviceContact != null);
@@ -204,7 +209,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                                 }
                               },
                               decoration: InputDecoration(
-                                labelText: l10n.whatsappPhoneFieldLabel,
+                                labelText: l10n.whatsappPhoneOptionalFieldLabel,
                               ),
                               validator: (String? v) {
                                 if (v == null || v.trim().isEmpty) {
@@ -769,6 +774,22 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                               },
                               icon: const Icon(Icons.chat_outlined, size: 18),
                               label: Text(l10n.whatsappAction),
+                            )
+                          else
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                NormalizeContactPhoneDialog.show(
+                                  context,
+                                  clientId: client.id,
+                                  clientName: client.name,
+                                  clientGoogleContactId: client.googleContactId,
+                                  initialRawPhone: client.rawPhone,
+                                  initialPhoneE164: client.phoneE164,
+                                );
+                              },
+                              icon: const Icon(Icons.add_call, size: 18),
+                              label: Text(l10n.addPhoneAction),
                             ),
                         ],
                       ),

@@ -18,6 +18,7 @@ class AppointmentCard extends StatelessWidget {
     required this.appointment,
     required this.onTap,
     required this.onWhatsAppTap,
+    this.onMissingPhoneTap,
     this.onUnconfirmTap,
     this.worker,
     this.showUnassignedBadge = false,
@@ -27,6 +28,7 @@ class AppointmentCard extends StatelessWidget {
   final AppointmentEntity appointment;
   final VoidCallback onTap;
   final VoidCallback onWhatsAppTap;
+  final VoidCallback? onMissingPhoneTap;
   final VoidCallback? onUnconfirmTap;
   final WorkerProfile? worker;
   final bool showUnassignedBadge;
@@ -294,7 +296,34 @@ class AppointmentCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (appointment.reminderSent)
+              if (!hasPhone)
+                IconButton.filledTonal(
+                  key: ValueKey<String>(
+                    'appointment_missing_phone_btn_${appointment.id}',
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor: colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.72),
+                    foregroundColor: colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.55,
+                    ),
+                    side: BorderSide(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: PixelShapes.squircleIconBorderRadius,
+                    ),
+                  ),
+                  tooltip: l10n.reminderDisabledNoPhoneHint,
+                  onPressed: onMissingPhoneTap != null
+                      ? () {
+                          HapticFeedback.lightImpact();
+                          onMissingPhoneTap!();
+                        }
+                      : null,
+                  icon: const Icon(Icons.comments_disabled_outlined),
+                )
+              else if (appointment.reminderSent)
                 IconButton.filledTonal(
                   style: IconButton.styleFrom(
                     backgroundColor: colorScheme.tertiaryContainer,
@@ -303,15 +332,11 @@ class AppointmentCard extends StatelessWidget {
                       borderRadius: PixelShapes.squircleIconBorderRadius,
                     ),
                   ),
-                  tooltip: hasPhone
-                      ? l10n.sendWhatsAppTooltip
-                      : l10n.addPhoneForWhatsAppTooltip,
-                  onPressed: hasPhone
-                      ? () {
-                          HapticFeedback.lightImpact();
-                          onWhatsAppTap();
-                        }
-                      : null,
+                  tooltip: l10n.sendWhatsAppTooltip,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    onWhatsAppTap();
+                  },
                   icon: const Icon(Icons.mark_chat_read_outlined),
                 )
               else
@@ -320,15 +345,11 @@ class AppointmentCard extends StatelessWidget {
                     backgroundColor: colorScheme.primaryContainer,
                     foregroundColor: colorScheme.onPrimaryContainer,
                   ),
-                  tooltip: hasPhone
-                      ? l10n.sendWhatsAppTooltip
-                      : l10n.addPhoneForWhatsAppTooltip,
-                  onPressed: hasPhone
-                      ? () {
-                          HapticFeedback.lightImpact();
-                          onWhatsAppTap();
-                        }
-                      : null,
+                  tooltip: l10n.sendWhatsAppTooltip,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    onWhatsAppTap();
+                  },
                   icon: const Icon(Icons.chat_bubble_outline_rounded),
                 ),
             ],

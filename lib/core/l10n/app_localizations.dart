@@ -405,9 +405,14 @@ class AppLocalizations {
   String enterEntityManually(String singularLower) => isEnglish
       ? 'Enter $singularLower manually'
       : 'Ingresar $singularLower manualmente';
-  String get noValidContactsFound => isEnglish
-      ? 'No contacts with a valid phone number were found.'
-      : 'No se encontraron contactos con teléfono válido.';
+  String get noValidContactsFound =>
+      isEnglish ? 'No contacts were found.' : 'No se encontraron contactos.';
+  String get whatsappPhoneOptionalFieldLabel => isEnglish
+      ? 'Phone / WhatsApp (optional)'
+      : 'Teléfono / WhatsApp (opcional)';
+  String get noPhoneOptionalInfo => isEnglish
+      ? 'No phone: you can save and schedule now; WhatsApp reminders stay disabled until you add a number.'
+      : 'Sin teléfono: puedes guardarlo y agendar citas; los recordatorios por WhatsApp quedarán deshabilitados hasta agregar su número.';
   String createManualEntity(String singularLower) => isEnglish
       ? 'Create manual $singularLower'
       : 'Crear $singularLower manual';
@@ -1428,6 +1433,33 @@ class AppLocalizations {
     }
     return item.weekdays.map(weekdayShortChipLabel).join(', ');
   }
+
+  // Phone-less contacts & normalize contact dialog
+  String get normalizeContactTitle =>
+      isEnglish ? 'Normalize contact' : 'Normalizar contacto';
+  String normalizeContactBody(String name) => isEnglish
+      ? '$name does not have a phone number yet. Add one to enable WhatsApp reminders.'
+      : '$name aún no tiene un número telefónico. Agrégalo para habilitar los recordatorios por WhatsApp.';
+  String get addPhoneAction => isEnglish ? 'Add phone' : 'Agregar teléfono';
+  String get savePhoneButton => isEnglish ? 'Save number' : 'Guardar número';
+  String get sendReminderAfterSavingTitle => isEnglish
+      ? 'Send reminder after saving'
+      : 'Enviar recordatorio al guardar';
+  String get sendReminderAfterSavingSubtitle => isEnglish
+      ? 'Open WhatsApp immediately with the confirmation message'
+      : 'Abrir WhatsApp enseguida con el mensaje de confirmación';
+  String get alsoSaveToGoogleContactsTitle => isEnglish
+      ? 'Also save to Google Contacts'
+      : 'Guardar también en Contactos de Google';
+  String get alsoSaveToGoogleContactsSubtitle => isEnglish
+      ? 'Creates or updates the contact on your device'
+      : 'Crea o actualiza el contacto en tu dispositivo';
+  String get phoneNormalizedSavedMessage => isEnglish
+      ? 'Phone saved. WhatsApp reminders are now enabled.'
+      : 'Teléfono guardado. Los recordatorios por WhatsApp ya están habilitados.';
+  String get reminderDisabledNoPhoneHint => isEnglish
+      ? 'Reminders disabled — tap to add phone'
+      : 'Recordatorio deshabilitado — toca para agregar teléfono';
 
   static String _capitalize(String value) {
     if (value.isEmpty) {

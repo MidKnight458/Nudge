@@ -160,6 +160,55 @@ void main() {
       ]);
     });
 
+    test('findPhoneLessDeviceContactMatch matches normalized phone-less contacts and ignores contacts with phones', () {
+      const contacts = <ContactEntity>[
+        ContactEntity(
+          id: 'has_phone',
+          displayName: 'María López',
+          rawPhone: '461 123 4567',
+          phoneE164: '524611234567',
+          isGoogleAccount: true,
+        ),
+        ContactEntity(
+          id: 'local_phoneless',
+          displayName: 'Maria Lopez',
+          rawPhone: '',
+          phoneE164: '',
+          isGoogleAccount: false,
+        ),
+        ContactEntity(
+          id: 'google_phoneless',
+          displayName: 'María López',
+          rawPhone: '',
+          phoneE164: '',
+          isGoogleAccount: true,
+          accountName: 'clinic@gmail.com',
+        ),
+      ];
+
+      final matched = ContactDuplicateFinder.findPhoneLessDeviceContactMatch(
+        contacts,
+        displayName: 'maria lopez',
+      );
+      expect(matched?.id, 'google_phoneless');
+
+      expect(
+        ContactDuplicateFinder.findPhoneLessDeviceContactMatch(
+          const <ContactEntity>[
+            ContactEntity(
+              id: 'only_with_phone',
+              displayName: 'Carlos Pérez',
+              rawPhone: '5511122233',
+              phoneE164: '525511122233',
+              isGoogleAccount: true,
+            ),
+          ],
+          displayName: 'Carlos Pérez',
+        ),
+        isNull,
+      );
+    });
+
     test(
       'ranks Nudge duplicate clients by appointments/attachments then notes',
       () {
@@ -251,6 +300,75 @@ void main() {
       expect(edited.phones[1].number, contains('461 999 8877'));
       expect(edited.phones[1].isPrimary, isTrue);
     });
+
+    test(
+      'adds primary mobile phone when normalizing a phone-less device contact',
+      () {
+        final contact = Contact(
+          id: '77',
+          displayName: 'Elena Ruiz',
+          name: Name(first: 'Elena', last: 'Ruiz'),
+          phones: <Phone>[],
+          accounts: <Account>[
+            Account(
+              'raw_google',
+              'com.google',
+              'clinic@gmail.com',
+              const <String>[],
+            ),
+          ],
+        );
+
+        final edited = LocalContactsRepositoryImpl.applyContactEdit(
+          contact,
+          previousPhoneE164: '',
+          newDisplayName: 'Elena Ruiz',
+          newRawPhone: '461 555 0101',
+          newPhoneE164: '524615550101',
+          callerCountry: IsoCode.MX,
+        );
+
+        expect(edited.phones, hasLength(1));
+        expect(edited.phones.single.label, PhoneLabel.mobile);
+        expect(edited.phones.single.isPrimary, isTrue);
+        expect(edited.phones.single.number, contains('461 555 0101'));
+      },
+    );
+
+    test('mapFlutterContact & buildNewContact support named phone-less Google contacts', () {
+      final builtPhoneLess = LocalContactsRepositoryImpl.buildNewContact(
+        displayName: 'Sofía Castro',
+        rawPhone: '',
+        phoneE164: '',
+        googleAccountName: 'clinic@gmail.com',
+      );
+      expect(builtPhoneLess.displayName, 'Sofía Castro');
+      expect(builtPhoneLess.phones, isEmpty);
+      expect(builtPhoneLess.accounts.single.type, 'com.google');
+      expect(builtPhoneLess.accounts.single.name, 'clinic@gmail.com');
+
+      builtPhoneLess.id = 'gc_99';
+      final mapped = LocalContactsRepositoryImpl.mapFlutterContact(
+        builtPhoneLess,
+        callerCountry: IsoCode.MX,
+      );
+      expect(mapped, isNotNull);
+      expect(mapped!.id, 'gc_99');
+      expect(mapped.displayName, 'Sofía Castro');
+      expect(mapped.rawPhone, isEmpty);
+      expect(mapped.phoneE164, isEmpty);
+      expect(mapped.hasValidWhatsAppPhone, isFalse);
+      expect(mapped.isGoogleAccount, isTrue);
+
+      final namelessPhoneLess = Contact(id: 'empty_1');
+      expect(
+        LocalContactsRepositoryImpl.mapFlutterContact(
+          namelessPhoneLess,
+          callerCountry: IsoCode.MX,
+        ),
+        isNull,
+      );
+    });
   });
 
   group('ContactsController update & duplicate prevention', () {
@@ -326,6 +444,58 @@ void main() {
       expect(reloaded, hasLength(1));
       expect(reloaded.single.displayName, 'Ana Torres Vega');
       expect(reloaded.single.phoneE164, '524615559999');
+    });
+
+    test('keeps distinct phone-less contacts separate and normalizes one without affecting the other', () async {
+      final repo = _InMemoryContactsRepository();
+      final container = ProviderContainer(
+        overrides: [contactsRepositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(contactsControllerProvider.notifier);
+      await notifier.loadContacts(requestPermissionIfDenied: false);
+
+      final first = await notifier.saveManualContactToGoogle(
+        displayName: 'Paciente Uno',
+        rawPhone: '',
+        phoneE164: '',
+        googleAccountName: 'clinic@gmail.com',
+      );
+      final second = await notifier.saveManualContactToGoogle(
+        displayName: 'Paciente Dos',
+        rawPhone: '',
+        phoneE164: '',
+        googleAccountName: 'clinic@gmail.com',
+      );
+
+      expect(first.hasValidWhatsAppPhone, isFalse);
+      expect(second.hasValidWhatsAppPhone, isFalse);
+      expect(
+        container.read(contactsControllerProvider).allContacts,
+        hasLength(2),
+      );
+
+      final normalized = await notifier.updateDeviceContact(
+        contactId: first.id,
+        previousName: 'Paciente Uno',
+        previousPhoneE164: '',
+        newDisplayName: 'Paciente Uno',
+        newRawPhone: '461 222 3344',
+        newPhoneE164: '524612223344',
+      );
+      expect(normalized?.phoneE164, '524612223344');
+
+      final list = container.read(contactsControllerProvider).allContacts;
+      expect(list, hasLength(2));
+      expect(
+        list.firstWhere((c) => c.displayName == 'Paciente Uno').phoneE164,
+        '524612223344',
+      );
+      expect(
+        list.firstWhere((c) => c.displayName == 'Paciente Dos').phoneE164,
+        isEmpty,
+      );
     });
   });
 }

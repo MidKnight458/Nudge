@@ -22,6 +22,8 @@ class ContactEntity {
   final bool isGoogleAccount;
   final String? accountName;
 
+  bool get hasValidWhatsAppPhone => phoneE164.isNotEmpty;
+
   /// Returns a new list ordered with `com.google` contacts first, then
   /// alphabetically by normalized [displayName] (case- and accent-insensitive).
   static List<ContactEntity> sortPrioritizingGoogle(

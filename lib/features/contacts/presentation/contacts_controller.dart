@@ -213,13 +213,20 @@ class ContactsController extends Notifier<ContactsState> {
       googleAccountName: googleAccountName,
     );
 
+    final createdNormName = TextNormalizer.normalizeForSearch(
+      created.displayName,
+    );
+    final createdPhoneKey = PhoneSanitizer.canonicalPhoneKey(created.phoneE164);
     final updated = ContactEntity.sortPrioritizingGoogle(<ContactEntity>[
       created,
-      ...state.allContacts.where(
-        (ContactEntity c) =>
-            c.phoneE164 != created.phoneE164 ||
-            c.displayName != created.displayName,
-      ),
+      ...state.allContacts.where((ContactEntity c) {
+        if (created.id != null && c.id == created.id) {
+          return false;
+        }
+        return !(TextNormalizer.normalizeForSearch(c.displayName) ==
+                createdNormName &&
+            PhoneSanitizer.canonicalPhoneKey(c.phoneE164) == createdPhoneKey);
+      }),
     ]);
     final accounts = <String>{
       ...state.deviceGoogleAccounts,

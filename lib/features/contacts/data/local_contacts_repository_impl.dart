@@ -101,17 +101,25 @@ class LocalContactsRepositoryImpl implements ContactsRepository {
     }
 
     final trimmedName = displayName.trim();
+    final cleanRawPhone = rawPhone.trim();
+    final cleanPhoneE164 = phoneE164.trim();
     final cleanAccount = googleAccountName?.trim();
     final hasGoogleAccount = cleanAccount != null && cleanAccount.isNotEmpty;
 
     try {
       final existingContacts = await getContacts();
-      final exactMatch = ContactDuplicateFinder.findExactDeviceContactMatch(
-        existingContacts,
-        displayName: trimmedName,
-        phoneE164: phoneE164,
-        preferredGoogleAccountName: cleanAccount,
-      );
+      final exactMatch = cleanPhoneE164.isNotEmpty
+          ? ContactDuplicateFinder.findExactDeviceContactMatch(
+              existingContacts,
+              displayName: trimmedName,
+              phoneE164: cleanPhoneE164,
+              preferredGoogleAccountName: cleanAccount,
+            )
+          : ContactDuplicateFinder.findPhoneLessDeviceContactMatch(
+              existingContacts,
+              displayName: trimmedName,
+              preferredGoogleAccountName: cleanAccount,
+            );
       if (exactMatch != null) {
         return exactMatch;
       }
@@ -119,34 +127,11 @@ class LocalContactsRepositoryImpl implements ContactsRepository {
       // Proceed with insertion if lookup fails transiently.
     }
 
-    final nameParts = trimmedName
-        .split(RegExp(r'\s+'))
-        .where((String part) => part.isNotEmpty)
-        .toList(growable: false);
-    final firstName = nameParts.isNotEmpty ? nameParts.first : trimmedName;
-    final lastName = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
-
-    final formattedPhone = PhoneSanitizer.formatForDisplay(phoneE164);
-
-    final newContact = Contact(
+    final newContact = buildNewContact(
       displayName: trimmedName,
-      name: Name(first: firstName, last: lastName),
-      phones: <Phone>[
-        Phone(
-          formattedPhone.isNotEmpty ? formattedPhone : rawPhone.trim(),
-          label: PhoneLabel.mobile,
-        ),
-      ],
-      accounts: hasGoogleAccount
-          ? <Account>[
-              Account(
-                '',
-                AppConstants.googleAccountType,
-                cleanAccount,
-                const <String>[],
-              ),
-            ]
-          : <Account>[],
+      rawPhone: cleanRawPhone,
+      phoneE164: cleanPhoneE164,
+      googleAccountName: cleanAccount,
     );
 
     final inserted = await FlutterContacts.insertContact(newContact);
@@ -159,12 +144,63 @@ class LocalContactsRepositoryImpl implements ContactsRepository {
       displayName: inserted.displayName.trim().isNotEmpty
           ? inserted.displayName.trim()
           : trimmedName,
-      rawPhone: rawPhone.trim(),
-      phoneE164: phoneE164.trim(),
+      rawPhone: cleanRawPhone,
+      phoneE164: cleanPhoneE164,
       isGoogleAccount: hasGoogleAccount || insertedGoogle != null,
       accountName: insertedGoogle?.name.isNotEmpty == true
           ? insertedGoogle!.name
           : (hasGoogleAccount ? cleanAccount : null),
+    );
+  }
+
+  /// Builds a [Contact] payload ready for insertion into Android/Google Contacts.
+  /// Leaves [Contact.phones] empty when neither [phoneE164] nor [rawPhone] is
+  /// provided so Google Contacts stores a clean phone-less contact.
+  static Contact buildNewContact({
+    required String displayName,
+    required String rawPhone,
+    required String phoneE164,
+    String? googleAccountName,
+  }) {
+    final trimmedName = displayName.trim();
+    final cleanRaw = rawPhone.trim();
+    final cleanE164 = phoneE164.trim();
+    final cleanAccount = googleAccountName?.trim();
+    final hasGoogleAccount = cleanAccount != null && cleanAccount.isNotEmpty;
+    final hasPhone = cleanE164.isNotEmpty || cleanRaw.isNotEmpty;
+
+    final nameParts = trimmedName
+        .split(RegExp(r'\s+'))
+        .where((String part) => part.isNotEmpty)
+        .toList(growable: false);
+    final firstName = nameParts.isNotEmpty ? nameParts.first : trimmedName;
+    final lastName = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
+
+    final formattedPhone = cleanE164.isNotEmpty
+        ? PhoneSanitizer.formatForDisplay(cleanE164)
+        : '';
+
+    return Contact(
+      displayName: trimmedName,
+      name: Name(first: firstName, last: lastName),
+      phones: hasPhone
+          ? <Phone>[
+              Phone(
+                formattedPhone.isNotEmpty ? formattedPhone : cleanRaw,
+                label: PhoneLabel.mobile,
+              ),
+            ]
+          : <Phone>[],
+      accounts: hasGoogleAccount
+          ? <Account>[
+              Account(
+                '',
+                AppConstants.googleAccountType,
+                cleanAccount,
+                const <String>[],
+              ),
+            ]
+          : <Account>[],
     );
   }
 
@@ -301,11 +337,16 @@ class LocalContactsRepositoryImpl implements ContactsRepository {
 
     if (target == null) {
       final deviceContacts = await getContacts();
-      final matched = ContactDuplicateFinder.findExactDeviceContactMatch(
-        deviceContacts,
-        displayName: previousName,
-        phoneE164: previousPhoneE164,
-      );
+      final matched = previousPhoneE164.trim().isNotEmpty
+          ? ContactDuplicateFinder.findExactDeviceContactMatch(
+              deviceContacts,
+              displayName: previousName,
+              phoneE164: previousPhoneE164,
+            )
+          : ContactDuplicateFinder.findPhoneLessDeviceContactMatch(
+              deviceContacts,
+              displayName: previousName,
+            );
       final matchedId = matched?.id?.trim();
       if (matchedId != null && matchedId.isNotEmpty) {
         target = await FlutterContacts.getContact(
@@ -406,39 +447,63 @@ class LocalContactsRepositoryImpl implements ContactsRepository {
   ContactEntity? _mapFlutterContact(
     Contact contact, {
     required IsoCode callerCountry,
-  }) {
-    if (contact.phones.isEmpty) {
-      return null;
-    }
-    final candidates = contact.phones
-        .map(
-          (Phone phone) =>
-              PhoneCandidate(number: phone.number, label: phone.label),
-        )
-        .toList(growable: false);
-    final selectedPhone = PhoneSanitizer.selectPreferredPhone(
-      candidates,
-      callerCountry: callerCountry,
-    );
-    if (selectedPhone == null) {
-      return null;
-    }
+  }) => mapFlutterContact(contact, callerCountry: callerCountry);
 
+  /// Converts a device [Contact] into a [ContactEntity], keeping named contacts
+  /// without a valid phone number so users can schedule them and normalize later.
+  static ContactEntity? mapFlutterContact(
+    Contact contact, {
+    required IsoCode callerCountry,
+  }) {
     final googleAccount = contact.accounts
         .where((Account a) => a.type == AppConstants.googleAccountType)
         .firstOrNull;
-    final displayName = contact.displayName.trim().isNotEmpty
-        ? contact.displayName.trim()
-        : PhoneSanitizer.formatForDisplay(
-            selectedPhone.phoneE164,
-            callerCountry: callerCountry,
-          );
+    final contactId = contact.id.trim().isEmpty ? null : contact.id.trim();
+
+    if (contact.phones.isNotEmpty) {
+      final candidates = contact.phones
+          .map(
+            (Phone phone) =>
+                PhoneCandidate(number: phone.number, label: phone.label),
+          )
+          .toList(growable: false);
+      final selectedPhone = PhoneSanitizer.selectPreferredPhone(
+        candidates,
+        callerCountry: callerCountry,
+      );
+      if (selectedPhone != null) {
+        final displayName = contact.displayName.trim().isNotEmpty
+            ? contact.displayName.trim()
+            : PhoneSanitizer.formatForDisplay(
+                selectedPhone.phoneE164,
+                callerCountry: callerCountry,
+              );
+
+        return ContactEntity(
+          id: contactId,
+          displayName: displayName,
+          rawPhone: selectedPhone.rawPhone,
+          phoneE164: selectedPhone.phoneE164,
+          isGoogleAccount: googleAccount != null,
+          accountName: googleAccount?.name.isNotEmpty == true
+              ? googleAccount!.name
+              : null,
+        );
+      }
+    }
+
+    final trimmedName = contact.displayName.trim();
+    if (trimmedName.isEmpty) {
+      return null;
+    }
 
     return ContactEntity(
-      id: contact.id.trim().isEmpty ? null : contact.id.trim(),
-      displayName: displayName,
-      rawPhone: selectedPhone.rawPhone,
-      phoneE164: selectedPhone.phoneE164,
+      id: contactId,
+      displayName: trimmedName,
+      rawPhone: contact.phones.isNotEmpty
+          ? contact.phones.first.number.trim()
+          : '',
+      phoneE164: '',
       isGoogleAccount: googleAccount != null,
       accountName: googleAccount?.name.isNotEmpty == true
           ? googleAccount!.name

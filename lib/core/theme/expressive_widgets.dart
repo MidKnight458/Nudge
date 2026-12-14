@@ -698,12 +698,14 @@ class ExpressiveRefreshIndicator extends StatefulWidget {
     required this.onRefresh,
     required this.child,
     this.displacement = 16.0,
+    this.notificationPredicate,
     this.semanticsLabel,
   });
 
   final Future<void> Function() onRefresh;
   final Widget child;
   final double displacement;
+  final ScrollNotificationPredicate? notificationPredicate;
   final String? semanticsLabel;
 
   @override
@@ -723,6 +725,14 @@ class _ExpressiveRefreshIndicatorState
       return false;
     }
     if (_isRefreshing) {
+      return false;
+    }
+    final predicate =
+        widget.notificationPredicate ?? defaultScrollNotificationPredicate;
+    if (!predicate(notification)) {
+      if (_pullProgress > 0) {
+        setState(() => _pullProgress = 0.0);
+      }
       return false;
     }
 
@@ -820,6 +830,9 @@ class _ExpressiveRefreshIndicatorState
           RefreshIndicator.noSpinner(
             onRefresh: _handleRefresh,
             onStatusChange: _handleStatusChange,
+            notificationPredicate:
+                widget.notificationPredicate ??
+                defaultScrollNotificationPredicate,
             semanticsLabel: widget.semanticsLabel,
             child: widget.child,
           ),

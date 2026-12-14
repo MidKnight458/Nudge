@@ -235,4 +235,38 @@ abstract final class ContactDuplicateFinder {
       );
     return ranked.first;
   }
+
+  /// Finds the best existing phone-less device contact matching [displayName]
+  /// (case- and accent-insensitive). Contacts that already have a phone number
+  /// are ignored.
+  static ContactEntity? findPhoneLessDeviceContactMatch(
+    List<ContactEntity> contacts, {
+    required String displayName,
+    String? preferredGoogleAccountName,
+  }) {
+    final targetNorm = TextNormalizer.normalizeForSearch(displayName);
+    if (targetNorm.isEmpty) {
+      return null;
+    }
+    final matches = contacts
+        .where(
+          (ContactEntity c) =>
+              PhoneSanitizer.canonicalPhoneKey(c.phoneE164).isEmpty &&
+              TextNormalizer.normalizeForSearch(c.displayName) == targetNorm,
+        )
+        .toList(growable: false);
+    if (matches.isEmpty) {
+      return null;
+    }
+    final ranked = List<ContactEntity>.of(matches)
+      ..sort(
+        (a, b) => _compareDeviceContacts(
+          a,
+          b,
+          linkedContactIds: const <String>{},
+          preferredGoogleAccountName: preferredGoogleAccountName,
+        ),
+      );
+    return ranked.first;
+  }
 }

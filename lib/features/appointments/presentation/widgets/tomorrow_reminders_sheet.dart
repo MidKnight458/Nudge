@@ -8,6 +8,7 @@ import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
+import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
@@ -194,6 +195,18 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                                 .read(appointmentsControllerProvider.notifier)
                                 .markReminderSent(appointment.id, sent: false);
                           },
+                          onMissingPhoneTap: () =>
+                              NormalizeContactPhoneDialog.show(
+                                context,
+                                clientId: appointment.clientId,
+                                clientName: appointment.clientName,
+                                clientGoogleContactId:
+                                    appointment.clientGoogleContactId,
+                                initialRawPhone: appointment.clientRawPhone,
+                                initialPhoneE164: appointment.clientPhoneE164,
+                                appointment: appointment,
+                                reminderTemplateBody: templateBody,
+                              ),
                           onSendTap: () async {
                             final launched = await ref
                                 .read(appointmentsControllerProvider.notifier)
@@ -226,12 +239,14 @@ class _TomorrowConfirmationItem extends StatelessWidget {
     required this.appointment,
     required this.onSendTap,
     required this.onUnconfirmTap,
+    this.onMissingPhoneTap,
     this.worker,
   });
 
   final AppointmentEntity appointment;
   final VoidCallback onSendTap;
   final VoidCallback onUnconfirmTap;
+  final VoidCallback? onMissingPhoneTap;
   final WorkerProfile? worker;
 
   @override
@@ -322,30 +337,44 @@ class _TomorrowConfirmationItem extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            if (sent) ...[
+            if (sent)
               IconButton(
                 tooltip: l10n.markAsUnconfirmed,
                 onPressed: onUnconfirmTap,
                 icon: const Icon(Icons.undo_rounded),
               ),
-              FilledButton.tonalIcon(
-                onPressed: hasPhone
-                    ? () {
+            if (!hasPhone)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.75,
+                  ),
+                  side: BorderSide(color: colorScheme.outlineVariant),
+                ),
+                onPressed: onMissingPhoneTap == null
+                    ? null
+                    : () {
                         HapticFeedback.lightImpact();
-                        onSendTap();
-                      }
-                    : null,
+                        onMissingPhoneTap!();
+                      },
+                icon: const Icon(Icons.comments_disabled_outlined, size: 18),
+                label: Text(l10n.addPhoneAction),
+              )
+            else if (sent)
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  onSendTap();
+                },
                 icon: const Icon(Icons.done_all_rounded, size: 18),
                 label: Text(l10n.sentButton),
-              ),
-            ] else
+              )
+            else
               FilledButton.icon(
-                onPressed: hasPhone
-                    ? () {
-                        HapticFeedback.lightImpact();
-                        onSendTap();
-                      }
-                    : null,
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  onSendTap();
+                },
                 icon: const Icon(Icons.chat_rounded, size: 18),
                 label: Text(l10n.sendButton),
               ),

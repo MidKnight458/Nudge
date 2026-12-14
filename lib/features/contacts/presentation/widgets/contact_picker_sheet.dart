@@ -128,13 +128,17 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
     }
     final displayName = _manualNameController.text.trim();
     final rawPhone = _manualPhoneController.text.trim();
-    final e164 = PhoneSanitizer.sanitizeToE164Digits(
-      rawPhone,
-      callerCountry: activeCountry,
-    );
-    if (e164 == null) {
+    final hasPhone = rawPhone.isNotEmpty;
+    final e164 = hasPhone
+        ? PhoneSanitizer.sanitizeToE164Digits(
+            rawPhone,
+            callerCountry: activeCountry,
+          )
+        : '';
+    if (hasPhone && e164 == null) {
       return;
     }
+    final resolvedE164 = e164 ?? '';
 
     final availableAccounts = _resolveAvailableGoogleAccounts(contactsState);
     final targetAccount =
@@ -151,7 +155,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
               .saveManualContactToGoogle(
                 displayName: displayName,
                 rawPhone: rawPhone,
-                phoneE164: e164,
+                phoneE164: resolvedE164,
                 googleAccountName: targetAccount,
               );
         } on StateError catch (error) {
@@ -162,7 +166,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
           result = ContactEntity(
             displayName: displayName,
             rawPhone: rawPhone,
-            phoneE164: e164,
+            phoneE164: resolvedE164,
             isGoogleAccount: false,
           );
         } catch (_) {
@@ -174,7 +178,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
           result = ContactEntity(
             displayName: displayName,
             rawPhone: rawPhone,
-            phoneE164: e164,
+            phoneE164: resolvedE164,
             isGoogleAccount: false,
           );
         }
@@ -182,7 +186,7 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
         result = ContactEntity(
           displayName: displayName,
           rawPhone: rawPhone,
-          phoneE164: e164,
+          phoneE164: resolvedE164,
           isGoogleAccount: false,
         );
       }
@@ -441,20 +445,38 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
 
     ClientEntity? exactSavedClient;
     ContactEntity? exactDeviceContact;
-    if (previewKey.isNotEmpty && normTypedName.isNotEmpty) {
-      for (final c in savedClients) {
-        if (TextNormalizer.normalizeForSearch(c.name) == normTypedName &&
-            PhoneSanitizer.canonicalPhoneKey(c.phoneE164) == previewKey) {
-          exactSavedClient = c;
-          break;
+    if (normTypedName.isNotEmpty) {
+      if (previewKey.isNotEmpty) {
+        for (final c in savedClients) {
+          if (TextNormalizer.normalizeForSearch(c.name) == normTypedName &&
+              PhoneSanitizer.canonicalPhoneKey(c.phoneE164) == previewKey) {
+            exactSavedClient = c;
+            break;
+          }
         }
-      }
-      if (exactSavedClient == null) {
-        exactDeviceContact = ContactDuplicateFinder.findExactDeviceContactMatch(
-          state.allContacts,
-          displayName: _manualNameController.text,
-          phoneE164: _manualPhonePreview!,
-        );
+        if (exactSavedClient == null) {
+          exactDeviceContact =
+              ContactDuplicateFinder.findExactDeviceContactMatch(
+                state.allContacts,
+                displayName: _manualNameController.text,
+                phoneE164: _manualPhonePreview!,
+              );
+        }
+      } else if (_manualPhoneController.text.trim().isEmpty) {
+        for (final c in savedClients) {
+          if (TextNormalizer.normalizeForSearch(c.name) == normTypedName &&
+              PhoneSanitizer.canonicalPhoneKey(c.phoneE164).isEmpty) {
+            exactSavedClient = c;
+            break;
+          }
+        }
+        if (exactSavedClient == null) {
+          exactDeviceContact =
+              ContactDuplicateFinder.findPhoneLessDeviceContactMatch(
+                state.allContacts,
+                displayName: _manualNameController.text,
+              );
+        }
       }
     }
 
@@ -543,13 +565,13 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                   onChanged: (String value) =>
                       _updateManualPreview(value, state.inferredDefaultCountry),
                   decoration: InputDecoration(
-                    labelText: l10n.whatsappPhoneFieldLabel,
+                    labelText: l10n.whatsappPhoneOptionalFieldLabel,
                     hintText: '461 123 4567',
                     prefixIcon: const Icon(Icons.phone_outlined),
                   ),
                   validator: (String? value) {
                     if (value == null || value.trim().isEmpty) {
-                      return l10n.phoneRequiredError;
+                      return null;
                     }
                     if (PhoneSanitizer.sanitizeToE164Digits(
                           value,
@@ -570,9 +592,8 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
               context,
               ExpressiveMotion.fastDuration,
             ),
-            child: _manualPhonePreview == null
-                ? const SizedBox.shrink()
-                : Container(
+            child: _manualPhonePreview != null
+                ? Container(
                     key: ValueKey<String>(_manualPhonePreview!),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -602,7 +623,40 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
                         ),
                       ],
                     ),
-                  ),
+                  )
+                : (_manualPhoneController.text.trim().isEmpty
+                      ? Container(
+                          key: const ValueKey<String>('manual_no_phone_info'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.65),
+                            borderRadius: PixelShapes.inputBorderRadius,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.info_outline_rounded,
+                                size: 18,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  l10n.noPhoneOptionalInfo,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : const SizedBox.shrink()),
           ),
           if (exactExistingContact != null) ...[
             const SizedBox(height: 10),

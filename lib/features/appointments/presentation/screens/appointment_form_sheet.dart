@@ -13,6 +13,7 @@ import 'package:nudge/features/appointments/presentation/controllers/appointment
 import 'package:nudge/features/appointments/presentation/widgets/nudge_calendar_dialog.dart';
 import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/widgets/contact_picker_sheet.dart';
+import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
@@ -455,7 +456,19 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   Future<void> _sendConfirmationWhatsApp() async {
     final l10n = context.l10n;
     final existing = widget.existing;
-    if (existing == null || !existing.hasValidWhatsAppPhone) {
+    if (existing == null) {
+      return;
+    }
+    final selected = _selectedContact;
+    final targetAppointment =
+        selected != null && selected.clientId == existing.clientId
+        ? existing.copyWith(
+            clientRawPhone: selected.rawPhone,
+            clientPhoneE164: selected.phoneE164,
+            clientGoogleContactId: selected.id,
+          )
+        : existing;
+    if (!targetAppointment.hasValidWhatsAppPhone) {
       return;
     }
 
@@ -463,7 +476,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final template = ref.read(responseTemplateBodyProvider);
     final launched = await ref
         .read(appointmentsControllerProvider.notifier)
-        .sendWhatsAppReminder(appointment: existing, templateBody: template);
+        .sendWhatsAppReminder(
+          appointment: targetAppointment,
+          templateBody: template,
+        );
     if (!mounted) {
       return;
     }
@@ -1202,7 +1218,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       ),
                     ),
                   ),
-                  if (widget.existing!.hasValidWhatsAppPhone) ...[
+                  if (_selectedContact?.phoneE164.isNotEmpty ??
+                      widget.existing!.hasValidWhatsAppPhone) ...[
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: _isSubmitting
@@ -1210,6 +1227,59 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                           : _sendConfirmationWhatsApp,
                       icon: const Icon(Icons.chat_outlined),
                       label: Text(l10n.sendWhatsAppConfirmationButton),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: colorScheme.onSurfaceVariant
+                            .withValues(alpha: 0.78),
+                        side: BorderSide(color: colorScheme.outlineVariant),
+                      ),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () async {
+                              final existing = widget.existing!;
+                              final updated =
+                                  await NormalizeContactPhoneDialog.show(
+                                    context,
+                                    clientId:
+                                        _selectedContact?.clientId ??
+                                        existing.clientId,
+                                    clientName:
+                                        _selectedContact?.displayName ??
+                                        existing.clientName,
+                                    clientGoogleContactId:
+                                        _selectedContact?.id ??
+                                        existing.clientGoogleContactId,
+                                    initialRawPhone:
+                                        _selectedContact?.rawPhone ??
+                                        existing.clientRawPhone,
+                                    initialPhoneE164:
+                                        _selectedContact?.phoneE164 ??
+                                        existing.clientPhoneE164,
+                                    appointment: existing,
+                                    reminderTemplateBody: ref.read(
+                                      responseTemplateBodyProvider,
+                                    ),
+                                  );
+                              if (updated != null && mounted) {
+                                setState(() {
+                                  _selectedContact = ContactEntity(
+                                    id: updated.googleContactId,
+                                    clientId: updated.id,
+                                    clientSyncId: updated.syncId,
+                                    displayName: updated.name,
+                                    rawPhone: updated.rawPhone,
+                                    phoneE164: updated.phoneE164,
+                                    isGoogleAccount:
+                                        updated.googleContactId != null,
+                                  );
+                                });
+                              }
+                            },
+                      icon: const Icon(Icons.comments_disabled_outlined),
+                      label: Text(l10n.reminderDisabledNoPhoneHint),
                     ),
                   ],
                 ],

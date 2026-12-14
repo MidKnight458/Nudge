@@ -14,6 +14,7 @@ import 'package:nudge/features/appointments/domain/entities/appointment_entity.d
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/appointments/presentation/screens/appointment_form_sheet.dart';
 import 'package:nudge/features/appointments/presentation/widgets/appointment_card.dart';
+import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
@@ -462,6 +463,20 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                                   ),
                                   onWhatsAppTap: () =>
                                       _sendConfirmation(context, appt),
+                                  onMissingPhoneTap: () =>
+                                      NormalizeContactPhoneDialog.show(
+                                        context,
+                                        clientId: appt.clientId,
+                                        clientName: appt.clientName,
+                                        clientGoogleContactId:
+                                            appt.clientGoogleContactId,
+                                        initialRawPhone: appt.clientRawPhone,
+                                        initialPhoneE164: appt.clientPhoneE164,
+                                        appointment: appt,
+                                        reminderTemplateBody: ref.read(
+                                          responseTemplateBodyProvider,
+                                        ),
+                                      ),
                                   onUnconfirmTap: appt.reminderSent
                                       ? () => AppointmentCard.unconfirmWithUndo(
                                           context,
