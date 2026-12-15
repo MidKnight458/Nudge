@@ -287,6 +287,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
     final colorScheme = theme.colorScheme;
 
     final selectedDate = ref.watch(selectedDateProvider);
+    final isPastDay = DateFormatters.startOfDay(selectedDate)
+        .isBefore(DateFormatters.startOfDay(DateTime.now()));
     final prefs =
         ref.watch(appPreferencesProvider).valueOrNull ??
         AppPreferencesEntity(
@@ -739,10 +741,13 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                           if (appointments.isEmpty) {
                             return _EmptyDayView(
                               selectedDate: selectedDate,
+                              isPastDay: isPastDay,
                               nonWorkingPeriod: nonWorkingPeriod,
                               dayBreaks: dayBreaks,
-                              upcomingDate: upcomingDay.date,
-                              upcomingAppointments: upcomingDay.appointments,
+                              upcomingDate: isPastDay ? null : upcomingDay.date,
+                              upcomingAppointments: isPastDay
+                                  ? const <AppointmentEntity>[]
+                                  : upcomingDay.appointments,
                               resolveWorker: isMultiWorker
                                   ? prefs.workerById
                                   : null,
@@ -763,7 +768,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
                                       : effectiveWorkerFilter,
                                 );
                               },
-                              onJumpToUpcomingDate: upcomingDay.date == null
+                              onJumpToUpcomingDate:
+                                  (isPastDay || upcomingDay.date == null)
                                   ? null
                                   : () {
                                       HapticFeedback.lightImpact();
@@ -1791,6 +1797,7 @@ class _EmptyDayView extends StatelessWidget {
   const _EmptyDayView({
     required this.selectedDate,
     required this.onCreateTap,
+    this.isPastDay = false,
     this.nonWorkingPeriod,
     this.dayBreaks = const <ScheduleBreak>[],
     this.upcomingDate,
@@ -1805,6 +1812,7 @@ class _EmptyDayView extends StatelessWidget {
   });
 
   final DateTime selectedDate;
+  final bool isPastDay;
   final NonWorkingPeriod? nonWorkingPeriod;
   final List<ScheduleBreak> dayBreaks;
   final DateTime? upcomingDate;
@@ -1873,9 +1881,13 @@ class _EmptyDayView extends StatelessWidget {
                 Text(
                   isNonWorking
                       ? l10n.nonWorkingBannerSubtitle
-                      : l10n.freeDaySubtitle(
-                          DateFormatters.formatShortDate(selectedDate),
-                        ),
+                      : (isPastDay
+                            ? l10n.pastFreeDaySubtitle(
+                                DateFormatters.formatShortDate(selectedDate),
+                              )
+                            : l10n.freeDaySubtitle(
+                                DateFormatters.formatShortDate(selectedDate),
+                              )),
                   style: theme.textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
@@ -1912,7 +1924,9 @@ class _EmptyDayView extends StatelessWidget {
             const SizedBox(height: 10),
           ],
         ],
-        if (upcomingDate != null && upcomingAppointments.isNotEmpty) ...[
+        if (!isPastDay &&
+            upcomingDate != null &&
+            upcomingAppointments.isNotEmpty) ...[
           const SizedBox(height: 18),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),

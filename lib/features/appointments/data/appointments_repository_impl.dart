@@ -131,7 +131,7 @@ class AppointmentsRepositoryImpl implements AppointmentsRepository {
 
   @override
   Future<AppointmentEntity> createAppointment(AppointmentInput input) async {
-    final created = await _local.createAppointmentOffline(input);
+    final created = await _local.createAppointmentOffline(input, now: _now());
     final user = await _canAttemptRemoteSync();
     if (user == null) {
       return created;

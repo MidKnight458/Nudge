@@ -212,6 +212,9 @@ class AppLocalizations {
   String freeDaySubtitle(String date) => isEnglish
       ? 'You have no appointments scheduled for $date.'
       : 'No tienes citas agendadas para el $date.';
+  String pastFreeDaySubtitle(String date) => isEnglish
+      ? 'You had no appointments scheduled for $date.'
+      : 'No tuviste citas agendadas para el $date.';
   String get scheduleFirstAppointment =>
       isEnglish ? 'Schedule first appointment' : 'Agendar primera cita';
   String get upcomingAppointments =>

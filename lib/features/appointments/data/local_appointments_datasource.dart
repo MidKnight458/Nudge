@@ -273,9 +273,14 @@ class LocalAppointmentsDatasource {
   }
 
   /// Inserts a new local appointment queued as `pending_create`.
+  ///
+  /// Appointments scheduled strictly before [now] (in local time) are
+  /// automatically marked as confirmed (`reminderSent = true`) unless
+  /// [AppointmentInput.reminderSent] specifies otherwise.
   Future<AppointmentEntity> createAppointmentOffline(
-    AppointmentInput input,
-  ) async {
+    AppointmentInput input, {
+    DateTime? now,
+  }) async {
     return _db.transaction(() async {
       final clientId = await upsertClient(
         existingClientId: input.clientId,
@@ -286,7 +291,11 @@ class LocalAppointmentsDatasource {
         googleContactId: input.clientGoogleContactId,
       );
 
-      final now = _truncateUtcSeconds(DateTime.now());
+      final timestampNow = _truncateUtcSeconds(DateTime.now());
+      final referenceNow = (now ?? DateTime.now()).toLocal();
+      final autoConfirmed =
+          input.reminderSent ??
+          input.startTime.toLocal().isBefore(referenceNow);
       final cleanNotes = input.notes?.trim();
       final insertedId = await _db
           .into(_db.appointments)
@@ -301,10 +310,10 @@ class LocalAppointmentsDatasource {
               ),
               startTime: _truncateUtcSeconds(input.startTime),
               endTime: _truncateUtcSeconds(input.endTime),
-              reminderSent: const Value(false),
+              reminderSent: Value(autoConfirmed),
               syncStatus: const Value(AppConstants.syncStatusPendingCreate),
-              createdAt: Value(now),
-              lastModified: now,
+              createdAt: Value(timestampNow),
+              lastModified: timestampNow,
             ),
           );
 

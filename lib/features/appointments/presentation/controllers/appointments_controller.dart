@@ -74,6 +74,12 @@ final nextUpcomingDayProvider =
       Ref ref,
     ) {
       final selectedDate = ref.watch(selectedDateProvider);
+      final todayStart = DateFormatters.startOfDay(DateTime.now());
+      if (DateFormatters.startOfDay(selectedDate).isBefore(todayStart)) {
+        return Stream<
+          ({DateTime? date, List<AppointmentEntity> appointments})
+        >.value((date: null, appointments: const <AppointmentEntity>[]));
+      }
       final repository = ref.watch(appointmentsRepositoryProvider);
       final prefs = ref.watch(appPreferencesProvider).valueOrNull;
       final rawWorkerFilter = ref.watch(selectedWorkerFilterProvider);

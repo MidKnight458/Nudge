@@ -33,12 +33,22 @@ class ClientsScreen extends ConsumerStatefulWidget {
 
 class _ClientsScreenState extends ConsumerState<ClientsScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   String _searchQuery = '';
 
   @override
   void dispose() {
+    _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _clearSearchAndUnfocus() {
+    _searchFocusNode.unfocus();
+    if (_searchController.text.isNotEmpty || _searchQuery.isNotEmpty) {
+      _searchController.clear();
+      setState(() => _searchQuery = '');
+    }
   }
 
   Future<void> _refreshDirectory() async {
@@ -57,6 +67,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
   }
 
   Future<void> _addClientFromPicker() async {
+    _searchFocusNode.unfocus();
     await HapticFeedback.lightImpact();
     if (!mounted) {
       return;
@@ -86,6 +97,12 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(activeShellTabIndexProvider, (int? previous, int next) {
+      if (next != 2) {
+        _clearSearchAndUnfocus();
+      }
+    });
+
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -122,6 +139,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
           IconButton.filledTonal(
             tooltip: l10n.duplicatesActionTooltip,
             onPressed: () {
+              _searchFocusNode.unfocus();
               HapticFeedback.lightImpact();
               DuplicatesReviewSheet.show(context);
             },
@@ -160,6 +178,8 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                 ),
                 child: TextField(
                   controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  onTapOutside: (_) => _searchFocusNode.unfocus(),
                   onChanged: (String value) {
                     setState(() => _searchQuery = value);
                   },
@@ -251,6 +271,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                         ),
                         TextButton(
                           onPressed: () {
+                            _searchFocusNode.unfocus();
                             HapticFeedback.lightImpact();
                             DuplicatesReviewSheet.show(context);
                           },
@@ -433,6 +454,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                               contact: contact,
                               noPhoneLabel: l10n.noPhone,
                               onTap: () async {
+                                _searchFocusNode.unfocus();
                                 await HapticFeedback.lightImpact();
                                 final saved = await ref
                                     .read(clientsRepositoryProvider)
@@ -470,6 +492,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                             child: InkWell(
                               borderRadius: itemRadius,
                               onTap: () {
+                                _searchFocusNode.unfocus();
                                 HapticFeedback.lightImpact();
                                 ClientDetailScreen.push(context, client.id);
                               },

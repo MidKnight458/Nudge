@@ -15,6 +15,9 @@ import 'package:nudge/features/settings/presentation/screens/settings_screen.dar
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
 
+/// Index of the currently active top-level navigation tab in [HomeShellScreen].
+final activeShellTabIndexProvider = StateProvider<int>((Ref ref) => 0);
+
 /// Top-level Pixel Material 3 navigation shell connecting Schedule/Agenda,
 /// Archive, Clients, and Settings, with system back navigation and Android
 /// predictive-back gesture preview back to Schedule/Agenda.
@@ -58,9 +61,13 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
     super.initState();
     _selectedIndex = widget.initialIndex.clamp(0, _defaultTabs.length - 1);
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _maybeShowInstallPrompt(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      ref.read(activeShellTabIndexProvider.notifier).state = _selectedIndex;
+      _maybeShowInstallPrompt();
+    });
   }
 
   void _maybeShowInstallPrompt() {
@@ -130,29 +137,32 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
     });
   }
 
-  @override
-  void handleCommitBackGesture() {
-    if (!_backGestureActive || !mounted) {
+  void _selectTab(int index, {bool haptic = true}) {
+    if (!mounted || index == _selectedIndex) {
       return;
     }
-    HapticFeedback.lightImpact();
-    setState(() {
-      _backGestureActive = false;
-      _backPreviewProgress = 0.0;
-      _selectedIndex = 0;
-    });
-  }
-
-  void _switchToTab(int index) {
-    if (index == _selectedIndex) {
-      return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (haptic) {
+      HapticFeedback.lightImpact();
     }
-    HapticFeedback.lightImpact();
     setState(() {
       _backGestureActive = false;
       _backPreviewProgress = 0.0;
       _selectedIndex = index;
     });
+    ref.read(activeShellTabIndexProvider.notifier).state = index;
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_backGestureActive || !mounted) {
+      return;
+    }
+    _selectTab(0);
+  }
+
+  void _switchToTab(int index) {
+    _selectTab(index);
   }
 
   @override
@@ -189,15 +199,18 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
           if (i == 0)
             Offstage(
               offstage: _selectedIndex != 0 && !previewActive,
-              child: TickerMode(
-                enabled: _selectedIndex == 0,
-                child: Transform.scale(
-                  scale: (_selectedIndex == 0 || reducedMotion)
-                      ? 1.0
-                      : (0.96 + 0.04 * t),
-                  child: Opacity(
-                    opacity: _selectedIndex == 0 ? 1.0 : (0.72 + 0.28 * t),
-                    child: tabs[0],
+              child: ExcludeFocus(
+                excluding: _selectedIndex != 0,
+                child: TickerMode(
+                  enabled: _selectedIndex == 0,
+                  child: Transform.scale(
+                    scale: (_selectedIndex == 0 || reducedMotion)
+                        ? 1.0
+                        : (0.96 + 0.04 * t),
+                    child: Opacity(
+                      opacity: _selectedIndex == 0 ? 1.0 : (0.72 + 0.28 * t),
+                      child: tabs[0],
+                    ),
                   ),
                 ),
               ),
@@ -205,58 +218,63 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
           else
             Offstage(
               offstage: _selectedIndex != i,
-              child: TickerMode(
-                enabled: _selectedIndex == i,
-                child: Transform.translate(
-                  offset:
-                      (_selectedIndex == i && previewActive && !reducedMotion)
-                      ? Offset(swipeDirection * 28.0 * t, 0)
-                      : Offset.zero,
-                  child: Transform.scale(
-                    scale:
+              child: ExcludeFocus(
+                excluding: _selectedIndex != i,
+                child: TickerMode(
+                  enabled: _selectedIndex == i,
+                  child: Transform.translate(
+                    offset:
                         (_selectedIndex == i && previewActive && !reducedMotion)
-                        ? (1.0 - 0.12 * t)
-                        : 1.0,
-                    child: Opacity(
-                      opacity:
+                        ? Offset(swipeDirection * 28.0 * t, 0)
+                        : Offset.zero,
+                    child: Transform.scale(
+                      scale:
                           (_selectedIndex == i &&
                               previewActive &&
-                              reducedMotion)
-                          ? (1.0 - 0.35 * t)
+                              !reducedMotion)
+                          ? (1.0 - 0.12 * t)
                           : 1.0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
+                      child: Opacity(
+                        opacity:
                             (_selectedIndex == i &&
-                                    previewActive &&
-                                    !reducedMotion)
-                                ? 28.0 * t
-                                : 0.0,
-                          ),
-                          boxShadow:
+                                previewActive &&
+                                reducedMotion)
+                            ? (1.0 - 0.35 * t)
+                            : 1.0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
                               (_selectedIndex == i &&
-                                  previewActive &&
-                                  !reducedMotion)
-                              ? <BoxShadow>[
-                                  BoxShadow(
-                                    color: colorScheme.shadow.withValues(
-                                      alpha: 0.22 * t,
-                                    ),
-                                    blurRadius: 24.0,
-                                    spreadRadius: 2.0,
-                                  ),
-                                ]
-                              : const <BoxShadow>[],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            (_selectedIndex == i &&
+                                      previewActive &&
+                                      !reducedMotion)
+                                  ? 28.0 * t
+                                  : 0.0,
+                            ),
+                            boxShadow:
+                                (_selectedIndex == i &&
                                     previewActive &&
                                     !reducedMotion)
-                                ? 28.0 * t
-                                : 0.0,
+                                ? <BoxShadow>[
+                                    BoxShadow(
+                                      color: colorScheme.shadow.withValues(
+                                        alpha: 0.22 * t,
+                                      ),
+                                      blurRadius: 24.0,
+                                      spreadRadius: 2.0,
+                                    ),
+                                  ]
+                                : const <BoxShadow>[],
                           ),
-                          child: tabs[i],
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              (_selectedIndex == i &&
+                                      previewActive &&
+                                      !reducedMotion)
+                                  ? 28.0 * t
+                                  : 0.0,
+                            ),
+                            child: tabs[i],
+                          ),
                         ),
                       ),
                     ),
@@ -273,12 +291,7 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
         if (didPop || _selectedIndex == 0) {
           return;
         }
-        HapticFeedback.lightImpact();
-        setState(() {
-          _backGestureActive = false;
-          _backPreviewProgress = 0.0;
-          _selectedIndex = 0;
-        });
+        _selectTab(0);
       },
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {

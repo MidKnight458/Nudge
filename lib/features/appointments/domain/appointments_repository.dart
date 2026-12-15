@@ -15,6 +15,7 @@ class AppointmentInput {
     this.notes,
     required this.startTime,
     required this.endTime,
+    this.reminderSent,
   });
 
   final int? clientId;
@@ -28,6 +29,7 @@ class AppointmentInput {
   final String? notes;
   final DateTime startTime;
   final DateTime endTime;
+  final bool? reminderSent;
 }
 
 /// Summary returned after running a synchronization pass with Google Calendar.
