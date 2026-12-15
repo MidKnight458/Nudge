@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/appearance_controller.dart';
+import 'package:nudge/core/theme/appearance_preferences.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
@@ -42,6 +44,14 @@ class _InMemoryUpdatePreferencesStore implements AppUpdatePreferencesStore {
   Future<void> writeAutoDownloadEnabled(bool enabled) async {
     initialValue = enabled;
   }
+}
+
+class _StubAppearancePreferencesStore implements AppearancePreferencesStore {
+  @override
+  Future<AppearancePreferences> read() async => const AppearancePreferences();
+
+  @override
+  Future<void> write(AppearancePreferences prefs) async {}
 }
 
 class _StubAuthController extends AuthController {
@@ -343,6 +353,9 @@ void main() {
               authControllerProvider.overrideWith(_StubAuthController.new),
               gitHubUpdateServiceProvider.overrideWithValue(service),
               appUpdatePreferencesStoreProvider.overrideWithValue(store),
+              appearancePreferencesStoreProvider.overrideWithValue(
+                _StubAppearancePreferencesStore(),
+              ),
               appPreferencesProvider.overrideWith(
                 (Ref ref) => Stream<AppPreferencesEntity>.value(
                   AppPreferencesEntity(updatedAt: DateTime.utc(2026)),
@@ -369,8 +382,24 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(find.text('Paso 5 de 5'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byType(AppUpdatesCustomizationCard),
+          200,
+          scrollable: find
+              .byWidgetPredicate(
+                (Widget widget) =>
+                    widget is Scrollable &&
+                    widget.axisDirection == AxisDirection.down,
+              )
+              .last,
+        );
         expect(find.byType(AppUpdatesCustomizationCard), findsOneWidget);
-        final onboardingSwitch = tester.widget<Switch>(find.byType(Switch));
+        final onboardingSwitch = tester.widget<Switch>(
+          find.descendant(
+            of: find.byType(AppUpdatesCustomizationCard),
+            matching: find.byType(Switch),
+          ),
+        );
         expect(onboardingSwitch.value, isTrue);
       },
     );

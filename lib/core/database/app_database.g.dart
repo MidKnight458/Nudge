@@ -1418,6 +1418,60 @@ class $SyncMetadataTable extends SyncMetadata
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _themeModeMeta = const VerificationMeta(
+    'themeMode',
+  );
+  @override
+  late final GeneratedColumn<String> themeMode = GeneratedColumn<String>(
+    'theme_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('system'),
+  );
+  static const VerificationMeta _useDynamicColorMeta = const VerificationMeta(
+    'useDynamicColor',
+  );
+  @override
+  late final GeneratedColumn<bool> useDynamicColor = GeneratedColumn<bool>(
+    'use_dynamic_color',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("use_dynamic_color" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _themeSeedColorMeta = const VerificationMeta(
+    'themeSeedColor',
+  );
+  @override
+  late final GeneratedColumn<int> themeSeedColor = GeneratedColumn<int>(
+    'theme_seed_color',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(AppConstants.fallbackSeedColorValue),
+  );
+  static const VerificationMeta _useAmoledBlackMeta = const VerificationMeta(
+    'useAmoledBlack',
+  );
+  @override
+  late final GeneratedColumn<bool> useAmoledBlack = GeneratedColumn<bool>(
+    'use_amoled_black',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("use_amoled_black" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1426,6 +1480,10 @@ class $SyncMetadataTable extends SyncMetadata
     lastAccountUid,
     onboardingCompleted,
     autoDownloadUpdates,
+    themeMode,
+    useDynamicColor,
+    themeSeedColor,
+    useAmoledBlack,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1484,6 +1542,39 @@ class $SyncMetadataTable extends SyncMetadata
         ),
       );
     }
+    if (data.containsKey('theme_mode')) {
+      context.handle(
+        _themeModeMeta,
+        themeMode.isAcceptableOrUnknown(data['theme_mode']!, _themeModeMeta),
+      );
+    }
+    if (data.containsKey('use_dynamic_color')) {
+      context.handle(
+        _useDynamicColorMeta,
+        useDynamicColor.isAcceptableOrUnknown(
+          data['use_dynamic_color']!,
+          _useDynamicColorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('theme_seed_color')) {
+      context.handle(
+        _themeSeedColorMeta,
+        themeSeedColor.isAcceptableOrUnknown(
+          data['theme_seed_color']!,
+          _themeSeedColorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('use_amoled_black')) {
+      context.handle(
+        _useAmoledBlackMeta,
+        useAmoledBlack.isAcceptableOrUnknown(
+          data['use_amoled_black']!,
+          _useAmoledBlackMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1517,6 +1608,22 @@ class $SyncMetadataTable extends SyncMetadata
         DriftSqlType.bool,
         data['${effectivePrefix}auto_download_updates'],
       )!,
+      themeMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}theme_mode'],
+      )!,
+      useDynamicColor: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}use_dynamic_color'],
+      )!,
+      themeSeedColor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}theme_seed_color'],
+      )!,
+      useAmoledBlack: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}use_amoled_black'],
+      )!,
     );
   }
 
@@ -1534,6 +1641,10 @@ class SyncMetadataRecord extends DataClass
   final String? lastAccountUid;
   final bool onboardingCompleted;
   final bool autoDownloadUpdates;
+  final String themeMode;
+  final bool useDynamicColor;
+  final int themeSeedColor;
+  final bool useAmoledBlack;
   const SyncMetadataRecord({
     required this.id,
     this.syncToken,
@@ -1541,6 +1652,10 @@ class SyncMetadataRecord extends DataClass
     this.lastAccountUid,
     required this.onboardingCompleted,
     required this.autoDownloadUpdates,
+    required this.themeMode,
+    required this.useDynamicColor,
+    required this.themeSeedColor,
+    required this.useAmoledBlack,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1557,6 +1672,10 @@ class SyncMetadataRecord extends DataClass
     }
     map['onboarding_completed'] = Variable<bool>(onboardingCompleted);
     map['auto_download_updates'] = Variable<bool>(autoDownloadUpdates);
+    map['theme_mode'] = Variable<String>(themeMode);
+    map['use_dynamic_color'] = Variable<bool>(useDynamicColor);
+    map['theme_seed_color'] = Variable<int>(themeSeedColor);
+    map['use_amoled_black'] = Variable<bool>(useAmoledBlack);
     return map;
   }
 
@@ -1574,6 +1693,10 @@ class SyncMetadataRecord extends DataClass
           : Value(lastAccountUid),
       onboardingCompleted: Value(onboardingCompleted),
       autoDownloadUpdates: Value(autoDownloadUpdates),
+      themeMode: Value(themeMode),
+      useDynamicColor: Value(useDynamicColor),
+      themeSeedColor: Value(themeSeedColor),
+      useAmoledBlack: Value(useAmoledBlack),
     );
   }
 
@@ -1595,6 +1718,10 @@ class SyncMetadataRecord extends DataClass
       autoDownloadUpdates: serializer.fromJson<bool>(
         json['autoDownloadUpdates'],
       ),
+      themeMode: serializer.fromJson<String>(json['themeMode']),
+      useDynamicColor: serializer.fromJson<bool>(json['useDynamicColor']),
+      themeSeedColor: serializer.fromJson<int>(json['themeSeedColor']),
+      useAmoledBlack: serializer.fromJson<bool>(json['useAmoledBlack']),
     );
   }
   @override
@@ -1607,6 +1734,10 @@ class SyncMetadataRecord extends DataClass
       'lastAccountUid': serializer.toJson<String?>(lastAccountUid),
       'onboardingCompleted': serializer.toJson<bool>(onboardingCompleted),
       'autoDownloadUpdates': serializer.toJson<bool>(autoDownloadUpdates),
+      'themeMode': serializer.toJson<String>(themeMode),
+      'useDynamicColor': serializer.toJson<bool>(useDynamicColor),
+      'themeSeedColor': serializer.toJson<int>(themeSeedColor),
+      'useAmoledBlack': serializer.toJson<bool>(useAmoledBlack),
     };
   }
 
@@ -1617,6 +1748,10 @@ class SyncMetadataRecord extends DataClass
     Value<String?> lastAccountUid = const Value.absent(),
     bool? onboardingCompleted,
     bool? autoDownloadUpdates,
+    String? themeMode,
+    bool? useDynamicColor,
+    int? themeSeedColor,
+    bool? useAmoledBlack,
   }) => SyncMetadataRecord(
     id: id ?? this.id,
     syncToken: syncToken.present ? syncToken.value : this.syncToken,
@@ -1628,6 +1763,10 @@ class SyncMetadataRecord extends DataClass
         : this.lastAccountUid,
     onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     autoDownloadUpdates: autoDownloadUpdates ?? this.autoDownloadUpdates,
+    themeMode: themeMode ?? this.themeMode,
+    useDynamicColor: useDynamicColor ?? this.useDynamicColor,
+    themeSeedColor: themeSeedColor ?? this.themeSeedColor,
+    useAmoledBlack: useAmoledBlack ?? this.useAmoledBlack,
   );
   SyncMetadataRecord copyWithCompanion(SyncMetadataCompanion data) {
     return SyncMetadataRecord(
@@ -1645,6 +1784,16 @@ class SyncMetadataRecord extends DataClass
       autoDownloadUpdates: data.autoDownloadUpdates.present
           ? data.autoDownloadUpdates.value
           : this.autoDownloadUpdates,
+      themeMode: data.themeMode.present ? data.themeMode.value : this.themeMode,
+      useDynamicColor: data.useDynamicColor.present
+          ? data.useDynamicColor.value
+          : this.useDynamicColor,
+      themeSeedColor: data.themeSeedColor.present
+          ? data.themeSeedColor.value
+          : this.themeSeedColor,
+      useAmoledBlack: data.useAmoledBlack.present
+          ? data.useAmoledBlack.value
+          : this.useAmoledBlack,
     );
   }
 
@@ -1656,7 +1805,11 @@ class SyncMetadataRecord extends DataClass
           ..write('lastSyncTimestamp: $lastSyncTimestamp, ')
           ..write('lastAccountUid: $lastAccountUid, ')
           ..write('onboardingCompleted: $onboardingCompleted, ')
-          ..write('autoDownloadUpdates: $autoDownloadUpdates')
+          ..write('autoDownloadUpdates: $autoDownloadUpdates, ')
+          ..write('themeMode: $themeMode, ')
+          ..write('useDynamicColor: $useDynamicColor, ')
+          ..write('themeSeedColor: $themeSeedColor, ')
+          ..write('useAmoledBlack: $useAmoledBlack')
           ..write(')'))
         .toString();
   }
@@ -1669,6 +1822,10 @@ class SyncMetadataRecord extends DataClass
     lastAccountUid,
     onboardingCompleted,
     autoDownloadUpdates,
+    themeMode,
+    useDynamicColor,
+    themeSeedColor,
+    useAmoledBlack,
   );
   @override
   bool operator ==(Object other) =>
@@ -1679,7 +1836,11 @@ class SyncMetadataRecord extends DataClass
           other.lastSyncTimestamp == this.lastSyncTimestamp &&
           other.lastAccountUid == this.lastAccountUid &&
           other.onboardingCompleted == this.onboardingCompleted &&
-          other.autoDownloadUpdates == this.autoDownloadUpdates);
+          other.autoDownloadUpdates == this.autoDownloadUpdates &&
+          other.themeMode == this.themeMode &&
+          other.useDynamicColor == this.useDynamicColor &&
+          other.themeSeedColor == this.themeSeedColor &&
+          other.useAmoledBlack == this.useAmoledBlack);
 }
 
 class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
@@ -1689,6 +1850,10 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
   final Value<String?> lastAccountUid;
   final Value<bool> onboardingCompleted;
   final Value<bool> autoDownloadUpdates;
+  final Value<String> themeMode;
+  final Value<bool> useDynamicColor;
+  final Value<int> themeSeedColor;
+  final Value<bool> useAmoledBlack;
   const SyncMetadataCompanion({
     this.id = const Value.absent(),
     this.syncToken = const Value.absent(),
@@ -1696,6 +1861,10 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     this.lastAccountUid = const Value.absent(),
     this.onboardingCompleted = const Value.absent(),
     this.autoDownloadUpdates = const Value.absent(),
+    this.themeMode = const Value.absent(),
+    this.useDynamicColor = const Value.absent(),
+    this.themeSeedColor = const Value.absent(),
+    this.useAmoledBlack = const Value.absent(),
   });
   SyncMetadataCompanion.insert({
     this.id = const Value.absent(),
@@ -1704,6 +1873,10 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     this.lastAccountUid = const Value.absent(),
     this.onboardingCompleted = const Value.absent(),
     this.autoDownloadUpdates = const Value.absent(),
+    this.themeMode = const Value.absent(),
+    this.useDynamicColor = const Value.absent(),
+    this.themeSeedColor = const Value.absent(),
+    this.useAmoledBlack = const Value.absent(),
   });
   static Insertable<SyncMetadataRecord> custom({
     Expression<int>? id,
@@ -1712,6 +1885,10 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     Expression<String>? lastAccountUid,
     Expression<bool>? onboardingCompleted,
     Expression<bool>? autoDownloadUpdates,
+    Expression<String>? themeMode,
+    Expression<bool>? useDynamicColor,
+    Expression<int>? themeSeedColor,
+    Expression<bool>? useAmoledBlack,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1722,6 +1899,10 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
         'onboarding_completed': onboardingCompleted,
       if (autoDownloadUpdates != null)
         'auto_download_updates': autoDownloadUpdates,
+      if (themeMode != null) 'theme_mode': themeMode,
+      if (useDynamicColor != null) 'use_dynamic_color': useDynamicColor,
+      if (themeSeedColor != null) 'theme_seed_color': themeSeedColor,
+      if (useAmoledBlack != null) 'use_amoled_black': useAmoledBlack,
     });
   }
 
@@ -1732,6 +1913,10 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     Value<String?>? lastAccountUid,
     Value<bool>? onboardingCompleted,
     Value<bool>? autoDownloadUpdates,
+    Value<String>? themeMode,
+    Value<bool>? useDynamicColor,
+    Value<int>? themeSeedColor,
+    Value<bool>? useAmoledBlack,
   }) {
     return SyncMetadataCompanion(
       id: id ?? this.id,
@@ -1740,6 +1925,10 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
       lastAccountUid: lastAccountUid ?? this.lastAccountUid,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       autoDownloadUpdates: autoDownloadUpdates ?? this.autoDownloadUpdates,
+      themeMode: themeMode ?? this.themeMode,
+      useDynamicColor: useDynamicColor ?? this.useDynamicColor,
+      themeSeedColor: themeSeedColor ?? this.themeSeedColor,
+      useAmoledBlack: useAmoledBlack ?? this.useAmoledBlack,
     );
   }
 
@@ -1764,6 +1953,18 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     if (autoDownloadUpdates.present) {
       map['auto_download_updates'] = Variable<bool>(autoDownloadUpdates.value);
     }
+    if (themeMode.present) {
+      map['theme_mode'] = Variable<String>(themeMode.value);
+    }
+    if (useDynamicColor.present) {
+      map['use_dynamic_color'] = Variable<bool>(useDynamicColor.value);
+    }
+    if (themeSeedColor.present) {
+      map['theme_seed_color'] = Variable<int>(themeSeedColor.value);
+    }
+    if (useAmoledBlack.present) {
+      map['use_amoled_black'] = Variable<bool>(useAmoledBlack.value);
+    }
     return map;
   }
 
@@ -1775,7 +1976,11 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
           ..write('lastSyncTimestamp: $lastSyncTimestamp, ')
           ..write('lastAccountUid: $lastAccountUid, ')
           ..write('onboardingCompleted: $onboardingCompleted, ')
-          ..write('autoDownloadUpdates: $autoDownloadUpdates')
+          ..write('autoDownloadUpdates: $autoDownloadUpdates, ')
+          ..write('themeMode: $themeMode, ')
+          ..write('useDynamicColor: $useDynamicColor, ')
+          ..write('themeSeedColor: $themeSeedColor, ')
+          ..write('useAmoledBlack: $useAmoledBlack')
           ..write(')'))
         .toString();
   }
@@ -4989,6 +5194,10 @@ typedef $$SyncMetadataTableCreateCompanionBuilder =
       Value<String?> lastAccountUid,
       Value<bool> onboardingCompleted,
       Value<bool> autoDownloadUpdates,
+      Value<String> themeMode,
+      Value<bool> useDynamicColor,
+      Value<int> themeSeedColor,
+      Value<bool> useAmoledBlack,
     });
 typedef $$SyncMetadataTableUpdateCompanionBuilder =
     SyncMetadataCompanion Function({
@@ -4998,6 +5207,10 @@ typedef $$SyncMetadataTableUpdateCompanionBuilder =
       Value<String?> lastAccountUid,
       Value<bool> onboardingCompleted,
       Value<bool> autoDownloadUpdates,
+      Value<String> themeMode,
+      Value<bool> useDynamicColor,
+      Value<int> themeSeedColor,
+      Value<bool> useAmoledBlack,
     });
 
 class $$SyncMetadataTableFilterComposer
@@ -5036,6 +5249,26 @@ class $$SyncMetadataTableFilterComposer
 
   ColumnFilters<bool> get autoDownloadUpdates => $composableBuilder(
     column: $table.autoDownloadUpdates,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get themeMode => $composableBuilder(
+    column: $table.themeMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get useDynamicColor => $composableBuilder(
+    column: $table.useDynamicColor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get themeSeedColor => $composableBuilder(
+    column: $table.themeSeedColor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get useAmoledBlack => $composableBuilder(
+    column: $table.useAmoledBlack,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5078,6 +5311,26 @@ class $$SyncMetadataTableOrderingComposer
     column: $table.autoDownloadUpdates,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get themeMode => $composableBuilder(
+    column: $table.themeMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get useDynamicColor => $composableBuilder(
+    column: $table.useDynamicColor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get themeSeedColor => $composableBuilder(
+    column: $table.themeSeedColor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get useAmoledBlack => $composableBuilder(
+    column: $table.useAmoledBlack,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncMetadataTableAnnotationComposer
@@ -5112,6 +5365,24 @@ class $$SyncMetadataTableAnnotationComposer
 
   GeneratedColumn<bool> get autoDownloadUpdates => $composableBuilder(
     column: $table.autoDownloadUpdates,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => column);
+
+  GeneratedColumn<bool> get useDynamicColor => $composableBuilder(
+    column: $table.useDynamicColor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get themeSeedColor => $composableBuilder(
+    column: $table.themeSeedColor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get useAmoledBlack => $composableBuilder(
+    column: $table.useAmoledBlack,
     builder: (column) => column,
   );
 }
@@ -5157,6 +5428,10 @@ class $$SyncMetadataTableTableManager
                 Value<String?> lastAccountUid = const Value.absent(),
                 Value<bool> onboardingCompleted = const Value.absent(),
                 Value<bool> autoDownloadUpdates = const Value.absent(),
+                Value<String> themeMode = const Value.absent(),
+                Value<bool> useDynamicColor = const Value.absent(),
+                Value<int> themeSeedColor = const Value.absent(),
+                Value<bool> useAmoledBlack = const Value.absent(),
               }) => SyncMetadataCompanion(
                 id: id,
                 syncToken: syncToken,
@@ -5164,6 +5439,10 @@ class $$SyncMetadataTableTableManager
                 lastAccountUid: lastAccountUid,
                 onboardingCompleted: onboardingCompleted,
                 autoDownloadUpdates: autoDownloadUpdates,
+                themeMode: themeMode,
+                useDynamicColor: useDynamicColor,
+                themeSeedColor: themeSeedColor,
+                useAmoledBlack: useAmoledBlack,
               ),
           createCompanionCallback:
               ({
@@ -5173,6 +5452,10 @@ class $$SyncMetadataTableTableManager
                 Value<String?> lastAccountUid = const Value.absent(),
                 Value<bool> onboardingCompleted = const Value.absent(),
                 Value<bool> autoDownloadUpdates = const Value.absent(),
+                Value<String> themeMode = const Value.absent(),
+                Value<bool> useDynamicColor = const Value.absent(),
+                Value<int> themeSeedColor = const Value.absent(),
+                Value<bool> useAmoledBlack = const Value.absent(),
               }) => SyncMetadataCompanion.insert(
                 id: id,
                 syncToken: syncToken,
@@ -5180,6 +5463,10 @@ class $$SyncMetadataTableTableManager
                 lastAccountUid: lastAccountUid,
                 onboardingCompleted: onboardingCompleted,
                 autoDownloadUpdates: autoDownloadUpdates,
+                themeMode: themeMode,
+                useDynamicColor: useDynamicColor,
+                themeSeedColor: themeSeedColor,
+                useAmoledBlack: useAmoledBlack,
               ),
           withReferenceMapper: (p0) => p0
               .map(

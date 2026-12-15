@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/database/app_database.dart';
+import 'package:nudge/core/theme/appearance_preferences.dart';
 import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
@@ -1001,6 +1002,37 @@ class LocalAppointmentsDatasource {
     );
   }
 
+  /// Reads device-local appearance preferences stored in `SyncMetadata`.
+  Future<AppearancePreferences> getAppearancePreferences() async {
+    final metadata = await getSyncMetadata();
+    return _mapAppearance(metadata);
+  }
+
+  /// Persists device-local appearance preferences in `SyncMetadata`.
+  Future<void> saveAppearancePreferences(AppearancePreferences prefs) async {
+    await getSyncMetadata();
+    await (_db.update(_db.syncMetadata)..where((m) => m.id.equals(1))).write(
+      SyncMetadataCompanion(
+        themeMode: Value(prefs.themeModeDbValue),
+        useDynamicColor: Value(prefs.useDynamicColor),
+        themeSeedColor: Value(prefs.seedColorValue),
+        useAmoledBlack: Value(prefs.useAmoledBlack),
+      ),
+    );
+  }
+
+  AppearancePreferences _mapAppearance(SyncMetadataRecord? row) {
+    if (row == null) {
+      return const AppearancePreferences();
+    }
+    return AppearancePreferences(
+      themeMode: AppearancePreferences.parseThemeMode(row.themeMode),
+      useDynamicColor: row.useDynamicColor,
+      seedColorValue: row.themeSeedColor,
+      useAmoledBlack: row.useAmoledBlack,
+    );
+  }
+
   Future<String?> getLastAccountUid() async {
     final metadata = await getSyncMetadata();
     return metadata.lastAccountUid;
@@ -1014,8 +1046,9 @@ class LocalAppointmentsDatasource {
   }
 
   /// Clears user-scoped SQLite tables when switching to a different Google UID,
-  /// preserving [SyncMetadata.onboardingCompleted] and
-  /// [SyncMetadata.autoDownloadUpdates] across account changes.
+  /// preserving [SyncMetadata.onboardingCompleted],
+  /// [SyncMetadata.autoDownloadUpdates], and device appearance settings across
+  /// account changes.
   Future<void> clearAllLocalUserData() async {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
     await _db.transaction(() async {
@@ -1026,6 +1059,7 @@ class LocalAppointmentsDatasource {
               .getSingleOrNull();
       final preserveOnboarding = metadata?.onboardingCompleted ?? false;
       final preserveAutoUpdates = metadata?.autoDownloadUpdates ?? false;
+      final preserveAppearance = _mapAppearance(metadata);
 
       await _db.delete(_db.clientAttachments).go();
       await _db.delete(_db.workerAttachments).go();
@@ -1043,6 +1077,10 @@ class LocalAppointmentsDatasource {
               lastAccountUid: const Value(null),
               onboardingCompleted: Value(preserveOnboarding),
               autoDownloadUpdates: Value(preserveAutoUpdates),
+              themeMode: Value(preserveAppearance.themeModeDbValue),
+              useDynamicColor: Value(preserveAppearance.useDynamicColor),
+              themeSeedColor: Value(preserveAppearance.seedColorValue),
+              useAmoledBlack: Value(preserveAppearance.useAmoledBlack),
             ),
           );
       await _db

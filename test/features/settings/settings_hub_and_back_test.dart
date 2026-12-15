@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/appearance_controller.dart';
+import 'package:nudge/core/theme/appearance_preferences.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
@@ -19,6 +21,18 @@ import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 class _StubAppUpdateController extends AppUpdateController {
   @override
   AppUpdateState build() => AppUpdateState();
+}
+
+class _StubAppearanceStore implements AppearancePreferencesStore {
+  AppearancePreferences stored = const AppearancePreferences();
+
+  @override
+  Future<AppearancePreferences> read() async => stored;
+
+  @override
+  Future<void> write(AppearancePreferences prefs) async {
+    stored = prefs;
+  }
 }
 
 void main() {
@@ -59,6 +73,9 @@ void main() {
             appUpdateControllerProvider.overrideWith(
               _StubAppUpdateController.new,
             ),
+            appearancePreferencesStoreProvider.overrideWithValue(
+              _StubAppearanceStore(),
+            ),
           ],
           child: const MaterialApp(
             locale: Locale('es'),
@@ -88,6 +105,25 @@ void main() {
       expect(find.byType(SettingsSectionDetailScreen), findsOneWidget);
       expect(find.byType(MultiWorkerCustomizationCard), findsOneWidget);
       expect(find.text('Dra. Ana'), findsOneWidget);
+
+      await Navigator.of(
+        tester.element(find.byType(SettingsSectionDetailScreen)),
+      ).maybePop();
+      await tester.pumpAndSettle();
+
+      final personalizationTile = find.text('Personalización');
+      await tester.scrollUntilVisible(
+        personalizationTile,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(personalizationTile);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsSectionDetailScreen), findsOneWidget);
+      expect(find.byType(AppearanceCustomizationCard), findsOneWidget);
+      expect(find.text('Negro puro (AMOLED)'), findsOneWidget);
     },
   );
 

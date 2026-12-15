@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/appearance_controller.dart';
+import 'package:nudge/core/theme/appearance_preferences.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
@@ -16,6 +18,18 @@ import 'package:nudge/features/settings/presentation/widgets/settings_customizat
 class _StubAuthController extends AuthController {
   @override
   AuthState build() => const AuthState();
+}
+
+class _StubAppearanceStore implements AppearancePreferencesStore {
+  AppearancePreferences stored = const AppearancePreferences();
+
+  @override
+  Future<AppearancePreferences> read() async => stored;
+
+  @override
+  Future<void> write(AppearancePreferences prefs) async {
+    stored = prefs;
+  }
 }
 
 void main() {
@@ -40,6 +54,9 @@ void main() {
               (Ref ref) => Stream<AppPreferencesEntity>.value(
                 AppPreferencesEntity(updatedAt: DateTime.utc(2026)),
               ),
+            ),
+            appearancePreferencesStoreProvider.overrideWithValue(
+              _StubAppearanceStore(),
             ),
           ],
           child: const MaterialApp(
@@ -82,6 +99,19 @@ void main() {
         find.text('Aún no hay vacaciones ni días inhábiles configurados.'),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.byType(AppearanceCustomizationCard),
+        200,
+        scrollable: find
+            .byWidgetPredicate(
+              (Widget widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            )
+            .last,
+      );
+      expect(find.byType(AppearanceCustomizationCard), findsOneWidget);
+      expect(find.text('Negro puro (AMOLED)'), findsOneWidget);
     },
   );
 }

@@ -11,17 +11,38 @@ abstract final class AppTheme {
   );
 
   /// Resolves a harmonized [ColorScheme] using Monet dynamic colors when
-  /// available, falling back to Pixel Blue (`#1A73E8`).
+  /// available, falling back to [seedColor] (or Pixel Blue `#1A73E8`), and
+  /// optionally applying pitch-black `#000000` AMOLED surfaces in dark mode.
   static ColorScheme resolveColorScheme({
     required Brightness brightness,
     ColorScheme? dynamicScheme,
+    Color? seedColor,
+    bool amoledBlack = false,
   }) {
-    if (dynamicScheme != null) {
-      return dynamicScheme.harmonized();
+    final ColorScheme base = dynamicScheme != null
+        ? dynamicScheme.harmonized()
+        : ColorScheme.fromSeed(
+            seedColor: seedColor ?? fallbackSeedColor,
+            brightness: brightness,
+          );
+    if (brightness == Brightness.dark && amoledBlack) {
+      return applyAmoledBlackSurfaces(base);
     }
-    return ColorScheme.fromSeed(
-      seedColor: fallbackSeedColor,
-      brightness: brightness,
+    return base;
+  }
+
+  /// Replaces dark gray Material surface tones with true pitch black (`#000000`)
+  /// canvas surfaces and subtle charcoal cards for AMOLED displays.
+  static ColorScheme applyAmoledBlackSurfaces(ColorScheme darkScheme) {
+    return darkScheme.copyWith(
+      surface: const Color(0xFF000000),
+      surfaceDim: const Color(0xFF000000),
+      surfaceContainerLowest: const Color(0xFF000000),
+      surfaceContainerLow: const Color(0xFF0A0A0D),
+      surfaceContainer: const Color(0xFF121216),
+      surfaceContainerHigh: const Color(0xFF1A1A20),
+      surfaceContainerHighest: const Color(0xFF24242C),
+      surfaceBright: const Color(0xFF2C2C36),
     );
   }
 
@@ -41,10 +62,14 @@ abstract final class AppTheme {
   static ThemeData buildTheme({
     required Brightness brightness,
     ColorScheme? dynamicScheme,
+    Color? seedColor,
+    bool amoledBlack = false,
   }) {
     final colorScheme = resolveColorScheme(
       brightness: brightness,
       dynamicScheme: dynamicScheme,
+      seedColor: seedColor,
+      amoledBlack: amoledBlack,
     );
     final isDark = brightness == Brightness.dark;
     final baseTheme = ThemeData(

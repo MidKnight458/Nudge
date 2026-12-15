@@ -12,24 +12,35 @@ import 'package:nudge/app_shell.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/app_theme.dart';
+import 'package:nudge/core/theme/appearance_controller.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 
-/// Root application widget with Monet dynamic color theming, system-driven
-/// EN/ES localization, and edge-to-edge system bar contrast handling.
-class NudgeApp extends StatelessWidget {
+/// Root application widget with Monet dynamic color theming, user-configurable
+/// appearance/AMOLED dark mode, system-driven EN/ES localization, and
+/// edge-to-edge system bar contrast handling.
+class NudgeApp extends ConsumerWidget {
   const NudgeApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(appearanceControllerProvider);
+
     return DynamicColorBuilder(
       builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+        final effectiveLightDynamic = appearance.useDynamicColor
+            ? lightDynamic
+            : null;
+        final effectiveDarkDynamic = appearance.useDynamicColor
+            ? darkDynamic
+            : null;
+
         return MaterialApp(
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,
-          themeMode: ThemeMode.system,
+          themeMode: appearance.themeMode,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
             AppLocalizations.delegate,
@@ -47,11 +58,14 @@ class NudgeApp extends StatelessWidget {
               },
           theme: AppTheme.buildTheme(
             brightness: Brightness.light,
-            dynamicScheme: lightDynamic,
+            dynamicScheme: effectiveLightDynamic,
+            seedColor: appearance.seedColor,
           ),
           darkTheme: AppTheme.buildTheme(
             brightness: Brightness.dark,
-            dynamicScheme: darkDynamic,
+            dynamicScheme: effectiveDarkDynamic,
+            seedColor: appearance.seedColor,
+            amoledBlack: appearance.useAmoledBlack,
           ),
           builder: (BuildContext context, Widget? child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;

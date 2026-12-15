@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:googleapis/calendar/v3.dart' as calendar;
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/appearance_controller.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/appointments/data/google_calendar_datasource.dart';
@@ -28,6 +29,7 @@ enum SettingsSection {
   schedule,
   nonWorkingDays,
   integrations,
+  personalization,
   updates,
 }
 
@@ -67,6 +69,7 @@ class SettingsScreen extends ConsumerWidget {
         );
     final updateState = ref.watch(appUpdateControllerProvider);
     final availableUpdate = updateState.availableUpdate;
+    final appearance = ref.watch(appearanceControllerProvider);
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
@@ -198,6 +201,17 @@ class SettingsScreen extends ConsumerWidget {
               _SettingsGroupHeading(label: l10n.settingsGroupApp),
               ExpressiveGroupedSection(
                 children: [
+                  _SettingsHubTile(
+                    icon: Icons.palette_outlined,
+                    iconBackground: colorScheme.primaryContainer,
+                    iconColor: colorScheme.onPrimaryContainer,
+                    title: l10n.personalizationSectionTitle,
+                    subtitle: l10n.personalizationSummary(appearance),
+                    onTap: () => SettingsSectionDetailScreen.push(
+                      context,
+                      SettingsSection.personalization,
+                    ),
+                  ),
                   _SettingsHubTile(
                     icon: Icons.system_update_outlined,
                     iconBackground: availableUpdate != null
@@ -389,6 +403,7 @@ class _SettingsSectionDetailScreenState
       SettingsSection.schedule => l10n.schedulesSectionTitle,
       SettingsSection.nonWorkingDays => l10n.nonWorkingSectionTitle,
       SettingsSection.integrations => l10n.settingsIntegrationsTileTitle,
+      SettingsSection.personalization => l10n.personalizationSectionTitle,
       SettingsSection.updates => l10n.appUpdatesSectionTitle,
     };
   }
@@ -401,6 +416,7 @@ class _SettingsSectionDetailScreenState
       SettingsSection.schedule => const ScheduleCustomizationCard(),
       SettingsSection.nonWorkingDays =>
         const NonWorkingPeriodsCustomizationCard(),
+      SettingsSection.personalization => const AppearanceCustomizationCard(),
       SettingsSection.updates => const AppUpdatesCustomizationCard(),
       SettingsSection.integrations => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

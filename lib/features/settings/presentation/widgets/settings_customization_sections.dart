@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
+import 'package:nudge/core/theme/appearance_controller.dart';
+import 'package:nudge/core/theme/appearance_preferences.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
@@ -1881,6 +1885,353 @@ class AppUpdatesCustomizationCard extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Shared customization card for theme mode, system Material You colors, accent
+/// color presets, and pitch-black AMOLED surfaces.
+class AppearanceCustomizationCard extends ConsumerWidget {
+  const AppearanceCustomizationCard({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final prefs = ref.watch(appearanceControllerProvider);
+    final controller = ref.read(appearanceControllerProvider.notifier);
+
+    return SettingsSectionCard(
+      icon: Icons.palette_outlined,
+      title: l10n.personalizationSectionTitle,
+      subtitle: l10n.personalizationSectionSubtitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!compact) ...[
+            _AppearanceLivePreview(prefs: prefs, isDark: isDark),
+            const SizedBox(height: 16),
+          ],
+          Text(
+            l10n.themeModeLabel,
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: math.max(0, constraints.maxWidth),
+                  ),
+                  child: SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
+                    segments: <ButtonSegment<ThemeMode>>[
+                      ButtonSegment<ThemeMode>(
+                        value: ThemeMode.system,
+                        label: Text(l10n.themeModeSystem),
+                      ),
+                      ButtonSegment<ThemeMode>(
+                        value: ThemeMode.light,
+                        label: Text(l10n.themeModeLight),
+                      ),
+                      ButtonSegment<ThemeMode>(
+                        value: ThemeMode.dark,
+                        label: Text(l10n.themeModeDark),
+                      ),
+                    ],
+                    selected: <ThemeMode>{prefs.themeMode},
+                    onSelectionChanged: (Set<ThemeMode> selection) {
+                      if (selection.isEmpty) {
+                        return;
+                      }
+                      HapticFeedback.lightImpact();
+                      controller.setThemeMode(selection.first);
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+          ExpressiveGroupedSection(
+            itemColor: colorScheme.surfaceContainerHighest.withValues(
+              alpha: isDark ? 0.55 : 0.45,
+            ),
+            children: [
+              SwitchListTile(
+                secondary: Icon(
+                  Icons.auto_awesome_rounded,
+                  color: prefs.useDynamicColor
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                ),
+                title: Text(
+                  l10n.dynamicColorTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(l10n.dynamicColorSubtitle),
+                value: prefs.useDynamicColor,
+                onChanged: (bool value) {
+                  HapticFeedback.lightImpact();
+                  controller.setUseDynamicColor(value);
+                },
+              ),
+              SwitchListTile(
+                secondary: Icon(
+                  Icons.contrast_rounded,
+                  color: prefs.useAmoledBlack
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                ),
+                title: Text(
+                  l10n.amoledBlackTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  prefs.useAmoledBlack && prefs.themeMode == ThemeMode.light
+                      ? l10n.amoledBlackLightModeNote
+                      : l10n.amoledBlackSubtitle,
+                ),
+                value: prefs.useAmoledBlack,
+                onChanged: (bool value) {
+                  HapticFeedback.lightImpact();
+                  controller.setUseAmoledBlack(value);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            l10n.accentColorPaletteLabel,
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            prefs.useDynamicColor
+                ? l10n.accentColorDynamicHint
+                : l10n.accentColorCustomHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final preset in AppearancePreferences.colorPresets)
+                _ThemeColorSwatch(
+                  preset: preset,
+                  label: preset.labelFor(isEnglish: l10n.isEnglish),
+                  isSelected:
+                      !prefs.useDynamicColor &&
+                      prefs.seedColorValue == preset.colorValue,
+                  dimmed: prefs.useDynamicColor,
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    controller.selectSeedColor(preset.colorValue);
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AppearanceLivePreview extends StatelessWidget {
+  const _AppearanceLivePreview({required this.prefs, required this.isDark});
+
+  final AppearancePreferences prefs;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.canvasColor(colorScheme),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.personalizationPreviewTitle,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (isDark && prefs.useAmoledBlack)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: PixelShapes.pillBorderRadius,
+                  ),
+                  child: Text(
+                    l10n.amoledActiveBadge,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.cardSurfaceColor(colorScheme),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: PixelShapes.pillBorderRadius,
+                  ),
+                  child: Text(
+                    '10:00',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l10n.personalizationPreviewSampleAppointment,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
+                  child: const Icon(Icons.check_rounded, size: 16),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeColorSwatch extends StatelessWidget {
+  const _ThemeColorSwatch({
+    required this.preset,
+    required this.label,
+    required this.isSelected,
+    required this.dimmed,
+    required this.onTap,
+  });
+
+  final AppThemeColorPreset preset;
+  final String label;
+  final bool isSelected;
+  final bool dimmed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final swatchBrightness = ThemeData.estimateBrightnessForColor(preset.color);
+    final checkColor = swatchBrightness == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: AnimatedContainer(
+              duration: ExpressiveMotion.duration(
+                context,
+                ExpressiveMotion.fastDuration,
+              ),
+              width: 48,
+              height: 48,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSelected
+                      ? colorScheme.primary
+                      : colorScheme.outlineVariant.withValues(alpha: 0.45),
+                  width: isSelected ? 2.5 : 1,
+                ),
+              ),
+              child: Opacity(
+                opacity: dimmed ? 0.8 : 1.0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: preset.color,
+                  ),
+                  child: isSelected
+                      ? Icon(Icons.check_rounded, size: 20, color: checkColor)
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

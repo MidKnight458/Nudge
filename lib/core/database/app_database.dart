@@ -113,6 +113,14 @@ class SyncMetadata extends Table {
       boolean().withDefault(const Constant(false))();
   BoolColumn get autoDownloadUpdates =>
       boolean().withDefault(const Constant(false))();
+  TextColumn get themeMode => text().withDefault(const Constant('system'))();
+  BoolColumn get useDynamicColor =>
+      boolean().withDefault(const Constant(true))();
+  IntColumn get themeSeedColor => integer().withDefault(
+    const Constant(AppConstants.fallbackSeedColorValue),
+  )();
+  BoolColumn get useAmoledBlack =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -145,7 +153,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -261,6 +269,29 @@ class AppDatabase extends _$AppDatabase {
         await _addColumnIfMissing('appointments', 'created_at', 'INTEGER');
         await customStatement(
           'UPDATE appointments SET created_at = last_modified WHERE created_at IS NULL',
+        );
+      }
+
+      if (from < 9) {
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'theme_mode',
+          "TEXT NOT NULL DEFAULT 'system'",
+        );
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'use_dynamic_color',
+          'INTEGER NOT NULL DEFAULT 1',
+        );
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'theme_seed_color',
+          'INTEGER NOT NULL DEFAULT ${AppConstants.fallbackSeedColorValue}',
+        );
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'use_amoled_black',
+          'INTEGER NOT NULL DEFAULT 0',
         );
       }
     },

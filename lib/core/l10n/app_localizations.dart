@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/constants/app_constants.dart';
+import 'package:nudge/core/theme/appearance_preferences.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
@@ -1103,6 +1104,11 @@ class AppLocalizations {
   String get onboardingFeatureSyncBody => isEnglish
       ? 'Syncs with Cloud Firestore, Google Calendar ("Nudge"), Contacts, and organized Google Drive folders.'
       : 'Sincroniza con Firestore, Google Calendar ("Nudge"), Contactos y carpetas organizadas en Google Drive.';
+  String get onboardingFeatureThemeTitle =>
+      isEnglish ? 'Themes & AMOLED pitch black' : 'Temas y negro puro AMOLED';
+  String get onboardingFeatureThemeBody => isEnglish
+      ? 'Follow system colors, pick a custom palette, or enable true pitch-black dark mode.'
+      : 'Sigue los colores del sistema, elige tu color favorito o activa el modo oscuro negro puro.';
   String get onboardingAccountTitle =>
       isEnglish ? 'Connect your Google account' : 'Conecta tu cuenta de Google';
   String get onboardingAccountSubtitle => isEnglish
@@ -1502,6 +1508,59 @@ class AppLocalizations {
   String get reminderDisabledNoPhoneHint => isEnglish
       ? 'Reminders disabled — tap to add phone'
       : 'Recordatorio deshabilitado — toca para agregar teléfono';
+
+  // Personalization, theme & AMOLED pitch black
+  String get personalizationSectionTitle =>
+      isEnglish ? 'Personalization' : 'Personalización';
+  String get personalizationSectionSubtitle => isEnglish
+      ? 'Choose theme mode, system colors, accent palette, and AMOLED pitch black.'
+      : 'Elige el tema, colores del sistema, paleta de color y modo negro puro AMOLED.';
+  String get themeModeLabel => isEnglish ? 'Theme' : 'Tema';
+  String get themeModeSystem => isEnglish ? 'System' : 'Sistema';
+  String get themeModeLight => isEnglish ? 'Light' : 'Claro';
+  String get themeModeDark => isEnglish ? 'Dark' : 'Oscuro';
+  String get dynamicColorTitle =>
+      isEnglish ? 'Follow system colors' : 'Seguir colores del sistema';
+  String get dynamicColorSubtitle => isEnglish
+      ? 'Use Material You wallpaper colors when supported (Android 12+).'
+      : 'Adapta los colores al fondo de pantalla con Material You (Android 12+).';
+  String get accentColorPaletteLabel =>
+      isEnglish ? 'Theme color' : 'Color del tema';
+  String get accentColorDynamicHint => isEnglish
+      ? 'System colors are active. Tap any color below to switch to a fixed theme.'
+      : 'Los colores del sistema están activos. Toca cualquier color para usar un tema fijo.';
+  String get accentColorCustomHint => isEnglish
+      ? 'Active accent color for buttons, badges, and highlights.'
+      : 'Color activo para botones, insignias y acentos en la app.';
+  String get amoledBlackTitle =>
+      isEnglish ? 'Pitch black (AMOLED)' : 'Negro puro (AMOLED)';
+  String get amoledBlackSubtitle => isEnglish
+      ? 'Use true black (#000000) instead of dark gray when dark mode is active.'
+      : 'Usa negro absoluto (#000000) en lugar de gris cuando el modo oscuro esté activo.';
+  String get amoledBlackLightModeNote => isEnglish
+      ? 'Enabled — applies automatically whenever dark mode turns on.'
+      : 'Activado — se aplicará automáticamente cuando se active el modo oscuro.';
+  String get personalizationPreviewTitle =>
+      isEnglish ? 'Live preview' : 'Vista previa';
+  String get personalizationPreviewSampleAppointment =>
+      isEnglish ? 'Sample appointment' : 'Cita de ejemplo';
+  String get amoledActiveBadge => 'AMOLED';
+  String get systemColorsShortLabel =>
+      isEnglish ? 'System colors' : 'Colores del sistema';
+
+  String personalizationSummary(AppearancePreferences prefs) {
+    final modeLabel = switch (prefs.themeMode) {
+      ThemeMode.system => themeModeSystem,
+      ThemeMode.light => themeModeLight,
+      ThemeMode.dark => themeModeDark,
+    };
+    final colorLabel = prefs.useDynamicColor
+        ? systemColorsShortLabel
+        : AppearancePreferences.presetForColor(prefs.seedColorValue)
+              .labelFor(isEnglish: isEnglish);
+    final amoledSuffix = prefs.useAmoledBlack ? ' · $amoledActiveBadge' : '';
+    return '$modeLabel · $colorLabel$amoledSuffix';
+  }
 
   static String _capitalize(String value) {
     if (value.isEmpty) {
