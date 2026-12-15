@@ -702,6 +702,17 @@ class $AppointmentsTable extends Appointments
     requiredDuringInsert: false,
     defaultValue: const Constant(AppConstants.syncStatusSynced),
   );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _lastModifiedMeta = const VerificationMeta(
     'lastModified',
   );
@@ -726,6 +737,7 @@ class $AppointmentsTable extends Appointments
     endTime,
     reminderSent,
     syncStatus,
+    createdAt,
     lastModified,
   ];
   @override
@@ -819,6 +831,12 @@ class $AppointmentsTable extends Appointments
         syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
       );
     }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
     if (data.containsKey('last_modified')) {
       context.handle(
         _lastModifiedMeta,
@@ -883,6 +901,10 @@ class $AppointmentsTable extends Appointments
         DriftSqlType.string,
         data['${effectivePrefix}sync_status'],
       )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      ),
       lastModified: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_modified'],
@@ -908,6 +930,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
   final DateTime endTime;
   final bool reminderSent;
   final String syncStatus;
+  final DateTime? createdAt;
   final DateTime lastModified;
   const Appointment({
     required this.id,
@@ -921,6 +944,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     required this.endTime,
     required this.reminderSent,
     required this.syncStatus,
+    this.createdAt,
     required this.lastModified,
   });
   @override
@@ -943,6 +967,9 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     map['end_time'] = Variable<DateTime>(endTime);
     map['reminder_sent'] = Variable<bool>(reminderSent);
     map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<DateTime>(createdAt);
+    }
     map['last_modified'] = Variable<DateTime>(lastModified);
     return map;
   }
@@ -966,6 +993,9 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       endTime: Value(endTime),
       reminderSent: Value(reminderSent),
       syncStatus: Value(syncStatus),
+      createdAt: createdAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdAt),
       lastModified: Value(lastModified),
     );
   }
@@ -989,6 +1019,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       endTime: serializer.fromJson<DateTime>(json['endTime']),
       reminderSent: serializer.fromJson<bool>(json['reminderSent']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      createdAt: serializer.fromJson<DateTime?>(json['createdAt']),
       lastModified: serializer.fromJson<DateTime>(json['lastModified']),
     );
   }
@@ -1009,6 +1040,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       'endTime': serializer.toJson<DateTime>(endTime),
       'reminderSent': serializer.toJson<bool>(reminderSent),
       'syncStatus': serializer.toJson<String>(syncStatus),
+      'createdAt': serializer.toJson<DateTime?>(createdAt),
       'lastModified': serializer.toJson<DateTime>(lastModified),
     };
   }
@@ -1025,6 +1057,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     DateTime? endTime,
     bool? reminderSent,
     String? syncStatus,
+    Value<DateTime?> createdAt = const Value.absent(),
     DateTime? lastModified,
   }) => Appointment(
     id: id ?? this.id,
@@ -1040,6 +1073,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     endTime: endTime ?? this.endTime,
     reminderSent: reminderSent ?? this.reminderSent,
     syncStatus: syncStatus ?? this.syncStatus,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
     lastModified: lastModified ?? this.lastModified,
   );
   Appointment copyWithCompanion(AppointmentsCompanion data) {
@@ -1061,6 +1095,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
           : this.syncStatus,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       lastModified: data.lastModified.present
           ? data.lastModified.value
           : this.lastModified,
@@ -1081,6 +1116,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
           ..write('endTime: $endTime, ')
           ..write('reminderSent: $reminderSent, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('createdAt: $createdAt, ')
           ..write('lastModified: $lastModified')
           ..write(')'))
         .toString();
@@ -1099,6 +1135,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
     endTime,
     reminderSent,
     syncStatus,
+    createdAt,
     lastModified,
   );
   @override
@@ -1116,6 +1153,7 @@ class Appointment extends DataClass implements Insertable<Appointment> {
           other.endTime == this.endTime &&
           other.reminderSent == this.reminderSent &&
           other.syncStatus == this.syncStatus &&
+          other.createdAt == this.createdAt &&
           other.lastModified == this.lastModified);
 }
 
@@ -1131,6 +1169,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
   final Value<DateTime> endTime;
   final Value<bool> reminderSent;
   final Value<String> syncStatus;
+  final Value<DateTime?> createdAt;
   final Value<DateTime> lastModified;
   const AppointmentsCompanion({
     this.id = const Value.absent(),
@@ -1144,6 +1183,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     this.endTime = const Value.absent(),
     this.reminderSent = const Value.absent(),
     this.syncStatus = const Value.absent(),
+    this.createdAt = const Value.absent(),
     this.lastModified = const Value.absent(),
   });
   AppointmentsCompanion.insert({
@@ -1158,6 +1198,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     required DateTime endTime,
     this.reminderSent = const Value.absent(),
     this.syncStatus = const Value.absent(),
+    this.createdAt = const Value.absent(),
     required DateTime lastModified,
   }) : syncId = Value(syncId),
        clientId = Value(clientId),
@@ -1177,6 +1218,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     Expression<DateTime>? endTime,
     Expression<bool>? reminderSent,
     Expression<String>? syncStatus,
+    Expression<DateTime>? createdAt,
     Expression<DateTime>? lastModified,
   }) {
     return RawValuesInsertable({
@@ -1192,6 +1234,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
       if (endTime != null) 'end_time': endTime,
       if (reminderSent != null) 'reminder_sent': reminderSent,
       if (syncStatus != null) 'sync_status': syncStatus,
+      if (createdAt != null) 'created_at': createdAt,
       if (lastModified != null) 'last_modified': lastModified,
     });
   }
@@ -1208,6 +1251,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     Value<DateTime>? endTime,
     Value<bool>? reminderSent,
     Value<String>? syncStatus,
+    Value<DateTime?>? createdAt,
     Value<DateTime>? lastModified,
   }) {
     return AppointmentsCompanion(
@@ -1223,6 +1267,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
       endTime: endTime ?? this.endTime,
       reminderSent: reminderSent ?? this.reminderSent,
       syncStatus: syncStatus ?? this.syncStatus,
+      createdAt: createdAt ?? this.createdAt,
       lastModified: lastModified ?? this.lastModified,
     );
   }
@@ -1265,6 +1310,9 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
     }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
     if (lastModified.present) {
       map['last_modified'] = Variable<DateTime>(lastModified.value);
     }
@@ -1285,6 +1333,7 @@ class AppointmentsCompanion extends UpdateCompanion<Appointment> {
           ..write('endTime: $endTime, ')
           ..write('reminderSent: $reminderSent, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('createdAt: $createdAt, ')
           ..write('lastModified: $lastModified')
           ..write(')'))
         .toString();
@@ -4476,6 +4525,7 @@ typedef $$AppointmentsTableCreateCompanionBuilder =
       required DateTime endTime,
       Value<bool> reminderSent,
       Value<String> syncStatus,
+      Value<DateTime?> createdAt,
       required DateTime lastModified,
     });
 typedef $$AppointmentsTableUpdateCompanionBuilder =
@@ -4491,6 +4541,7 @@ typedef $$AppointmentsTableUpdateCompanionBuilder =
       Value<DateTime> endTime,
       Value<bool> reminderSent,
       Value<String> syncStatus,
+      Value<DateTime?> createdAt,
       Value<DateTime> lastModified,
     });
 
@@ -4572,6 +4623,11 @@ class $$AppointmentsTableFilterComposer
 
   ColumnFilters<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4663,6 +4719,11 @@ class $$AppointmentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get lastModified => $composableBuilder(
     column: $table.lastModified,
     builder: (column) => ColumnOrderings(column),
@@ -4737,6 +4798,9 @@ class $$AppointmentsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
   GeneratedColumn<DateTime> get lastModified => $composableBuilder(
     column: $table.lastModified,
     builder: (column) => column,
@@ -4805,6 +4869,7 @@ class $$AppointmentsTableTableManager
                 Value<DateTime> endTime = const Value.absent(),
                 Value<bool> reminderSent = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
                 Value<DateTime> lastModified = const Value.absent(),
               }) => AppointmentsCompanion(
                 id: id,
@@ -4818,6 +4883,7 @@ class $$AppointmentsTableTableManager
                 endTime: endTime,
                 reminderSent: reminderSent,
                 syncStatus: syncStatus,
+                createdAt: createdAt,
                 lastModified: lastModified,
               ),
           createCompanionCallback:
@@ -4833,6 +4899,7 @@ class $$AppointmentsTableTableManager
                 required DateTime endTime,
                 Value<bool> reminderSent = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
                 required DateTime lastModified,
               }) => AppointmentsCompanion.insert(
                 id: id,
@@ -4846,6 +4913,7 @@ class $$AppointmentsTableTableManager
                 endTime: endTime,
                 reminderSent: reminderSent,
                 syncStatus: syncStatus,
+                createdAt: createdAt,
                 lastModified: lastModified,
               ),
           withReferenceMapper: (p0) => p0

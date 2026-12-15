@@ -302,6 +302,7 @@ class LocalAppointmentsDatasource {
               endTime: _truncateUtcSeconds(input.endTime),
               reminderSent: const Value(false),
               syncStatus: const Value(AppConstants.syncStatusPendingCreate),
+              createdAt: Value(now),
               lastModified: now,
             ),
           );
@@ -346,6 +347,9 @@ class LocalAppointmentsDatasource {
           startTime: Value(_truncateUtcSeconds(input.startTime)),
           endTime: Value(_truncateUtcSeconds(input.endTime)),
           syncStatus: Value(nextSyncStatus),
+          createdAt: existing.createdAt == null
+              ? Value(_truncateUtcSeconds(existing.lastModified))
+              : const Value.absent(),
           lastModified: Value(now),
         ),
       );
@@ -428,6 +432,9 @@ class LocalAppointmentsDatasource {
       AppointmentsCompanion(
         reminderSent: Value(sent),
         syncStatus: Value(nextSyncStatus),
+        createdAt: row.createdAt == null
+            ? Value(_truncateUtcSeconds(row.lastModified))
+            : const Value.absent(),
         lastModified: Value(_truncateUtcSeconds(DateTime.now())),
       ),
     );
@@ -546,6 +553,9 @@ class LocalAppointmentsDatasource {
         final startUtc = _truncateUtcSeconds(doc.startTime);
         final endUtc = _truncateUtcSeconds(doc.endTime);
         final modifiedUtc = _truncateUtcSeconds(doc.lastModified);
+        final remoteCreatedUtc = doc.createdAt != null
+            ? _truncateUtcSeconds(doc.createdAt!)
+            : null;
         final remoteNotes = _nullIfEmpty(doc.notes);
         final remoteWorkerId = _nullIfEmpty(doc.workerId);
 
@@ -583,7 +593,12 @@ class LocalAppointmentsDatasource {
             remoteLastModified: modifiedUtc,
           );
 
+          final effectiveCreatedAt =
+              remoteCreatedUtc ?? current.createdAt ?? modifiedUtc;
           final cleanTitle = doc.title.trim();
+          final sameCreatedAt =
+              current.createdAt != null &&
+              _sameUnixSecond(current.createdAt!, effectiveCreatedAt);
           final sameData =
               current.syncId == doc.syncId &&
               current.googleCalendarEventId == effectiveCalendarId &&
@@ -594,7 +609,8 @@ class LocalAppointmentsDatasource {
               _sameUnixSecond(current.startTime, startUtc) &&
               _sameUnixSecond(current.endTime, endUtc) &&
               current.reminderSent == doc.reminderSent &&
-              current.syncStatus == AppConstants.syncStatusSynced;
+              current.syncStatus == AppConstants.syncStatusSynced &&
+              sameCreatedAt;
 
           if (sameData) {
             continue;
@@ -614,6 +630,7 @@ class LocalAppointmentsDatasource {
               endTime: Value(endUtc),
               reminderSent: Value(doc.reminderSent),
               syncStatus: const Value(AppConstants.syncStatusSynced),
+              createdAt: Value(effectiveCreatedAt),
               lastModified: Value(modifiedUtc),
             ),
           );
@@ -643,6 +660,7 @@ class LocalAppointmentsDatasource {
                   endTime: endUtc,
                   reminderSent: Value(doc.reminderSent),
                   syncStatus: const Value(AppConstants.syncStatusSynced),
+                  createdAt: Value(remoteCreatedUtc ?? modifiedUtc),
                   lastModified: modifiedUtc,
                 ),
               );
@@ -661,6 +679,7 @@ class LocalAppointmentsDatasource {
     required String? description,
     required DateTime startTime,
     required DateTime endTime,
+    DateTime? createdAt,
   }) async {
     return _db.transaction(() async {
       final existing =
@@ -700,6 +719,9 @@ class LocalAppointmentsDatasource {
             startTime: Value(startTime.toUtc()),
             endTime: Value(endTime.toUtc()),
             syncStatus: const Value(AppConstants.syncStatusSynced),
+            createdAt: existing.createdAt == null && createdAt != null
+                ? Value(_truncateUtcSeconds(createdAt))
+                : const Value.absent(),
             lastModified: Value(now),
           ),
         );
@@ -718,6 +740,7 @@ class LocalAppointmentsDatasource {
                 endTime: _truncateUtcSeconds(endTime),
                 reminderSent: const Value(false),
                 syncStatus: const Value(AppConstants.syncStatusSynced),
+                createdAt: Value(_truncateUtcSeconds(createdAt ?? now)),
                 lastModified: _truncateUtcSeconds(now),
               ),
             );
@@ -810,6 +833,7 @@ class LocalAppointmentsDatasource {
       endTime: appointment.endTime.toLocal(),
       reminderSent: appointment.reminderSent,
       syncStatus: AppointmentSyncStatus.fromDbValue(appointment.syncStatus),
+      createdAt: appointment.createdAt?.toLocal(),
       lastModified: appointment.lastModified.toLocal(),
     );
   }

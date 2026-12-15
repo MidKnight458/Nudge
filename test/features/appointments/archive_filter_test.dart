@@ -8,8 +8,12 @@ AppointmentEntity _appt({
   required String client,
   required String title,
   String? notes,
+  String rawPhone = '5512345678',
+  String phoneE164 = '5215512345678',
   required DateTime start,
   DateTime? end,
+  DateTime? createdAt,
+  DateTime? lastModified,
   AppointmentSyncStatus status = AppointmentSyncStatus.synced,
 }) {
   return AppointmentEntity(
@@ -17,15 +21,16 @@ AppointmentEntity _appt({
     syncId: 'sync-$id',
     clientId: id,
     clientName: client,
-    clientRawPhone: '5512345678',
-    clientPhoneE164: '5215512345678',
+    clientRawPhone: rawPhone,
+    clientPhoneE164: phoneE164,
     title: title,
     notes: notes,
     startTime: start,
     endTime: end ?? start.add(const Duration(hours: 1)),
     reminderSent: true,
     syncStatus: status,
-    lastModified: start,
+    createdAt: createdAt,
+    lastModified: lastModified ?? start,
   );
 }
 
@@ -198,6 +203,90 @@ void main() {
         searchQuery: 'gomez',
       );
       expect(accentClient.map((e) => e.id).toList(), <int>[3]);
+    });
+
+    test('filterBookedArchive includes upcoming and past active appointments sorted by most recently booked', () {
+      final bookedLogItems = <AppointmentEntity>[
+        _appt(
+          id: 1,
+          client: 'Ana López',
+          title: 'Cita pasada',
+          start: DateTime(2026, 11, 20, 10, 0),
+          createdAt: DateTime(2026, 11, 10, 9, 0),
+          lastModified: DateTime(2026, 11, 20, 11, 0),
+        ),
+        _appt(
+          id: 2,
+          client: 'Sofía Gómez',
+          title: 'Cita próxima reservada al último',
+          start: DateTime(2026, 12, 15, 16, 0),
+          createdAt: DateTime(2026, 11, 28, 18, 45),
+        ),
+        _appt(
+          id: 3,
+          client: 'Marco Díaz',
+          title: 'Registro legado sin createdAt',
+          start: DateTime(2026, 12, 5, 11, 0),
+          createdAt: null,
+          lastModified: DateTime(2026, 11, 25, 12, 30),
+        ),
+        _appt(
+          id: 4,
+          client: 'Borrada',
+          title: 'Pendiente de borrar',
+          start: DateTime(2026, 12, 18, 10, 0),
+          createdAt: DateTime(2026, 11, 29, 8, 0),
+          status: AppointmentSyncStatus.pendingDelete,
+        ),
+      ];
+
+      final allBooked = ArchiveFilter.filterBookedArchive(
+        allAppointments: bookedLogItems,
+      );
+      expect(allBooked.map((e) => e.id).toList(), <int>[2, 3, 1]);
+
+      final byPhoneDigits = ArchiveFilter.filterBookedArchive(
+        allAppointments: <AppointmentEntity>[
+          ...bookedLogItems,
+          _appt(
+            id: 5,
+            client: 'Elena Ruiz',
+            title: 'Valoración',
+            rawPhone: '461 888 9900',
+            phoneE164: '524618889900',
+            start: DateTime(2026, 12, 20, 12, 0),
+            createdAt: DateTime(2026, 11, 27, 14, 0),
+          ),
+        ],
+        searchQuery: '888 9900',
+      );
+      expect(byPhoneDigits.map((e) => e.id).toList(), <int>[5]);
+
+      final tiedA = _appt(
+        id: 10,
+        client: 'Uno',
+        title: 'Empate temprano',
+        start: DateTime(2026, 12, 1, 9, 0),
+        createdAt: DateTime(2026, 11, 20, 10, 0),
+      );
+      final tiedB = _appt(
+        id: 11,
+        client: 'Dos',
+        title: 'Empate tarde',
+        start: DateTime(2026, 12, 2, 9, 0),
+        createdAt: DateTime(2026, 11, 20, 10, 0),
+      );
+      final tiedC = _appt(
+        id: 12,
+        client: 'Tres',
+        title: 'Empate mismo horario mayor id',
+        start: DateTime(2026, 12, 2, 9, 0),
+        createdAt: DateTime(2026, 11, 20, 10, 0),
+      );
+      final sortedTies = ArchiveFilter.filterBookedArchive(
+        allAppointments: <AppointmentEntity>[tiedA, tiedB, tiedC],
+      );
+      expect(sortedTies.map((e) => e.id).toList(), <int>[12, 11, 10]);
     });
   });
 }

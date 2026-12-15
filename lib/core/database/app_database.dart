@@ -38,6 +38,7 @@ class Appointments extends Table {
   BoolColumn get reminderSent => boolean().withDefault(const Constant(false))();
   TextColumn get syncStatus =>
       text().withDefault(const Constant(AppConstants.syncStatusSynced))();
+  DateTimeColumn get createdAt => dateTime().nullable()();
   DateTimeColumn get lastModified => dateTime()();
 }
 
@@ -144,7 +145,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -253,6 +254,13 @@ class AppDatabase extends _$AppDatabase {
           'sync_metadata',
           'auto_download_updates',
           'INTEGER NOT NULL DEFAULT 0',
+        );
+      }
+
+      if (from < 8) {
+        await _addColumnIfMissing('appointments', 'created_at', 'INTEGER');
+        await customStatement(
+          'UPDATE appointments SET created_at = last_modified WHERE created_at IS NULL',
         );
       }
     },

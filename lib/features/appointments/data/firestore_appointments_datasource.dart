@@ -23,6 +23,7 @@ class CloudAppointmentDocument {
     required this.endTime,
     required this.reminderSent,
     required this.deleted,
+    this.createdAt,
     required this.lastModified,
   });
 
@@ -45,6 +46,7 @@ class CloudAppointmentDocument {
       endTime: entity.endTime.toUtc(),
       reminderSent: entity.reminderSent,
       deleted: deleted,
+      createdAt: entity.createdAt?.toUtc(),
       lastModified: entity.lastModified.toUtc(),
     );
   }
@@ -63,6 +65,7 @@ class CloudAppointmentDocument {
     final endTime =
         _parseUtcDateTime(data['endTime']) ??
         startTime.add(const Duration(hours: 1));
+    final createdAt = _parseUtcDateTime(data['createdAt']);
     final lastModified = _parseUtcDateTime(data['lastModified']) ?? epoch;
 
     return CloudAppointmentDocument(
@@ -84,6 +87,7 @@ class CloudAppointmentDocument {
       endTime: endTime,
       reminderSent: (data['reminderSent'] as bool?) ?? false,
       deleted: (data['deleted'] as bool?) ?? false,
+      createdAt: createdAt,
       lastModified: lastModified,
     );
   }
@@ -102,6 +106,7 @@ class CloudAppointmentDocument {
   final DateTime endTime;
   final bool reminderSent;
   final bool deleted;
+  final DateTime? createdAt;
   final DateTime lastModified;
 
   Map<String, dynamic> toMap() {
@@ -120,6 +125,9 @@ class CloudAppointmentDocument {
       'endTime': Timestamp.fromDate(endTime.toUtc()),
       'reminderSent': reminderSent,
       'deleted': deleted,
+      'createdAt': createdAt == null
+          ? null
+          : Timestamp.fromDate(createdAt!.toUtc()),
       'lastModified': Timestamp.fromDate(lastModified.toUtc()),
     };
   }

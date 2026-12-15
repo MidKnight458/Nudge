@@ -108,6 +108,10 @@ abstract final class DateFormatters {
     return _compactDateTimeFormatFor(loc).format(dateTime.toLocal());
   }
 
+  /// Formats short date with year and 24-hour time (`27 nov 2026, 14:30` / `Nov 27, 2026, 14:30`).
+  static String formatShortDateTime(DateTime dateTime, {String? locale}) =>
+      '${formatShortDate(dateTime, locale: locale)}, ${formatTime(dateTime, locale: locale)}';
+
   /// Formats a time range (`10:00 - 11:00`).
   static String formatTimeRange(DateTime start, DateTime end) =>
       '${formatTime(start)} - ${formatTime(end)}';

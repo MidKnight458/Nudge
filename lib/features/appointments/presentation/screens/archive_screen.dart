@@ -9,18 +9,20 @@ import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/core/utils/date_formatters.dart';
+import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/features/appointments/domain/archive_filter.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/appointments/presentation/screens/appointment_form_sheet.dart';
 import 'package:nudge/features/appointments/presentation/widgets/appointment_card.dart';
+import 'package:nudge/features/appointments/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
-/// Archive screen displaying past appointments filtered by current year,
-/// week, month, or year.
+/// Archive screen displaying past appointments and a chronological booking
+/// archive of all scheduled appointments ordered from most recently booked.
 class ArchiveScreen extends ConsumerStatefulWidget {
   const ArchiveScreen({super.key});
 
@@ -28,15 +30,36 @@ class ArchiveScreen extends ConsumerStatefulWidget {
   ConsumerState<ArchiveScreen> createState() => _ArchiveScreenState();
 }
 
-class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
+class _ArchiveScreenState extends ConsumerState<ArchiveScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
+  late final TabController _tabController;
+  ArchiveViewMode _viewMode = ArchiveViewMode.past;
   ArchivePeriodMode _mode = ArchivePeriodMode.allCurrentYear;
   DateTime _anchorDate = DateFormatters.startOfDay(DateTime.now());
   String _searchQuery = '';
   String? _selectedWorkerFilter;
 
   @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this)
+      ..addListener(_handleTabChange);
+  }
+
+  void _handleTabChange() {
+    final nextView = _tabController.index == 0
+        ? ArchiveViewMode.past
+        : ArchiveViewMode.booked;
+    if (nextView != _viewMode && mounted) {
+      setState(() => _viewMode = nextView);
+    }
+  }
+
+  @override
   void dispose() {
+    _tabController.removeListener(_handleTabChange);
+    _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -90,6 +113,23 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     }
   }
 
+  Future<void> _openAppointmentDetails(
+    BuildContext context,
+    AppointmentEntity appt,
+  ) async {
+    final toEdit = await AppointmentDetailSheet.show(
+      context,
+      appointment: appt,
+    );
+    if (toEdit != null && context.mounted) {
+      await AppointmentFormSheet.show(
+        context,
+        initialDate: DateFormatters.startOfDay(toEdit.startTime),
+        existing: toEdit,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -113,21 +153,27 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
 
     final allAppointments =
         appointmentsAsync.valueOrNull ?? const <AppointmentEntity>[];
-    final periodFiltered = ArchiveFilter.filterPast(
-      allAppointments: allAppointments,
-      mode: _mode,
-      anchorDate: _anchorDate,
-      now: now,
-      searchQuery: _searchQuery,
-    );
-    final hasUnassignedInPeriod =
+    final isBookedView = _viewMode == ArchiveViewMode.booked;
+    final preWorker = isBookedView
+        ? ArchiveFilter.filterBookedArchive(
+            allAppointments: allAppointments,
+            searchQuery: _searchQuery,
+          )
+        : ArchiveFilter.filterPast(
+            allAppointments: allAppointments,
+            mode: _mode,
+            anchorDate: _anchorDate,
+            now: now,
+            searchQuery: _searchQuery,
+          );
+    final hasUnassignedInView =
         isMultiWorker &&
-        periodFiltered.any(
+        preWorker.any(
           (AppointmentEntity a) => prefs.workerById(a.workerId) == null,
         );
     final filtered = effectiveWorkerFilter == null
-        ? periodFiltered
-        : periodFiltered
+        ? preWorker
+        : preWorker
               .where(
                 (AppointmentEntity a) =>
                     effectiveWorkerFilter ==
@@ -136,7 +182,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                     : a.workerId == effectiveWorkerFilter,
               )
               .toList(growable: false);
-    final sections = ArchiveFilter.groupAppointments(filtered, _mode);
+    final sections = isBookedView
+        ? const <ArchiveSection>[]
+        : ArchiveFilter.groupAppointments(filtered, _mode);
     final canGoForward = ArchiveFilter.canStepForward(
       mode: _mode,
       anchorDate: _anchorDate,
@@ -171,11 +219,31 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               ),
             ),
         ],
+        bottom: TabBar(
+          controller: _tabController,
+          onTap: (_) => HapticFeedback.lightImpact(),
+          tabs: [
+            Tab(
+              child: Text(
+                l10n.archivePastTab,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Tab(
+              child: Text(
+                l10n.archiveBookedTab,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: TextField(
               controller: _searchController,
               onChanged: (String value) {
@@ -215,46 +283,47 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               ),
             ),
           ),
-          LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: math.max(0, constraints.maxWidth - 32),
+          if (!isBookedView)
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: math.max(0, constraints.maxWidth - 32),
+                    ),
+                    child: SegmentedButton<ArchivePeriodMode>(
+                      showSelectedIcon: false,
+                      segments: <ButtonSegment<ArchivePeriodMode>>[
+                        ButtonSegment<ArchivePeriodMode>(
+                          value: ArchivePeriodMode.allCurrentYear,
+                          label: Text(l10n.allCurrentYearFilter(now.year)),
+                        ),
+                        ButtonSegment<ArchivePeriodMode>(
+                          value: ArchivePeriodMode.week,
+                          label: Text(l10n.weekFilter),
+                        ),
+                        ButtonSegment<ArchivePeriodMode>(
+                          value: ArchivePeriodMode.month,
+                          label: Text(l10n.monthFilter),
+                        ),
+                        ButtonSegment<ArchivePeriodMode>(
+                          value: ArchivePeriodMode.year,
+                          label: Text(l10n.yearFilter),
+                        ),
+                      ],
+                      selected: <ArchivePeriodMode>{_mode},
+                      onSelectionChanged: (Set<ArchivePeriodMode> selection) {
+                        if (selection.isNotEmpty) {
+                          _selectMode(selection.first);
+                        }
+                      },
+                    ),
                   ),
-                  child: SegmentedButton<ArchivePeriodMode>(
-                    showSelectedIcon: false,
-                    segments: <ButtonSegment<ArchivePeriodMode>>[
-                      ButtonSegment<ArchivePeriodMode>(
-                        value: ArchivePeriodMode.allCurrentYear,
-                        label: Text(l10n.allCurrentYearFilter(now.year)),
-                      ),
-                      ButtonSegment<ArchivePeriodMode>(
-                        value: ArchivePeriodMode.week,
-                        label: Text(l10n.weekFilter),
-                      ),
-                      ButtonSegment<ArchivePeriodMode>(
-                        value: ArchivePeriodMode.month,
-                        label: Text(l10n.monthFilter),
-                      ),
-                      ButtonSegment<ArchivePeriodMode>(
-                        value: ArchivePeriodMode.year,
-                        label: Text(l10n.yearFilter),
-                      ),
-                    ],
-                    selected: <ArchivePeriodMode>{_mode},
-                    onSelectionChanged: (Set<ArchivePeriodMode> selection) {
-                      if (selection.isNotEmpty) {
-                        _selectMode(selection.first);
-                      }
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           if (isMultiWorker) ...[
             const SizedBox(height: 8),
             SingleChildScrollView(
@@ -294,7 +363,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                       },
                     ),
                   ],
-                  if (hasUnassignedInPeriod ||
+                  if (hasUnassignedInView ||
                       effectiveWorkerFilter ==
                           AppConstants.unassignedWorkerFilterId) ...[
                     const SizedBox(width: 8),
@@ -319,7 +388,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               ),
             ),
           ],
-          if (_mode != ArchivePeriodMode.allCurrentYear) ...[
+          if (!isBookedView && _mode != ArchivePeriodMode.allCurrentYear) ...[
             const SizedBox(height: 10),
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -360,36 +429,45 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                   const Center(child: ExpressiveWavyCircularIndicator()),
               error: (_, __) => Center(child: Text(l10n.archiveLoadError)),
               data: (_) {
-                if (sections.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircleAvatar(
-                            radius: 30,
-                            backgroundColor: colorScheme.primaryContainer,
-                            foregroundColor: colorScheme.onPrimaryContainer,
-                            child: const Icon(Icons.history_rounded, size: 30),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            l10n.noPastAppointmentsTitle,
-                            style: theme.textTheme.titleMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            l10n.noPastAppointmentsSubtitle,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
+                if (isBookedView) {
+                  if (filtered.isEmpty) {
+                    return _ArchiveEmptyState(
+                      icon: Icons.event_note_rounded,
+                      title: l10n.noBookedAppointmentsTitle,
+                      subtitle: l10n.noBookedAppointmentsSubtitle,
+                    );
+                  }
+                  return ListView.separated(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      4,
+                      16,
+                      24 + MediaQuery.paddingOf(context).bottom,
                     ),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (BuildContext context, int index) {
+                      final appt = filtered[index];
+                      final assignedWorker = isMultiWorker
+                          ? prefs.workerById(appt.workerId)
+                          : null;
+                      return _BookedAppointmentCard(
+                        appointment: appt,
+                        worker: assignedWorker,
+                        showUnassignedBadge:
+                            isMultiWorker && assignedWorker == null,
+                        now: now,
+                        onTap: () => _openAppointmentDetails(context, appt),
+                      );
+                    },
+                  );
+                }
+
+                if (sections.isEmpty) {
+                  return _ArchiveEmptyState(
+                    icon: Icons.history_rounded,
+                    title: l10n.noPastAppointmentsTitle,
+                    subtitle: l10n.noPastAppointmentsSubtitle,
                   );
                 }
 
@@ -454,13 +532,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                                   ),
                                   showUnassignedBadge:
                                       isMultiWorker && assignedWorker == null,
-                                  onTap: () => AppointmentFormSheet.show(
-                                    context,
-                                    initialDate: DateFormatters.startOfDay(
-                                      appt.startTime,
-                                    ),
-                                    existing: appt,
-                                  ),
+                                  onTap: () =>
+                                      _openAppointmentDetails(context, appt),
                                   onWhatsAppTap: () =>
                                       _sendConfirmation(context, appt),
                                   onMissingPhoneTap: () =>
@@ -497,6 +570,355 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ArchiveEmptyState extends StatelessWidget {
+  const _ArchiveEmptyState({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 30,
+              backgroundColor: colorScheme.primaryContainer,
+              foregroundColor: colorScheme.onPrimaryContainer,
+              child: Icon(icon, size: 30),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BookedAppointmentCard extends StatelessWidget {
+  const _BookedAppointmentCard({
+    required this.appointment,
+    required this.now,
+    required this.onTap,
+    this.worker,
+    this.showUnassignedBadge = false,
+  });
+
+  final AppointmentEntity appointment;
+  final DateTime now;
+  final VoidCallback onTap;
+  final WorkerProfile? worker;
+  final bool showUnassignedBadge;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasPhone = appointment.hasValidWhatsAppPhone;
+    final isPast = appointment.endTime.toLocal().isBefore(now.toLocal());
+
+    return Material(
+      color: AppTheme.cardSurfaceColor(colorScheme),
+      borderRadius: PixelShapes.cardBorderRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: PixelShapes.cardBorderRadius,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 4,
+                height: 84,
+                decoration: BoxDecoration(
+                  color: worker != null
+                      ? Color(worker!.colorValue)
+                      : (appointment.reminderSent
+                            ? colorScheme.tertiary
+                            : colorScheme.primary),
+                  borderRadius: PixelShapes.pillBorderRadius,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isPast
+                                ? colorScheme.surfaceContainerHighest
+                                : colorScheme.primaryContainer,
+                            borderRadius: PixelShapes.pillBorderRadius,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isPast
+                                    ? Icons.history_rounded
+                                    : Icons.upcoming_rounded,
+                                size: 13,
+                                color: isPast
+                                    ? colorScheme.onSurfaceVariant
+                                    : colorScheme.onPrimaryContainer,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isPast
+                                    ? l10n.completedStatusBadge
+                                    : l10n.upcomingStatusBadge,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: isPast
+                                      ? colorScheme.onSurfaceVariant
+                                      : colorScheme.onPrimaryContainer,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (appointment.reminderSent)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.tertiaryContainer,
+                              borderRadius: PixelShapes.pillBorderRadius,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.done_all_rounded,
+                                  size: 13,
+                                  color: colorScheme.onTertiaryContainer,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  l10n.confirmedBadge,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colorScheme.onTertiaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (worker != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Color(worker!.colorValue)
+                                  .withValues(alpha: 0.16),
+                              borderRadius: PixelShapes.pillBorderRadius,
+                              border: Border.all(
+                                color: Color(worker!.colorValue)
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Color(worker!.colorValue),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  worker!.name,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (showUnassignedBadge)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHighest,
+                              borderRadius: PixelShapes.pillBorderRadius,
+                            ),
+                            child: Text(
+                              l10n.unassignedWorkerLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        if (appointment.syncStatus.isPending)
+                          Tooltip(
+                            message: l10n.pendingSyncTooltip,
+                            child: Icon(
+                              Icons.cloud_upload_outlined,
+                              size: 16,
+                              color: colorScheme.secondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      appointment.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.person_outline_rounded,
+                          size: 16,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            hasPhone
+                                ? '${appointment.clientName} · '
+                                      '${PhoneSanitizer.formatForDisplay(appointment.clientPhoneE164)}'
+                                : '${appointment.clientName} · ${l10n.noPhone}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.edit_calendar_rounded,
+                                size: 15,
+                                color: colorScheme.secondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  l10n.bookedOnLegend(
+                                    DateFormatters.formatShortDateTime(
+                                      appointment.bookedAt,
+                                    ),
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.event_rounded,
+                                size: 15,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  l10n.scheduledForLegend(
+                                    '${DateFormatters.formatShortDate(appointment.startTime)} · '
+                                    '${DateFormatters.formatTimeRange(appointment.startTime, appointment.endTime)}',
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -853,7 +853,11 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   ],
                 ],
                 const SizedBox(height: 14),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ActionChip(
                       avatar: const Icon(
@@ -871,7 +875,6 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                                   : null,
                             ),
                     ),
-                    const Spacer(),
                     if (prefs.schedule.hasConfiguredSlots)
                       FilterChip(
                         avatar: const Icon(

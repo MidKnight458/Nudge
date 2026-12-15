@@ -1972,6 +1972,168 @@ void main() {
         await dbB.close();
       }
     });
+
+    test('preserves original createdAt across local edits and Firestore round-trips', () async {
+      final created = await localA.createAppointmentOffline(
+        AppointmentInput(
+          clientName: 'Lucía Herrera',
+          clientRawPhone: '5511223344',
+          clientPhoneE164: '5215511223344',
+          title: 'Sesión inicial',
+          startTime: DateTime(2026, 12, 10, 11, 0),
+          endTime: DateTime(2026, 12, 10, 12, 0),
+        ),
+      );
+      expect(created.createdAt, isNotNull);
+      final originalCreatedAt = created.createdAt!;
+
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+
+      final edited = await localA.updateAppointmentOffline(
+        created,
+        AppointmentInput(
+          clientId: created.clientId,
+          clientSyncId: created.clientSyncId,
+          clientName: created.clientName,
+          clientRawPhone: created.clientRawPhone,
+          clientPhoneE164: created.clientPhoneE164,
+          title: 'Sesión editada',
+          startTime: DateTime(2026, 12, 12, 11, 0),
+          endTime: DateTime(2026, 12, 12, 12, 0),
+        ),
+      );
+      expect(edited.createdAt, originalCreatedAt);
+      expect(edited.lastModified.isAfter(originalCreatedAt), isTrue);
+
+      final confirmed = await localA.markReminderSent(edited.id, sent: true);
+      expect(confirmed?.createdAt, originalCreatedAt);
+
+      final cloudDoc = CloudAppointmentDocument.fromEntity(confirmed!);
+      expect(cloudDoc.createdAt, originalCreatedAt.toUtc());
+      final roundTripped = CloudAppointmentDocument.fromMap(cloudDoc.toMap());
+      expect(roundTripped.createdAt, originalCreatedAt.toUtc());
+
+      final legacyDocWithoutCreatedAt = CloudAppointmentDocument.fromMap(
+        cloudDoc.toMap()..remove('createdAt'),
+      );
+      expect(legacyDocWithoutCreatedAt.createdAt, isNull);
+
+      final syncedFromLegacyCloud = await localA.markAppointmentSynced(
+        appointmentId: confirmed.id,
+        lastModified: confirmed.lastModified,
+      );
+      expect(syncedFromLegacyCloud?.createdAt, originalCreatedAt);
+
+      await localA.applyCloudAppointments(<CloudAppointmentDocument>[
+        legacyDocWithoutCreatedAt,
+      ]);
+      final afterLegacyPull = await localA.getAppointmentById(confirmed.id);
+      expect(afterLegacyPull?.createdAt, originalCreatedAt);
+    });
+
+    test('migrates Drift v7 database to v8 adding created_at backfilled from last_modified', () async {
+      const legacyModifiedEpoch = 1795860000;
+      final v7MigratedDb = AppDatabase(
+        NativeDatabase.memory(
+          setup: (rawDb) {
+            rawDb.execute('''
+              CREATE TABLE clients (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                google_contact_id TEXT UNIQUE,
+                name TEXT NOT NULL,
+                raw_phone TEXT NOT NULL,
+                phone_e164 TEXT NOT NULL,
+                general_notes TEXT,
+                sync_status TEXT NOT NULL DEFAULT 'synced',
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE appointments (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                google_calendar_event_id TEXT UNIQUE,
+                worker_id TEXT,
+                client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                notes TEXT,
+                start_time INTEGER NOT NULL,
+                end_time INTEGER NOT NULL,
+                reminder_sent INTEGER NOT NULL DEFAULT 0,
+                sync_status TEXT NOT NULL DEFAULT 'synced',
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE sync_metadata (
+                id INTEGER NOT NULL PRIMARY KEY,
+                sync_token TEXT,
+                last_sync_timestamp INTEGER,
+                last_account_uid TEXT,
+                onboarding_completed INTEGER NOT NULL DEFAULT 0,
+                auto_download_updates INTEGER NOT NULL DEFAULT 0
+              );
+              CREATE TABLE reminder_templates (
+                id TEXT NOT NULL PRIMARY KEY,
+                name TEXT NOT NULL,
+                body TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+              );
+              CREATE TABLE client_attachments (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                local_path TEXT,
+                drive_file_id TEXT,
+                sync_status TEXT NOT NULL DEFAULT 'pending_create',
+                created_at INTEGER NOT NULL,
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE worker_attachments (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                sync_id TEXT NOT NULL UNIQUE,
+                worker_id TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                local_path TEXT,
+                drive_file_id TEXT,
+                sync_status TEXT NOT NULL DEFAULT 'pending_create',
+                created_at INTEGER NOT NULL,
+                last_modified INTEGER NOT NULL
+              );
+              CREATE TABLE app_settings (
+                id INTEGER NOT NULL PRIMARY KEY,
+                client_label_plural TEXT NOT NULL DEFAULT 'Pacientes',
+                client_label_singular TEXT NOT NULL DEFAULT 'Paciente',
+                services_json TEXT NOT NULL DEFAULT '[]',
+                schedule_json TEXT NOT NULL DEFAULT '{}',
+                non_working_periods_json TEXT NOT NULL DEFAULT '[]',
+                multi_worker_enabled INTEGER NOT NULL DEFAULT 0,
+                workers_json TEXT NOT NULL DEFAULT '[]',
+                updated_at INTEGER NOT NULL
+              );
+              INSERT INTO clients (id, sync_id, name, raw_phone, phone_e164, last_modified)
+              VALUES (1, 'client-v7', 'Cliente v7', '5511223344', '5215511223344', $legacyModifiedEpoch);
+              INSERT INTO appointments (
+                id, sync_id, client_id, title, start_time, end_time, last_modified
+              ) VALUES (
+                1, 'appt-v7', 1, 'Cita pre-v8', 1795867200, 1795870800, $legacyModifiedEpoch
+              );
+              PRAGMA user_version = 7;
+            ''');
+          },
+        ),
+      );
+
+      try {
+        final rows = await v7MigratedDb.select(v7MigratedDb.appointments).get();
+        expect(rows, hasLength(1));
+        expect(rows.single.createdAt, rows.single.lastModified);
+      } finally {
+        await v7MigratedDb.close();
+      }
+    });
   });
 }
 

@@ -336,6 +336,45 @@ class AppLocalizations {
   String get noPastAppointmentsSubtitle => isEnglish
       ? 'Completed appointments will appear here sorted from newest to oldest.'
       : 'Las citas concluidas aparecerán aquí ordenadas del más reciente al más antiguo.';
+  String get archivePastTab => isEnglish ? 'Past' : 'Pasadas';
+  String get archiveBookedTab =>
+      isEnglish ? 'Booking archive' : 'Archivo de citas';
+  String bookedOnLegend(String dateTime) =>
+      isEnglish ? 'Booked: $dateTime' : 'Agendada: $dateTime';
+  String scheduledForLegend(String dateTimeRange) =>
+      isEnglish ? 'For: $dateTimeRange' : 'Para: $dateTimeRange';
+  String get noBookedAppointmentsTitle =>
+      isEnglish ? 'No scheduled appointments found' : 'Sin citas registradas';
+  String get noBookedAppointmentsSubtitle => isEnglish
+      ? 'Every appointment you schedule will appear here from most recently booked to oldest.'
+      : 'Todas las citas que agendes aparecerán aquí de la más reciente a la más antigua.';
+  String get upcomingStatusBadge => isEnglish ? 'Upcoming' : 'Próxima';
+  String get completedStatusBadge => isEnglish ? 'Completed' : 'Concluida';
+  String get pendingConfirmationBadge =>
+      isEnglish ? 'Pending' : 'Sin confirmar';
+  String get appointmentDetailsTitle =>
+      isEnglish ? 'Appointment details' : 'Detalles de la cita';
+  String get scheduledForLabel => isEnglish ? 'Scheduled for' : 'Agendada para';
+  String get bookedOnLabel =>
+      isEnglish ? 'Booked on' : 'Fecha en que se agendó';
+  String lastEditedLegend(String dateTime) =>
+      isEnglish ? 'Last edited: $dateTime' : 'Última edición: $dateTime';
+  String get notesSectionLabel => isEnglish ? 'Notes' : 'Notas';
+  String get editAppointmentAction =>
+      isEnglish ? 'Edit appointment' : 'Editar cita';
+  String get confirmAppointmentAction =>
+      isEnglish ? 'Mark confirmed' : 'Marcar confirmada';
+  String viewClientProfileAction(String singularLower) =>
+      isEnglish ? 'View $singularLower' : 'Ver $singularLower';
+  String durationSummary(int minutes) {
+    if (minutes < 60) {
+      return '$minutes min';
+    }
+    if (minutes % 60 == 0) {
+      return '${minutes ~/ 60} h';
+    }
+    return '${minutes ~/ 60} h ${minutes % 60} min';
+  }
 
   // Contacts picker & manual entry
   String newEntityTitle(String singularLower) =>

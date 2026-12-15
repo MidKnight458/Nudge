@@ -62,6 +62,7 @@ class AppointmentEntity {
     required this.endTime,
     required this.reminderSent,
     required this.syncStatus,
+    this.createdAt,
     required this.lastModified,
   });
 
@@ -81,9 +82,14 @@ class AppointmentEntity {
   final DateTime endTime;
   final bool reminderSent;
   final AppointmentSyncStatus syncStatus;
+  final DateTime? createdAt;
   final DateTime lastModified;
 
   bool get hasValidWhatsAppPhone => clientPhoneE164.isNotEmpty;
+
+  /// Timestamp when this appointment was originally booked, falling back to
+  /// [lastModified] for legacy records created before schema v8.
+  DateTime get bookedAt => createdAt ?? lastModified;
 
   AppointmentEntity copyWith({
     int? id,
@@ -105,6 +111,7 @@ class AppointmentEntity {
     DateTime? endTime,
     bool? reminderSent,
     AppointmentSyncStatus? syncStatus,
+    DateTime? createdAt,
     DateTime? lastModified,
   }) {
     return AppointmentEntity(
@@ -127,6 +134,7 @@ class AppointmentEntity {
       endTime: endTime ?? this.endTime,
       reminderSent: reminderSent ?? this.reminderSent,
       syncStatus: syncStatus ?? this.syncStatus,
+      createdAt: createdAt ?? this.createdAt,
       lastModified: lastModified ?? this.lastModified,
     );
   }

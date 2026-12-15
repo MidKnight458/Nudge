@@ -204,6 +204,7 @@ class ClientsRepository {
               endTime: appt.endTime.toLocal(),
               reminderSent: appt.reminderSent,
               syncStatus: AppointmentSyncStatus.fromDbValue(appt.syncStatus),
+              createdAt: appt.createdAt?.toLocal(),
               lastModified: appt.lastModified.toLocal(),
             );
           })

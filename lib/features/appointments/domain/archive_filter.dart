@@ -2,6 +2,9 @@ import 'package:nudge/core/utils/date_formatters.dart';
 import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
 
+/// Sections available inside [ArchiveScreen].
+enum ArchiveViewMode { past, booked }
+
 /// Period filtering modes supported by [ArchiveScreen].
 enum ArchivePeriodMode { allCurrentYear, week, month, year }
 
@@ -102,6 +105,63 @@ abstract final class ArchiveFilter {
       final timeCmp = b.startTime.compareTo(a.startTime);
       if (timeCmp != 0) {
         return timeCmp;
+      }
+      return b.id.compareTo(a.id);
+    });
+    return sorted;
+  }
+
+  /// Filters all active (non-deleted) scheduled appointments (upcoming and
+  /// past) matching optional [searchQuery], ordered from most recently booked
+  /// first (`bookedAt` descending, then `startTime` descending, then `id`
+  /// descending).
+  static List<AppointmentEntity> filterBookedArchive({
+    required List<AppointmentEntity> allAppointments,
+    String searchQuery = '',
+  }) {
+    final query = TextNormalizer.normalizeForSearch(searchQuery);
+    final digitsQuery = searchQuery.replaceAll(RegExp(r'[^0-9]'), '');
+
+    final filtered = allAppointments
+        .where((AppointmentEntity appt) {
+          if (appt.syncStatus == AppointmentSyncStatus.pendingDelete) {
+            return false;
+          }
+          if (query.isEmpty && digitsQuery.isEmpty) {
+            return true;
+          }
+          final inClient =
+              query.isNotEmpty &&
+              TextNormalizer.containsNormalized(appt.clientName, query);
+          final inTitle =
+              query.isNotEmpty &&
+              TextNormalizer.containsNormalized(appt.title, query);
+          final inNotes =
+              query.isNotEmpty &&
+              appt.notes != null &&
+              TextNormalizer.containsNormalized(appt.notes!, query);
+          final inRawPhone =
+              query.isNotEmpty &&
+              TextNormalizer.containsNormalized(appt.clientRawPhone, query);
+          final inPhoneDigits =
+              digitsQuery.isNotEmpty &&
+              (appt.clientPhoneE164.contains(digitsQuery) ||
+                  appt.clientRawPhone
+                      .replaceAll(RegExp(r'[^0-9]'), '')
+                      .contains(digitsQuery));
+          return inClient || inTitle || inNotes || inRawPhone || inPhoneDigits;
+        })
+        .toList(growable: false);
+
+    final sorted = List<AppointmentEntity>.of(filtered);
+    sorted.sort((AppointmentEntity a, AppointmentEntity b) {
+      final bookedCmp = b.bookedAt.compareTo(a.bookedAt);
+      if (bookedCmp != 0) {
+        return bookedCmp;
+      }
+      final startCmp = b.startTime.compareTo(a.startTime);
+      if (startCmp != 0) {
+        return startCmp;
       }
       return b.id.compareTo(a.id);
     });
