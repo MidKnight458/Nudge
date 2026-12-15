@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -23,6 +24,8 @@ class _FakeWorkerDriveDatasource implements GoogleDriveFilesDatasource {
   final Map<String, List<DriveRemoteFile>> _filesByFolderId =
       <String, List<DriveRemoteFile>>{};
   DriveFolderDescriptor? lastUploadedFolder;
+  int uploadCalls = 0;
+  Completer<void>? pendingUploadCompleter;
   int _counter = 1;
   int _folderCounter = 1;
 
@@ -125,14 +128,30 @@ class _FakeWorkerDriveDatasource implements GoogleDriveFilesDatasource {
     required String fileName,
     required String mimeType,
     DriveFolderDescriptor? folder,
+    String? attachmentSyncId,
     bool requestScopeIfNeeded = false,
   }) async {
+    uploadCalls++;
     lastUploadedFolder = folder;
-    final id = 'w_drive_${_counter++}';
-    final bytes = await file.readAsBytes();
-    _files[id] = bytes;
+    if (pendingUploadCompleter != null &&
+        !pendingUploadCompleter!.isCompleted) {
+      await pendingUploadCompleter!.future;
+    }
+    final cleanSyncId = attachmentSyncId?.trim();
     if (folder != null) {
       final folderId = await ensureEntityFolder(folder);
+      if (cleanSyncId != null && cleanSyncId.isNotEmpty) {
+        final existing =
+            (_filesByFolderId[folderId] ?? const <DriveRemoteFile>[])
+                .where((DriveRemoteFile f) => f.attachmentSyncId == cleanSyncId)
+                .firstOrNull;
+        if (existing != null) {
+          return existing.id;
+        }
+      }
+      final id = 'w_drive_${_counter++}';
+      final bytes = await file.readAsBytes();
+      _files[id] = bytes;
       _filesByFolderId[folderId]!.add(
         DriveRemoteFile(
           id: id,
@@ -141,11 +160,22 @@ class _FakeWorkerDriveDatasource implements GoogleDriveFilesDatasource {
           sizeBytes: bytes.length,
           createdAt: DateTime.now().toUtc(),
           modifiedAt: DateTime.now().toUtc(),
+          attachmentSyncId: cleanSyncId,
         ),
       );
+      return id;
     }
+    final id = 'w_drive_${_counter++}';
+    final bytes = await file.readAsBytes();
+    _files[id] = bytes;
     return id;
   }
+
+  @override
+  Future<bool?> fileExistsAndNotTrashed(
+    String driveFileId, {
+    bool requestScopeIfNeeded = false,
+  }) async => _files.containsKey(driveFileId.trim());
 
   @override
   Future<File> downloadFile({
@@ -429,6 +459,84 @@ void main() {
           await workerRepoA.watchAttachmentsForWorker('w_ana').first,
           isEmpty,
         );
+      } finally {
+        await dbA.close();
+        await dbB.close();
+        if (await tempDirA.exists()) await tempDirA.delete(recursive: true);
+        if (await tempDirB.exists()) await tempDirB.delete(recursive: true);
+        if (await sourceDir.exists()) await sourceDir.delete(recursive: true);
+      }
+    });
+
+    test('deduplicates concurrent worker uploads and reconciles Drive deletions across devices', () async {
+      final dbA = AppDatabase(NativeDatabase.memory());
+      final dbB = AppDatabase(NativeDatabase.memory());
+      final firestore = _FakeWorkerCloudFirestore();
+      final drive = _FakeWorkerDriveDatasource();
+      final tempDirA = await Directory.systemTemp.createTemp('nudge_wdup_a_');
+      final tempDirB = await Directory.systemTemp.createTemp('nudge_wdup_b_');
+      final sourceDir = await Directory.systemTemp.createTemp('nudge_wdup_s_');
+
+      try {
+        final repoA = WorkerAttachmentsRepository(
+          dbA,
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_wdup',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirA,
+          workersFolderNameProvider: () async => 'Agentes',
+        );
+        final repoB = WorkerAttachmentsRepository(
+          dbB,
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_wdup',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirB,
+          workersFolderNameProvider: () async => 'Agentes',
+        );
+
+        const worker = WorkerProfile(
+          id: 'w1',
+          name: 'Dr. Marcos',
+          colorId: '2',
+        );
+        final src = File('${sourceDir.path}/contrato.pdf');
+        await src.writeAsBytes(Uint8List.fromList(<int>[10, 20, 30]));
+
+        final gate = Completer<void>();
+        drive.pendingUploadCompleter = gate;
+        final addFuture = repoA.addAttachment(
+          worker: worker,
+          sourceFile: src,
+          originalFileName: 'contrato.pdf',
+          mimeType: 'application/pdf',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        final syncFuture = repoA.syncWithCloud(
+          workers: const <WorkerProfile>[worker],
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        gate.complete();
+        drive.pendingUploadCompleter = null;
+
+        final added = await addFuture;
+        await syncFuture;
+        expect(added.warning, isNull);
+        expect(drive.uploadCalls, 1);
+
+        await repoB.syncWithCloud(workers: const <WorkerProfile>[worker]);
+        expect(await repoB.watchAttachmentsForWorker('w1').first, hasLength(1));
+
+        // External deletion in Drive removes the attachment on A and B.
+        await drive.deleteFile(added.attachment.driveFileId!);
+        final deletedChanges = await repoA.syncDriveForWorker(worker);
+        expect(deletedChanges, 1);
+        expect(await repoA.watchAttachmentsForWorker('w1').first, isEmpty);
+
+        await repoB.syncWithCloud(workers: const <WorkerProfile>[worker]);
+        expect(await repoB.watchAttachmentsForWorker('w1').first, isEmpty);
       } finally {
         await dbA.close();
         await dbB.close();

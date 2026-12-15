@@ -47,6 +47,14 @@ class ClientsRepository {
   final Future<bool> Function()? _onlineCheck;
   final Future<Directory> Function() _attachmentsDirProvider;
   final Future<String> Function()? _clientsFolderProvider;
+  final Set<String> _inFlightAttachmentSyncIds = <String>{};
+  Future<void> _syncQueue = Future<void>.value();
+
+  Future<T> _enqueueSync<T>(Future<T> Function() action) {
+    final next = _syncQueue.then((_) => action());
+    _syncQueue = next.then((_) {}, onError: (_) {});
+    return next;
+  }
 
   Future<String> _resolveClientsFolderName() async {
     final custom = await _clientsFolderProvider?.call();
@@ -730,72 +738,87 @@ class ClientsRepository {
     final sizeBytes = await copiedFile.length();
     final now = _truncateUtcSeconds(DateTime.now());
 
-    final insertedId = await _db
-        .into(_db.clientAttachments)
-        .insert(
-          ClientAttachmentsCompanion.insert(
-            syncId: syncId,
-            clientId: client.id,
-            fileName: safeName,
-            mimeType: mimeType,
-            sizeBytes: Value(sizeBytes),
-            localPath: Value(copiedFile.path),
-            syncStatus: const Value(AppConstants.syncStatusPendingCreate),
-            createdAt: now,
-            lastModified: now,
-          ),
-        );
-
+    _inFlightAttachmentSyncIds.add(syncId);
+    late final int insertedId;
     String? warning;
-    final uid = _userIdProvider?.call();
-    final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
+    try {
+      insertedId = await _db
+          .into(_db.clientAttachments)
+          .insert(
+            ClientAttachmentsCompanion.insert(
+              syncId: syncId,
+              clientId: client.id,
+              fileName: safeName,
+              mimeType: mimeType,
+              sizeBytes: Value(sizeBytes),
+              localPath: Value(copiedFile.path),
+              syncStatus: const Value(AppConstants.syncStatusPendingCreate),
+              createdAt: now,
+              lastModified: now,
+            ),
+          );
 
-    if (uid != null && uid.isNotEmpty && online) {
-      try {
-        // Ensure parent client exists in Firestore first.
-        final clientRow = await (_db.select(
-          _db.clients,
-        )..where((c) => c.id.equals(client.id))).getSingle();
-        await _pushClientRowToCloud(clientRow);
+      final uid = _userIdProvider?.call();
+      final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
 
-        final driveFileId = await _drive.uploadFile(
-          file: copiedFile,
-          fileName: safeName,
-          mimeType: mimeType,
-          folder: await _descriptorForClient(
-            syncId: client.syncId,
-            name: client.name,
-          ),
-          requestScopeIfNeeded: true,
-        );
-        await _firestore.upsertClientAttachment(
-          uid,
-          CloudAttachmentDocument(
-            syncId: syncId,
-            clientSyncId: client.syncId,
+      if (uid != null && uid.isNotEmpty && online) {
+        try {
+          // Ensure parent client exists in Firestore first.
+          final clientRow = await (_db.select(
+            _db.clients,
+          )..where((c) => c.id.equals(client.id))).getSingle();
+          await _pushClientRowToCloud(clientRow);
+
+          final driveFileId = await _drive.uploadFile(
+            file: copiedFile,
             fileName: safeName,
             mimeType: mimeType,
-            sizeBytes: sizeBytes,
-            driveFileId: driveFileId,
-            deleted: false,
-            createdAt: now,
-            lastModified: now,
-          ),
-        );
-        await (_db.update(
-          _db.clientAttachments,
-        )..where((a) => a.id.equals(insertedId))).write(
-          ClientAttachmentsCompanion(
-            driveFileId: Value(driveFileId),
-            syncStatus: const Value(AppConstants.syncStatusSynced),
-            lastModified: Value(now),
-          ),
-        );
-      } on DriveSyncUnavailableException catch (error) {
-        warning = error.message;
-      } catch (_) {
-        warning = AppLocalizations.current.attachmentSavedLocallyPendingSync;
+            folder: await _descriptorForClient(
+              syncId: client.syncId,
+              name: client.name,
+            ),
+            attachmentSyncId: syncId,
+            requestScopeIfNeeded: true,
+          );
+          await (_db.update(
+            _db.clientAttachments,
+          )..where((a) => a.id.equals(insertedId))).write(
+            ClientAttachmentsCompanion(
+              driveFileId: Value(driveFileId),
+              lastModified: Value(now),
+            ),
+          );
+          await _firestore.upsertClientAttachment(
+            uid,
+            CloudAttachmentDocument(
+              syncId: syncId,
+              clientSyncId: client.syncId,
+              fileName: safeName,
+              mimeType: mimeType,
+              sizeBytes: sizeBytes,
+              driveFileId: driveFileId,
+              deleted: false,
+              createdAt: now,
+              lastModified: now,
+            ),
+          );
+          await (_db.update(
+            _db.clientAttachments,
+          )..where((a) => a.id.equals(insertedId))).write(
+            ClientAttachmentsCompanion(
+              driveFileId: Value(driveFileId),
+              syncStatus: const Value(AppConstants.syncStatusSynced),
+              lastModified: Value(now),
+            ),
+          );
+        } on DriveSyncUnavailableException catch (error) {
+          warning = error.message;
+        } catch (_) {
+          warning = AppLocalizations.current.attachmentSavedLocallyPendingSync;
+        }
       }
+    } finally {
+      _inFlightAttachmentSyncIds.remove(syncId);
     }
 
     final entity = await _getAttachmentEntityById(insertedId);
@@ -840,17 +863,46 @@ class ClientsRepository {
       throw ArgumentError(AppLocalizations.current.invalidDestinationPathError);
     }
 
-    final downloaded = await _drive.downloadFile(
-      driveFileId: driveId,
-      destination: File(destinationPath),
-      mimeType: attachment.mimeType,
-      requestScopeIfNeeded: true,
-    );
+    try {
+      final downloaded = await _drive.downloadFile(
+        driveFileId: driveId,
+        destination: File(destinationPath),
+        mimeType: attachment.mimeType,
+        requestScopeIfNeeded: true,
+      );
 
-    await (_db.update(_db.clientAttachments)
-          ..where((a) => a.id.equals(attachment.id)))
-        .write(ClientAttachmentsCompanion(localPath: Value(downloaded.path)));
-    return downloaded;
+      await (_db.update(_db.clientAttachments)
+            ..where((a) => a.id.equals(attachment.id)))
+          .write(ClientAttachmentsCompanion(localPath: Value(downloaded.path)));
+      return downloaded;
+    } on DriveSyncUnavailableException {
+      final exists = await _drive.fileExistsAndNotTrashed(
+        driveId,
+        requestScopeIfNeeded: false,
+      );
+      if (exists == false) {
+        final uid = _userIdProvider?.call();
+        final now = _truncateUtcSeconds(DateTime.now());
+        await _deleteLocalFileSafely(attachment.localPath);
+        await (_db.delete(
+          _db.clientAttachments,
+        )..where((a) => a.id.equals(attachment.id))).go();
+        if (uid != null && uid.isNotEmpty) {
+          try {
+            await _firestore.markClientAttachmentDeleted(
+              uid,
+              syncId: attachment.syncId,
+              deletedAt: now,
+              driveFileId: driveId,
+            );
+          } catch (_) {}
+        }
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveFileNotFound404,
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<void> deleteAttachment(ClientAttachmentEntity attachment) async {
@@ -1153,55 +1205,64 @@ class ClientsRepository {
   Future<int> syncDriveForClient(
     ClientEntity client, {
     bool requestScopeIfNeeded = true,
-  }) async {
-    final uid = _userIdProvider?.call();
-    final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
-    if (!online) {
-      throw const SocketException('Offline');
-    }
-
-    final descriptor = await _descriptorForClient(
-      syncId: client.syncId,
-      name: client.name,
-    );
-    final folderId = await _drive.ensureEntityFolder(
-      descriptor,
-      requestScopeIfNeeded: requestScopeIfNeeded,
-    );
-    final tombstonedDriveIds = <String>{};
-    if (uid != null && uid.isNotEmpty) {
-      final cloudDocs = await _firestore.fetchClientAttachments(uid);
-      if (_userIdProvider?.call() != uid) {
-        return 0;
+  }) {
+    return _enqueueSync(() async {
+      final uid = _userIdProvider?.call();
+      final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
+      if (!online) {
+        throw const SocketException('Offline');
       }
-      for (final doc in cloudDocs) {
-        if (doc.deleted &&
-            doc.driveFileId != null &&
-            doc.driveFileId!.isNotEmpty) {
-          tombstonedDriveIds.add(doc.driveFileId!);
+
+      final descriptor = await _descriptorForClient(
+        syncId: client.syncId,
+        name: client.name,
+      );
+      final folderId = await _drive.ensureEntityFolder(
+        descriptor,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+      final tombstonedDriveIds = <String>{};
+      if (uid != null && uid.isNotEmpty) {
+        final cloudDocs = await _firestore.fetchClientAttachments(uid);
+        if (_userIdProvider?.call() != uid) {
+          return 0;
+        }
+        for (final doc in cloudDocs) {
+          if (doc.deleted &&
+              doc.driveFileId != null &&
+              doc.driveFileId!.isNotEmpty) {
+            tombstonedDriveIds.add(doc.driveFileId!);
+          }
         }
       }
-    }
 
-    final clientRow = await (_db.select(
-      _db.clients,
-    )..where((c) => c.id.equals(client.id))).getSingleOrNull();
-    if (clientRow == null) {
-      return 0;
-    }
+      final clientRow = await (_db.select(
+        _db.clients,
+      )..where((c) => c.id.equals(client.id))).getSingleOrNull();
+      if (clientRow == null) {
+        return 0;
+      }
 
-    return _syncFilesInClientFolder(
-      uid: uid,
-      client: clientRow,
-      folderId: folderId,
-      tombstonedDriveIds: tombstonedDriveIds,
-      requestScopeIfNeeded: requestScopeIfNeeded,
-    );
+      return _syncFilesInClientFolder(
+        uid: uid,
+        client: clientRow,
+        folderId: folderId,
+        tombstonedDriveIds: tombstonedDriveIds,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+    });
   }
 
   /// Synchronizes pending/migrated clients and attachment metadata with
-  /// Cloud Firestore and Google Drive, discovering manually uploaded files.
-  Future<int> syncWithCloud({bool requestScopeIfNeeded = false}) async {
+  /// Cloud Firestore and Google Drive, discovering manually uploaded files and
+  /// reconciling files deleted in Drive.
+  Future<int> syncWithCloud({bool requestScopeIfNeeded = false}) {
+    return _enqueueSync(
+      () => _syncWithCloudImpl(requestScopeIfNeeded: requestScopeIfNeeded),
+    );
+  }
+
+  Future<int> _syncWithCloudImpl({bool requestScopeIfNeeded = false}) async {
     final uid = _userIdProvider?.call();
     if (uid == null || uid.isEmpty) {
       return 0;
@@ -1288,60 +1349,84 @@ class ClientsRepository {
 
       if (att.syncStatus == AppConstants.syncStatusPendingCreate ||
           att.syncStatus == AppConstants.syncStatusPendingUpdate) {
-        final parent =
-            await (_db.select(_db.clients)
-                  ..where((c) => c.id.equals(att.clientId))
-                  ..limit(1))
-                .getSingleOrNull();
-        if (parent == null) {
+        if (_inFlightAttachmentSyncIds.contains(att.syncId)) {
           continue;
         }
+        _inFlightAttachmentSyncIds.add(att.syncId);
+        try {
+          final fresh =
+              await (_db.select(_db.clientAttachments)
+                    ..where((a) => a.id.equals(att.id))
+                    ..limit(1))
+                  .getSingleOrNull();
+          if (fresh == null ||
+              fresh.syncStatus == AppConstants.syncStatusSynced ||
+              fresh.syncStatus == AppConstants.syncStatusPendingDelete) {
+            continue;
+          }
+          final parent =
+              await (_db.select(_db.clients)
+                    ..where((c) => c.id.equals(fresh.clientId))
+                    ..limit(1))
+                  .getSingleOrNull();
+          if (parent == null) {
+            continue;
+          }
 
-        var driveFileId = att.driveFileId;
-        if ((driveFileId == null || driveFileId.isEmpty) &&
-            att.localPath != null) {
-          final file = File(att.localPath!);
-          if (await file.exists()) {
-            try {
-              driveFileId = await _drive.uploadFile(
-                file: file,
-                fileName: att.fileName,
-                mimeType: att.mimeType,
-                folder: await _descriptorForClient(
-                  syncId: parent.syncId,
-                  name: parent.name,
-                ),
-                requestScopeIfNeeded: requestScopeIfNeeded,
-              );
-            } catch (_) {
-              // Keep queued until user authorizes or connection recovers.
-              continue;
+          var driveFileId = fresh.driveFileId;
+          if ((driveFileId == null || driveFileId.isEmpty) &&
+              fresh.localPath != null) {
+            final file = File(fresh.localPath!);
+            if (await file.exists()) {
+              try {
+                driveFileId = await _drive.uploadFile(
+                  file: file,
+                  fileName: fresh.fileName,
+                  mimeType: fresh.mimeType,
+                  folder: await _descriptorForClient(
+                    syncId: parent.syncId,
+                    name: parent.name,
+                  ),
+                  attachmentSyncId: fresh.syncId,
+                  requestScopeIfNeeded: requestScopeIfNeeded,
+                );
+                await (_db.update(
+                  _db.clientAttachments,
+                )..where((a) => a.id.equals(fresh.id))).write(
+                  ClientAttachmentsCompanion(driveFileId: Value(driveFileId)),
+                );
+              } catch (_) {
+                // Keep queued until user authorizes or connection recovers.
+                continue;
+              }
             }
           }
-        }
 
-        await _firestore.upsertClientAttachment(
-          uid,
-          CloudAttachmentDocument(
-            syncId: att.syncId,
-            clientSyncId: parent.syncId,
-            fileName: att.fileName,
-            mimeType: att.mimeType,
-            sizeBytes: att.sizeBytes,
-            driveFileId: driveFileId,
-            deleted: false,
-            createdAt: att.createdAt,
-            lastModified: att.lastModified,
-          ),
-        );
-        await (_db.update(
-          _db.clientAttachments,
-        )..where((a) => a.id.equals(att.id))).write(
-          ClientAttachmentsCompanion(
-            driveFileId: Value(driveFileId),
-            syncStatus: const Value(AppConstants.syncStatusSynced),
-          ),
-        );
+          await _firestore.upsertClientAttachment(
+            uid,
+            CloudAttachmentDocument(
+              syncId: fresh.syncId,
+              clientSyncId: parent.syncId,
+              fileName: fresh.fileName,
+              mimeType: fresh.mimeType,
+              sizeBytes: fresh.sizeBytes,
+              driveFileId: driveFileId,
+              deleted: false,
+              createdAt: fresh.createdAt,
+              lastModified: fresh.lastModified,
+            ),
+          );
+          await (_db.update(
+            _db.clientAttachments,
+          )..where((a) => a.id.equals(fresh.id))).write(
+            ClientAttachmentsCompanion(
+              driveFileId: Value(driveFileId),
+              syncStatus: const Value(AppConstants.syncStatusSynced),
+            ),
+          );
+        } finally {
+          _inFlightAttachmentSyncIds.remove(att.syncId);
+        }
       }
     }
 
@@ -1395,7 +1480,7 @@ class ClientsRepository {
       categoryFolderName: await _resolveClientsFolderName(),
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
-    if (subfolders.isEmpty || _userIdProvider?.call() != uid) {
+    if (_userIdProvider?.call() != uid) {
       return 0;
     }
 
@@ -1412,6 +1497,7 @@ class ClientsRepository {
       }
     }
 
+    final visitedClientIds = <int>{};
     var changes = 0;
     for (final subfolder in subfolders) {
       if (_userIdProvider?.call() != uid) {
@@ -1434,6 +1520,7 @@ class ClientsRepository {
       if (matched == null) {
         continue;
       }
+      visitedClientIds.add(matched.id);
       changes += await _syncFilesInClientFolder(
         uid: uid,
         client: matched,
@@ -1441,6 +1528,47 @@ class ClientsRepository {
         tombstonedDriveIds: tombstonedDriveIds,
         requestScopeIfNeeded: requestScopeIfNeeded,
       );
+    }
+
+    if (_userIdProvider?.call() != uid) {
+      return changes;
+    }
+
+    final remainingAttachments = await _db.select(_db.clientAttachments).get();
+    final activeClientIds = <int>{for (final c in activeClients) c.id};
+    final now = _truncateUtcSeconds(DateTime.now());
+    for (final row in remainingAttachments) {
+      if (_userIdProvider?.call() != uid) {
+        return changes;
+      }
+      final driveId = row.driveFileId;
+      if (!activeClientIds.contains(row.clientId) ||
+          visitedClientIds.contains(row.clientId) ||
+          row.syncStatus != AppConstants.syncStatusSynced ||
+          driveId == null ||
+          driveId.isEmpty ||
+          _inFlightAttachmentSyncIds.contains(row.syncId)) {
+        continue;
+      }
+      final exists = await _drive.fileExistsAndNotTrashed(
+        driveId,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+      if (exists == false) {
+        await _deleteLocalFileSafely(row.localPath);
+        await (_db.delete(
+          _db.clientAttachments,
+        )..where((a) => a.id.equals(row.id))).go();
+        try {
+          await _firestore.markClientAttachmentDeleted(
+            uid,
+            syncId: row.syncId,
+            deletedAt: now,
+            driveFileId: driveId,
+          );
+        } catch (_) {}
+        changes++;
+      }
     }
     return changes;
   }
@@ -1456,14 +1584,13 @@ class ClientsRepository {
       folderId,
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
-    if (remoteFiles.isEmpty) {
-      return 0;
-    }
 
     final localAll = await _db.select(_db.clientAttachments).get();
     final localByDriveId = <String, ClientAttachment>{};
+    final localBySyncId = <String, ClientAttachment>{};
     final localPendingDeleteDriveIds = <String>{};
     for (final row in localAll) {
+      localBySyncId[row.syncId] = row;
       final dId = row.driveFileId;
       if (dId != null && dId.isNotEmpty) {
         localByDriveId[dId] = row;
@@ -1490,15 +1617,31 @@ class ClientsRepository {
       final modifiedUtc = _truncateUtcSeconds(
         remote.modifiedAt ?? remote.createdAt ?? DateTime.now(),
       );
-      final existing = localByDriveId[remote.id];
+      var existing = localByDriveId[remote.id];
+      final taggedSyncId = remote.attachmentSyncId?.trim();
+      if (existing == null && taggedSyncId != null && taggedSyncId.isNotEmpty) {
+        final bySync = localBySyncId[taggedSyncId];
+        if (bySync != null) {
+          if (bySync.syncStatus == AppConstants.syncStatusPendingDelete) {
+            continue;
+          }
+          if (bySync.driveFileId == null || bySync.driveFileId!.isEmpty) {
+            await (_db.update(
+              _db.clientAttachments,
+            )..where((a) => a.id.equals(bySync.id))).write(
+              ClientAttachmentsCompanion(
+                driveFileId: Value(remote.id),
+                lastModified: Value(modifiedUtc),
+              ),
+            );
+          }
+          continue;
+        }
+      }
 
       if (existing == null) {
         final syncId = 'drive-${remote.id}';
-        final alreadyBySyncId =
-            await (_db.select(_db.clientAttachments)
-                  ..where((a) => a.syncId.equals(syncId))
-                  ..limit(1))
-                .getSingleOrNull();
+        final alreadyBySyncId = localBySyncId[syncId];
         if (alreadyBySyncId != null) {
           continue;
         }
@@ -1565,6 +1708,46 @@ class ClientsRepository {
                 createdAt: existing.createdAt,
                 lastModified: modifiedUtc,
               ),
+            );
+          } catch (_) {}
+        }
+        syncedCount++;
+      }
+    }
+
+    final remoteIds = <String>{for (final r in remoteFiles) r.id};
+    final now = _truncateUtcSeconds(DateTime.now());
+    for (final row in localAll) {
+      if (uid != null && _userIdProvider?.call() != uid) {
+        return syncedCount;
+      }
+      if (row.clientId != client.id) {
+        continue;
+      }
+      final driveId = row.driveFileId;
+      if (row.syncStatus != AppConstants.syncStatusSynced ||
+          driveId == null ||
+          driveId.isEmpty ||
+          _inFlightAttachmentSyncIds.contains(row.syncId) ||
+          remoteIds.contains(driveId)) {
+        continue;
+      }
+      final exists = await _drive.fileExistsAndNotTrashed(
+        driveId,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+      if (exists == false) {
+        await _deleteLocalFileSafely(row.localPath);
+        await (_db.delete(
+          _db.clientAttachments,
+        )..where((a) => a.id.equals(row.id))).go();
+        if (uid != null && uid.isNotEmpty) {
+          try {
+            await _firestore.markClientAttachmentDeleted(
+              uid,
+              syncId: row.syncId,
+              deletedAt: now,
+              driveFileId: driveId,
             );
           } catch (_) {}
         }

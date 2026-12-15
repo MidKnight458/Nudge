@@ -44,8 +44,10 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
   final ImagePicker _imagePicker = ImagePicker();
   String? _lastSyncedNotes;
   bool _isSavingNotes = false;
+  bool _isPickingAttachment = false;
   bool _isUploadingAttachment = false;
   bool _isSyncingDrive = false;
+  int? _openingAttachmentId;
 
   @override
   void dispose() {
@@ -245,11 +247,19 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
   }
 
   Future<void> _attachImage(WorkerProfile worker, ImageSource source) async {
-    await HapticFeedback.lightImpact();
-    final picked = await _imagePicker.pickImage(
-      source: source,
-      imageQuality: 88,
-    );
+    if (_isPickingAttachment || _isUploadingAttachment) {
+      return;
+    }
+    setState(() => _isPickingAttachment = true);
+    XFile? picked;
+    try {
+      await HapticFeedback.lightImpact();
+      picked = await _imagePicker.pickImage(source: source, imageQuality: 88);
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingAttachment = false);
+      }
+    }
     if (picked == null || !mounted) {
       return;
     }
@@ -266,19 +276,30 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
   }
 
   Future<void> _attachDocument(WorkerProfile worker) async {
-    await HapticFeedback.lightImpact();
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const <String>[
-        'pdf',
-        'jpg',
-        'jpeg',
-        'png',
-        'webp',
-        'doc',
-        'docx',
-      ],
-    );
+    if (_isPickingAttachment || _isUploadingAttachment) {
+      return;
+    }
+    setState(() => _isPickingAttachment = true);
+    List<PlatformFile> files = const <PlatformFile>[];
+    try {
+      await HapticFeedback.lightImpact();
+      files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const <String>[
+          'pdf',
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+          'doc',
+          'docx',
+        ],
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingAttachment = false);
+      }
+    }
     final selected = files.firstOrNull;
     final path = selected?.path;
     if (selected == null || path == null || !mounted) {
@@ -409,7 +430,11 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
   }
 
   Future<void> _openAttachment(WorkerAttachmentEntity attachment) async {
+    if (_openingAttachmentId != null) {
+      return;
+    }
     final l10n = context.l10n;
+    setState(() => _openingAttachmentId = attachment.id);
     await HapticFeedback.lightImpact();
     try {
       final file = await ref
@@ -419,6 +444,9 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
         return;
       }
       if (attachment.isImage) {
+        if (_openingAttachmentId == attachment.id) {
+          setState(() => _openingAttachmentId = null);
+        }
         await showDialog<void>(
           context: context,
           builder: (BuildContext dialogContext) {
@@ -461,6 +489,10 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l10n.attachmentOpenError)));
+      }
+    } finally {
+      if (mounted && _openingAttachmentId == attachment.id) {
+        setState(() => _openingAttachmentId = null);
       }
     }
   }
@@ -672,7 +704,9 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                           ),
                                     ),
                                   ),
-                                  if (_isUploadingAttachment || _isSyncingDrive)
+                                  if (_isUploadingAttachment ||
+                                      _isSyncingDrive ||
+                                      _openingAttachmentId != null)
                                     const ExpressiveWavyCircularIndicator.compact(
                                       size: 18,
                                     ),
@@ -702,7 +736,9 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                 runSpacing: 8,
                                 children: [
                                   FilledButton.tonalIcon(
-                                    onPressed: _isUploadingAttachment
+                                    onPressed:
+                                        (_isPickingAttachment ||
+                                            _isUploadingAttachment)
                                         ? null
                                         : () => _attachImage(
                                             worker,
@@ -715,7 +751,9 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                     label: Text(l10n.cameraButton),
                                   ),
                                   FilledButton.tonalIcon(
-                                    onPressed: _isUploadingAttachment
+                                    onPressed:
+                                        (_isPickingAttachment ||
+                                            _isUploadingAttachment)
                                         ? null
                                         : () => _attachImage(
                                             worker,
@@ -728,7 +766,9 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                     label: Text(l10n.galleryButton),
                                   ),
                                   FilledButton.tonalIcon(
-                                    onPressed: _isUploadingAttachment
+                                    onPressed:
+                                        (_isPickingAttachment ||
+                                            _isUploadingAttachment)
                                         ? null
                                         : () => _attachDocument(worker),
                                     icon: const Icon(
@@ -790,6 +830,10 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                           else
                                             l10n.pendingDriveBadge,
                                         ];
+                                        final isOpening =
+                                            _openingAttachmentId == att.id;
+                                        final isAnyOpening =
+                                            _openingAttachmentId != null;
                                         return ListTile(
                                           contentPadding: EdgeInsets.zero,
                                           leading: CircleAvatar(
@@ -816,18 +860,50 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           subtitle: Text(
-                                            subtitleParts.join(' · '),
+                                            isOpening
+                                                ? l10n.openingAttachmentSubtitle
+                                                : subtitleParts.join(' · '),
+                                            style: isOpening
+                                                ? theme.textTheme.bodySmall
+                                                      ?.copyWith(
+                                                        color:
+                                                            colorScheme.primary,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      )
+                                                : null,
                                           ),
-                                          onTap: () => _openAttachment(att),
-                                          trailing: IconButton(
-                                            tooltip: l10n.deleteFileTooltip,
-                                            onPressed: () =>
-                                                _deleteAttachment(att),
-                                            icon: Icon(
-                                              Icons.delete_outline_rounded,
-                                              color: colorScheme.error,
-                                            ),
-                                          ),
+                                          onTap: isAnyOpening
+                                              ? null
+                                              : () => _openAttachment(att),
+                                          trailing: isOpening
+                                              ? SizedBox(
+                                                  key: ValueKey<String>(
+                                                    'attachment_opening_indicator_${att.id}',
+                                                  ),
+                                                  width: 48,
+                                                  height: 48,
+                                                  child: const Center(
+                                                    child:
+                                                        ExpressiveWavyCircularIndicator.compact(
+                                                          size: 22,
+                                                        ),
+                                                  ),
+                                                )
+                                              : IconButton(
+                                                  tooltip:
+                                                      l10n.deleteFileTooltip,
+                                                  onPressed: isAnyOpening
+                                                      ? null
+                                                      : () => _deleteAttachment(
+                                                          att,
+                                                        ),
+                                                  icon: Icon(
+                                                    Icons
+                                                        .delete_outline_rounded,
+                                                    color: colorScheme.error,
+                                                  ),
+                                                ),
                                         );
                                       })
                                       .toList(growable: false),

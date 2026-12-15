@@ -42,6 +42,14 @@ class WorkerAttachmentsRepository {
   final Future<bool> Function()? _onlineCheck;
   final Future<Directory> Function() _attachmentsDirProvider;
   final Future<String> Function()? _workersFolderProvider;
+  final Set<String> _inFlightAttachmentSyncIds = <String>{};
+  Future<void> _syncQueue = Future<void>.value();
+
+  Future<T> _enqueueSync<T>(Future<T> Function() action) {
+    final next = _syncQueue.then((_) => action());
+    _syncQueue = next.then((_) {}, onError: (_) {});
+    return next;
+  }
 
   static Future<Directory> _defaultAttachmentsDirectory() async {
     final docs = await getApplicationDocumentsDirectory();
@@ -122,63 +130,78 @@ class WorkerAttachmentsRepository {
     final sizeBytes = await copiedFile.length();
     final now = _truncateUtcSeconds(DateTime.now());
 
-    final insertedId = await _db
-        .into(_db.workerAttachments)
-        .insert(
-          WorkerAttachmentsCompanion.insert(
-            syncId: syncId,
-            workerId: worker.id,
-            fileName: safeName,
-            mimeType: mimeType,
-            sizeBytes: Value(sizeBytes),
-            localPath: Value(copiedFile.path),
-            syncStatus: const Value(AppConstants.syncStatusPendingCreate),
-            createdAt: now,
-            lastModified: now,
-          ),
-        );
-
+    _inFlightAttachmentSyncIds.add(syncId);
+    late final int insertedId;
     String? warning;
-    final uid = _userIdProvider?.call();
-    final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
+    try {
+      insertedId = await _db
+          .into(_db.workerAttachments)
+          .insert(
+            WorkerAttachmentsCompanion.insert(
+              syncId: syncId,
+              workerId: worker.id,
+              fileName: safeName,
+              mimeType: mimeType,
+              sizeBytes: Value(sizeBytes),
+              localPath: Value(copiedFile.path),
+              syncStatus: const Value(AppConstants.syncStatusPendingCreate),
+              createdAt: now,
+              lastModified: now,
+            ),
+          );
 
-    if (uid != null && uid.isNotEmpty && online) {
-      try {
-        final driveFileId = await _drive.uploadFile(
-          file: copiedFile,
-          fileName: safeName,
-          mimeType: mimeType,
-          folder: await _descriptorForWorker(worker),
-          requestScopeIfNeeded: true,
-        );
-        await _firestore.upsertWorkerAttachment(
-          uid,
-          CloudWorkerAttachmentDocument(
-            syncId: syncId,
-            workerId: worker.id,
+      final uid = _userIdProvider?.call();
+      final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
+
+      if (uid != null && uid.isNotEmpty && online) {
+        try {
+          final driveFileId = await _drive.uploadFile(
+            file: copiedFile,
             fileName: safeName,
             mimeType: mimeType,
-            sizeBytes: sizeBytes,
-            driveFileId: driveFileId,
-            deleted: false,
-            createdAt: now,
-            lastModified: now,
-          ),
-        );
-        await (_db.update(
-          _db.workerAttachments,
-        )..where((a) => a.id.equals(insertedId))).write(
-          WorkerAttachmentsCompanion(
-            driveFileId: Value(driveFileId),
-            syncStatus: const Value(AppConstants.syncStatusSynced),
-            lastModified: Value(now),
-          ),
-        );
-      } on DriveSyncUnavailableException catch (error) {
-        warning = error.message;
-      } catch (_) {
-        warning = AppLocalizations.current.attachmentSavedLocallyPendingSync;
+            folder: await _descriptorForWorker(worker),
+            attachmentSyncId: syncId,
+            requestScopeIfNeeded: true,
+          );
+          await (_db.update(
+            _db.workerAttachments,
+          )..where((a) => a.id.equals(insertedId))).write(
+            WorkerAttachmentsCompanion(
+              driveFileId: Value(driveFileId),
+              lastModified: Value(now),
+            ),
+          );
+          await _firestore.upsertWorkerAttachment(
+            uid,
+            CloudWorkerAttachmentDocument(
+              syncId: syncId,
+              workerId: worker.id,
+              fileName: safeName,
+              mimeType: mimeType,
+              sizeBytes: sizeBytes,
+              driveFileId: driveFileId,
+              deleted: false,
+              createdAt: now,
+              lastModified: now,
+            ),
+          );
+          await (_db.update(
+            _db.workerAttachments,
+          )..where((a) => a.id.equals(insertedId))).write(
+            WorkerAttachmentsCompanion(
+              driveFileId: Value(driveFileId),
+              syncStatus: const Value(AppConstants.syncStatusSynced),
+              lastModified: Value(now),
+            ),
+          );
+        } on DriveSyncUnavailableException catch (error) {
+          warning = error.message;
+        } catch (_) {
+          warning = AppLocalizations.current.attachmentSavedLocallyPendingSync;
+        }
       }
+    } finally {
+      _inFlightAttachmentSyncIds.remove(syncId);
     }
 
     final row = await (_db.select(
@@ -223,17 +246,46 @@ class WorkerAttachmentsRepository {
       throw ArgumentError(AppLocalizations.current.invalidDestinationPathError);
     }
 
-    final downloaded = await _drive.downloadFile(
-      driveFileId: driveId,
-      destination: File(destinationPath),
-      mimeType: attachment.mimeType,
-      requestScopeIfNeeded: true,
-    );
+    try {
+      final downloaded = await _drive.downloadFile(
+        driveFileId: driveId,
+        destination: File(destinationPath),
+        mimeType: attachment.mimeType,
+        requestScopeIfNeeded: true,
+      );
 
-    await (_db.update(_db.workerAttachments)
-          ..where((a) => a.id.equals(attachment.id)))
-        .write(WorkerAttachmentsCompanion(localPath: Value(downloaded.path)));
-    return downloaded;
+      await (_db.update(_db.workerAttachments)
+            ..where((a) => a.id.equals(attachment.id)))
+          .write(WorkerAttachmentsCompanion(localPath: Value(downloaded.path)));
+      return downloaded;
+    } on DriveSyncUnavailableException {
+      final exists = await _drive.fileExistsAndNotTrashed(
+        driveId,
+        requestScopeIfNeeded: false,
+      );
+      if (exists == false) {
+        final uid = _userIdProvider?.call();
+        final now = _truncateUtcSeconds(DateTime.now());
+        await _deleteLocalFileSafely(attachment.localPath);
+        await (_db.delete(
+          _db.workerAttachments,
+        )..where((a) => a.id.equals(attachment.id))).go();
+        if (uid != null && uid.isNotEmpty) {
+          try {
+            await _firestore.markWorkerAttachmentDeleted(
+              uid,
+              syncId: attachment.syncId,
+              deletedAt: now,
+              driveFileId: driveId,
+            );
+          } catch (_) {}
+        }
+        throw DriveSyncUnavailableException(
+          AppLocalizations.current.driveFileNotFound404,
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<void> deleteAttachment(WorkerAttachmentEntity attachment) async {
@@ -306,40 +358,42 @@ class WorkerAttachmentsRepository {
   Future<int> syncDriveForWorker(
     WorkerProfile worker, {
     bool requestScopeIfNeeded = true,
-  }) async {
-    final uid = _userIdProvider?.call();
-    final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
-    if (!online) {
-      throw const SocketException('Offline');
-    }
-
-    final descriptor = await _descriptorForWorker(worker);
-    final folderId = await _drive.ensureEntityFolder(
-      descriptor,
-      requestScopeIfNeeded: requestScopeIfNeeded,
-    );
-    final tombstonedDriveIds = <String>{};
-    if (uid != null && uid.isNotEmpty) {
-      final cloudDocs = await _firestore.fetchWorkerAttachments(uid);
-      if (_userIdProvider?.call() != uid) {
-        return 0;
+  }) {
+    return _enqueueSync(() async {
+      final uid = _userIdProvider?.call();
+      final online = await (_onlineCheck?.call() ?? Future<bool>.value(false));
+      if (!online) {
+        throw const SocketException('Offline');
       }
-      for (final doc in cloudDocs) {
-        if (doc.deleted &&
-            doc.driveFileId != null &&
-            doc.driveFileId!.isNotEmpty) {
-          tombstonedDriveIds.add(doc.driveFileId!);
+
+      final descriptor = await _descriptorForWorker(worker);
+      final folderId = await _drive.ensureEntityFolder(
+        descriptor,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+      final tombstonedDriveIds = <String>{};
+      if (uid != null && uid.isNotEmpty) {
+        final cloudDocs = await _firestore.fetchWorkerAttachments(uid);
+        if (_userIdProvider?.call() != uid) {
+          return 0;
+        }
+        for (final doc in cloudDocs) {
+          if (doc.deleted &&
+              doc.driveFileId != null &&
+              doc.driveFileId!.isNotEmpty) {
+            tombstonedDriveIds.add(doc.driveFileId!);
+          }
         }
       }
-    }
 
-    return _syncFilesInWorkerFolder(
-      uid: uid,
-      worker: worker,
-      folderId: folderId,
-      tombstonedDriveIds: tombstonedDriveIds,
-      requestScopeIfNeeded: requestScopeIfNeeded,
-    );
+      return _syncFilesInWorkerFolder(
+        uid: uid,
+        worker: worker,
+        folderId: folderId,
+        tombstonedDriveIds: tombstonedDriveIds,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+    });
   }
 
   Future<void> applyCloudAttachments(
@@ -439,9 +493,22 @@ class WorkerAttachmentsRepository {
     }
   }
 
-  /// Synchronizes pending worker attachments with Firestore & Drive and
-  /// discovers manually placed files inside `Nudge/<Workers>/<WorkerName>/`.
+  /// Synchronizes pending worker attachments with Firestore & Drive, discovers
+  /// manually placed files inside `Nudge/<Workers>/<WorkerName>/`, and
+  /// reconciles files deleted in Drive.
   Future<int> syncWithCloud({
+    required List<WorkerProfile> workers,
+    bool requestScopeIfNeeded = false,
+  }) {
+    return _enqueueSync(
+      () => _syncWithCloudImpl(
+        workers: workers,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      ),
+    );
+  }
+
+  Future<int> _syncWithCloudImpl({
     required List<WorkerProfile> workers,
     bool requestScopeIfNeeded = false,
   }) async {
@@ -480,49 +547,73 @@ class WorkerAttachmentsRepository {
 
       if (att.syncStatus == AppConstants.syncStatusPendingCreate ||
           att.syncStatus == AppConstants.syncStatusPendingUpdate) {
-        final worker = workerById[att.workerId];
-        var driveFileId = att.driveFileId;
-        if ((driveFileId == null || driveFileId.isEmpty) &&
-            att.localPath != null &&
-            worker != null) {
-          final file = File(att.localPath!);
-          if (await file.exists()) {
-            try {
-              driveFileId = await _drive.uploadFile(
-                file: file,
-                fileName: att.fileName,
-                mimeType: att.mimeType,
-                folder: await _descriptorForWorker(worker),
-                requestScopeIfNeeded: requestScopeIfNeeded,
-              );
-            } catch (_) {
-              continue;
+        if (_inFlightAttachmentSyncIds.contains(att.syncId)) {
+          continue;
+        }
+        _inFlightAttachmentSyncIds.add(att.syncId);
+        try {
+          final fresh =
+              await (_db.select(_db.workerAttachments)
+                    ..where((a) => a.id.equals(att.id))
+                    ..limit(1))
+                  .getSingleOrNull();
+          if (fresh == null ||
+              fresh.syncStatus == AppConstants.syncStatusSynced ||
+              fresh.syncStatus == AppConstants.syncStatusPendingDelete) {
+            continue;
+          }
+          final worker = workerById[fresh.workerId];
+          var driveFileId = fresh.driveFileId;
+          if ((driveFileId == null || driveFileId.isEmpty) &&
+              fresh.localPath != null &&
+              worker != null) {
+            final file = File(fresh.localPath!);
+            if (await file.exists()) {
+              try {
+                driveFileId = await _drive.uploadFile(
+                  file: file,
+                  fileName: fresh.fileName,
+                  mimeType: fresh.mimeType,
+                  folder: await _descriptorForWorker(worker),
+                  attachmentSyncId: fresh.syncId,
+                  requestScopeIfNeeded: requestScopeIfNeeded,
+                );
+                await (_db.update(
+                  _db.workerAttachments,
+                )..where((a) => a.id.equals(fresh.id))).write(
+                  WorkerAttachmentsCompanion(driveFileId: Value(driveFileId)),
+                );
+              } catch (_) {
+                continue;
+              }
             }
           }
-        }
 
-        await _firestore.upsertWorkerAttachment(
-          uid,
-          CloudWorkerAttachmentDocument(
-            syncId: att.syncId,
-            workerId: att.workerId,
-            fileName: att.fileName,
-            mimeType: att.mimeType,
-            sizeBytes: att.sizeBytes,
-            driveFileId: driveFileId,
-            deleted: false,
-            createdAt: att.createdAt,
-            lastModified: att.lastModified,
-          ),
-        );
-        await (_db.update(
-          _db.workerAttachments,
-        )..where((a) => a.id.equals(att.id))).write(
-          WorkerAttachmentsCompanion(
-            driveFileId: Value(driveFileId),
-            syncStatus: const Value(AppConstants.syncStatusSynced),
-          ),
-        );
+          await _firestore.upsertWorkerAttachment(
+            uid,
+            CloudWorkerAttachmentDocument(
+              syncId: fresh.syncId,
+              workerId: fresh.workerId,
+              fileName: fresh.fileName,
+              mimeType: fresh.mimeType,
+              sizeBytes: fresh.sizeBytes,
+              driveFileId: driveFileId,
+              deleted: false,
+              createdAt: fresh.createdAt,
+              lastModified: fresh.lastModified,
+            ),
+          );
+          await (_db.update(
+            _db.workerAttachments,
+          )..where((a) => a.id.equals(fresh.id))).write(
+            WorkerAttachmentsCompanion(
+              driveFileId: Value(driveFileId),
+              syncStatus: const Value(AppConstants.syncStatusSynced),
+            ),
+          );
+        } finally {
+          _inFlightAttachmentSyncIds.remove(att.syncId);
+        }
       }
     }
 
@@ -569,7 +660,7 @@ class WorkerAttachmentsRepository {
       categoryFolderName: await _resolveWorkersFolderName(),
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
-    if (subfolders.isEmpty || _userIdProvider?.call() != uid) {
+    if (_userIdProvider?.call() != uid) {
       return 0;
     }
 
@@ -586,6 +677,7 @@ class WorkerAttachmentsRepository {
       }
     }
 
+    final visitedWorkerIds = <String>{};
     var changes = 0;
     for (final subfolder in subfolders) {
       if (_userIdProvider?.call() != uid) {
@@ -608,6 +700,7 @@ class WorkerAttachmentsRepository {
       if (matched == null) {
         continue;
       }
+      visitedWorkerIds.add(matched.id);
       changes += await _syncFilesInWorkerFolder(
         uid: uid,
         worker: matched,
@@ -615,6 +708,46 @@ class WorkerAttachmentsRepository {
         tombstonedDriveIds: tombstonedDriveIds,
         requestScopeIfNeeded: requestScopeIfNeeded,
       );
+    }
+
+    if (_userIdProvider?.call() != uid) {
+      return changes;
+    }
+
+    final remainingAttachments = await _db.select(_db.workerAttachments).get();
+    final now = _truncateUtcSeconds(DateTime.now());
+    for (final row in remainingAttachments) {
+      if (_userIdProvider?.call() != uid) {
+        return changes;
+      }
+      final driveId = row.driveFileId;
+      if (!workerById.containsKey(row.workerId) ||
+          visitedWorkerIds.contains(row.workerId) ||
+          row.syncStatus != AppConstants.syncStatusSynced ||
+          driveId == null ||
+          driveId.isEmpty ||
+          _inFlightAttachmentSyncIds.contains(row.syncId)) {
+        continue;
+      }
+      final exists = await _drive.fileExistsAndNotTrashed(
+        driveId,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+      if (exists == false) {
+        await _deleteLocalFileSafely(row.localPath);
+        await (_db.delete(
+          _db.workerAttachments,
+        )..where((a) => a.id.equals(row.id))).go();
+        try {
+          await _firestore.markWorkerAttachmentDeleted(
+            uid,
+            syncId: row.syncId,
+            deletedAt: now,
+            driveFileId: driveId,
+          );
+        } catch (_) {}
+        changes++;
+      }
     }
     return changes;
   }
@@ -630,14 +763,13 @@ class WorkerAttachmentsRepository {
       folderId,
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
-    if (remoteFiles.isEmpty) {
-      return 0;
-    }
 
     final localAll = await _db.select(_db.workerAttachments).get();
     final localByDriveId = <String, WorkerAttachment>{};
+    final localBySyncId = <String, WorkerAttachment>{};
     final localPendingDeleteDriveIds = <String>{};
     for (final row in localAll) {
+      localBySyncId[row.syncId] = row;
       final dId = row.driveFileId;
       if (dId != null && dId.isNotEmpty) {
         localByDriveId[dId] = row;
@@ -665,14 +797,30 @@ class WorkerAttachmentsRepository {
         remote.modifiedAt ?? remote.createdAt ?? DateTime.now(),
       );
       final existing = localByDriveId[remote.id];
+      final taggedSyncId = remote.attachmentSyncId?.trim();
+      if (existing == null && taggedSyncId != null && taggedSyncId.isNotEmpty) {
+        final bySync = localBySyncId[taggedSyncId];
+        if (bySync != null) {
+          if (bySync.syncStatus == AppConstants.syncStatusPendingDelete) {
+            continue;
+          }
+          if (bySync.driveFileId == null || bySync.driveFileId!.isEmpty) {
+            await (_db.update(
+              _db.workerAttachments,
+            )..where((a) => a.id.equals(bySync.id))).write(
+              WorkerAttachmentsCompanion(
+                driveFileId: Value(remote.id),
+                lastModified: Value(modifiedUtc),
+              ),
+            );
+          }
+          continue;
+        }
+      }
 
       if (existing == null) {
         final syncId = 'drive-${remote.id}';
-        final alreadyBySyncId =
-            await (_db.select(_db.workerAttachments)
-                  ..where((a) => a.syncId.equals(syncId))
-                  ..limit(1))
-                .getSingleOrNull();
+        final alreadyBySyncId = localBySyncId[syncId];
         if (alreadyBySyncId != null) {
           continue;
         }
@@ -739,6 +887,46 @@ class WorkerAttachmentsRepository {
                 createdAt: existing.createdAt,
                 lastModified: modifiedUtc,
               ),
+            );
+          } catch (_) {}
+        }
+        syncedCount++;
+      }
+    }
+
+    final remoteIds = <String>{for (final r in remoteFiles) r.id};
+    final now = _truncateUtcSeconds(DateTime.now());
+    for (final row in localAll) {
+      if (uid != null && _userIdProvider?.call() != uid) {
+        return syncedCount;
+      }
+      if (row.workerId != worker.id) {
+        continue;
+      }
+      final driveId = row.driveFileId;
+      if (row.syncStatus != AppConstants.syncStatusSynced ||
+          driveId == null ||
+          driveId.isEmpty ||
+          _inFlightAttachmentSyncIds.contains(row.syncId) ||
+          remoteIds.contains(driveId)) {
+        continue;
+      }
+      final exists = await _drive.fileExistsAndNotTrashed(
+        driveId,
+        requestScopeIfNeeded: requestScopeIfNeeded,
+      );
+      if (exists == false) {
+        await _deleteLocalFileSafely(row.localPath);
+        await (_db.delete(
+          _db.workerAttachments,
+        )..where((a) => a.id.equals(row.id))).go();
+        if (uid != null && uid.isNotEmpty) {
+          try {
+            await _firestore.markWorkerAttachmentDeleted(
+              uid,
+              syncId: row.syncId,
+              deletedAt: now,
+              driveFileId: driveId,
             );
           } catch (_) {}
         }

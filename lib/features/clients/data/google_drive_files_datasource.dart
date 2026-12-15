@@ -58,6 +58,7 @@ class DriveRemoteFile {
     this.sizeBytes = 0,
     this.createdAt,
     this.modifiedAt,
+    this.attachmentSyncId,
   });
 
   final String id;
@@ -66,6 +67,7 @@ class DriveRemoteFile {
   final int sizeBytes;
   final DateTime? createdAt;
   final DateTime? modifiedAt;
+  final String? attachmentSyncId;
 }
 
 /// Manages attachments inside organized subfolders under `Nudge/` in Google
@@ -96,6 +98,15 @@ abstract interface class GoogleDriveFilesDatasource {
     required String fileName,
     required String mimeType,
     DriveFolderDescriptor? folder,
+    String? attachmentSyncId,
+    bool requestScopeIfNeeded = false,
+  });
+
+  /// Returns `true` if [driveFileId] exists and is not trashed in Google Drive,
+  /// `false` if it was deleted (404/410) or moved to trash (`trashed == true`),
+  /// or `null` if status could not be verified (no auth handle / transient error).
+  Future<bool?> fileExistsAndNotTrashed(
+    String driveFileId, {
     bool requestScopeIfNeeded = false,
   });
 
@@ -626,7 +637,9 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
     if (handle == null) {
-      return const <DriveRemoteSubfolder>[];
+      throw DriveSyncUnavailableException(
+        AppLocalizations.current.drivePermissionUnavailable,
+      );
     }
     try {
       final rootId = await _findRootFolderId(handle.api);
@@ -653,8 +666,8 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
             ),
           )
           .toList(growable: false);
-    } on drive.DetailedApiRequestError {
-      return const <DriveRemoteSubfolder>[];
+    } on drive.DetailedApiRequestError catch (error) {
+      _mapApiError(error, upload: false);
     } finally {
       handle.close();
     }
@@ -672,7 +685,9 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       requestScopeIfNeeded: requestScopeIfNeeded,
     );
     if (handle == null) {
-      return const <DriveRemoteFile>[];
+      throw DriveSyncUnavailableException(
+        AppLocalizations.current.drivePermissionUnavailable,
+      );
     }
     try {
       final escapedFolder = escapeDriveQueryValue(folderId);
@@ -686,7 +701,7 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
               "and mimeType != '$_shortcutMimeType' "
               'and trashed = false',
           spaces: 'drive',
-          $fields: 'nextPageToken, files(id, name, mimeType, size, createdTime, modifiedTime)',
+          $fields: 'nextPageToken, files(id, name, mimeType, size, createdTime, modifiedTime, appProperties)',
           pageSize: 200,
           pageToken: pageToken,
         );
@@ -706,14 +721,16 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
               sizeBytes: int.tryParse(f.size ?? '') ?? 0,
               createdAt: f.createdTime,
               modifiedAt: f.modifiedTime,
+              attachmentSyncId: f.appProperties?['nudgeAttachmentSyncId']
+                  ?.trim(),
             ),
           );
         }
         pageToken = page.nextPageToken;
       } while (pageToken != null && pageToken.isNotEmpty);
       return List<DriveRemoteFile>.unmodifiable(files);
-    } on drive.DetailedApiRequestError {
-      return const <DriveRemoteFile>[];
+    } on drive.DetailedApiRequestError catch (error) {
+      _mapApiError(error, upload: false);
     } finally {
       handle.close();
     }
@@ -725,6 +742,7 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
     required String fileName,
     required String mimeType,
     DriveFolderDescriptor? folder,
+    String? attachmentSyncId,
     bool requestScopeIfNeeded = false,
   }) async {
     final handle = await _authRepository.openDriveClient(
@@ -740,12 +758,33 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       final folderId = folder != null
           ? await _ensureEntityFolderId(handle.api, folder)
           : await _ensureRootFolderId(handle.api);
+      final cleanSyncId = attachmentSyncId?.trim();
+      if (cleanSyncId != null && cleanSyncId.isNotEmpty) {
+        final escapedFolder = escapeDriveQueryValue(folderId);
+        final escapedSyncId = escapeDriveQueryValue(cleanSyncId);
+        final existing = await handle.api.files.list(
+          q:
+              "'$escapedFolder' in parents and trashed = false "
+              "and appProperties has { key='nudgeAttachmentSyncId' and value='$escapedSyncId' }",
+          spaces: 'drive',
+          $fields: 'files(id)',
+          pageSize: 1,
+        );
+        final existingId = existing.files?.firstOrNull?.id?.trim();
+        if (existingId != null && existingId.isNotEmpty) {
+          return existingId;
+        }
+      }
+
       final length = await file.length();
       final media = drive.Media(file.openRead(), length);
       final metadata = drive.File(
         name: fileName,
         mimeType: mimeType,
         parents: <String>[folderId],
+        appProperties: (cleanSyncId != null && cleanSyncId.isNotEmpty)
+            ? <String, String>{'nudgeAttachmentSyncId': cleanSyncId}
+            : null,
       );
       final created = await handle.api.files.create(
         metadata,
@@ -761,6 +800,42 @@ class GoogleDriveFilesDatasourceImpl implements GoogleDriveFilesDatasource {
       return id;
     } on drive.DetailedApiRequestError catch (error) {
       _mapApiError(error, upload: true);
+    } finally {
+      handle.close();
+    }
+  }
+
+  @override
+  Future<bool?> fileExistsAndNotTrashed(
+    String driveFileId, {
+    bool requestScopeIfNeeded = false,
+  }) async {
+    final cleanId = driveFileId.trim();
+    if (cleanId.isEmpty) {
+      return false;
+    }
+    final handle = await _authRepository.openDriveClient(
+      requestScopeIfNeeded: requestScopeIfNeeded,
+    );
+    if (handle == null) {
+      return null;
+    }
+    try {
+      final Object response = await handle.api.files.get(
+        cleanId,
+        $fields: 'id, trashed',
+      );
+      if (response is drive.File) {
+        return response.trashed != true;
+      }
+      return null;
+    } on drive.DetailedApiRequestError catch (error) {
+      if (error.status == 404 || error.status == 410) {
+        return false;
+      }
+      return null;
+    } catch (_) {
+      return null;
     } finally {
       handle.close();
     }

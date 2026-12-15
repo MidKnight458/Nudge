@@ -1116,13 +1116,16 @@ class AppLocalizations {
   String driveFilesSyncedMessage(int count) {
     if (isEnglish) {
       return count == 1
-          ? '1 file synced from Google Drive.'
-          : '$count files synced from Google Drive.';
+          ? '1 file synced with Google Drive.'
+          : '$count files synced with Google Drive.';
     }
     return count == 1
-        ? '1 archivo sincronizado desde Google Drive.'
-        : '$count archivos sincronizados desde Google Drive.';
+        ? '1 archivo sincronizado con Google Drive.'
+        : '$count archivos sincronizados con Google Drive.';
   }
+
+  String get openingAttachmentSubtitle =>
+      isEnglish ? 'Loading file...' : 'Cargando archivo...';
 
   String get driveAlreadyUpToDateMessage => isEnglish
       ? 'Google Drive folder is already up to date.'

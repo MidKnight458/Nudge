@@ -23,6 +23,9 @@ class _InMemoryGoogleDriveDatasource implements GoogleDriveFilesDatasource {
   final Map<String, List<DriveRemoteFile>> _filesByFolderId =
       <String, List<DriveRemoteFile>>{};
   DriveFolderDescriptor? lastUploadedFolder;
+  int uploadCalls = 0;
+  Completer<void>? pendingUploadCompleter;
+  bool forceNullExistence = false;
   int _counter = 1;
   int _folderCounter = 1;
 
@@ -134,20 +137,69 @@ class _InMemoryGoogleDriveDatasource implements GoogleDriveFilesDatasource {
     );
   }
 
+  void deleteSubfolderFromDrive(String categoryFolderName, String entityName) {
+    final normCat = TextNormalizer.normalizeForSearch(categoryFolderName);
+    final normTarget = TextNormalizer.normalizeForSearch(entityName);
+    final idsToRemove = <String>[];
+    for (final entry in _subfoldersById.entries) {
+      final catName = _categoryNameByFolderId[entry.key] ?? '';
+      if (TextNormalizer.normalizeForSearch(catName) == normCat &&
+          TextNormalizer.normalizeForSearch(entry.value.name) == normTarget) {
+        idsToRemove.add(entry.key);
+      }
+    }
+    for (final folderId in idsToRemove) {
+      final removedFiles =
+          _filesByFolderId.remove(folderId) ?? const <DriveRemoteFile>[];
+      for (final f in removedFiles) {
+        _files.remove(f.id);
+      }
+      _subfoldersById.remove(folderId);
+      _categoryByFolderId.remove(folderId);
+      _categoryNameByFolderId.remove(folderId);
+      _foldersByKey.removeWhere((_, String val) => val == folderId);
+    }
+  }
+
+  String addRootLegacyFile({
+    required String fileName,
+    required Uint8List bytes,
+  }) {
+    final driveId = 'legacy_${_counter++}';
+    _files[driveId] = bytes;
+    return driveId;
+  }
+
   @override
   Future<String> uploadFile({
     required File file,
     required String fileName,
     required String mimeType,
     DriveFolderDescriptor? folder,
+    String? attachmentSyncId,
     bool requestScopeIfNeeded = false,
   }) async {
+    uploadCalls++;
     lastUploadedFolder = folder;
-    final id = 'drive_${_counter++}';
-    final bytes = await file.readAsBytes();
-    _files[id] = bytes;
+    if (pendingUploadCompleter != null &&
+        !pendingUploadCompleter!.isCompleted) {
+      await pendingUploadCompleter!.future;
+    }
+    final cleanSyncId = attachmentSyncId?.trim();
     if (folder != null) {
       final folderId = await ensureEntityFolder(folder);
+      if (cleanSyncId != null && cleanSyncId.isNotEmpty) {
+        final existing =
+            (_filesByFolderId[folderId] ?? const <DriveRemoteFile>[])
+                .where((DriveRemoteFile f) => f.attachmentSyncId == cleanSyncId)
+                .firstOrNull;
+        if (existing != null) {
+          return existing.id;
+        }
+      }
+      final id = 'drive_${_counter++}';
+      final bytes = await file.readAsBytes();
+      _files[id] = bytes;
       _filesByFolderId[folderId]!.add(
         DriveRemoteFile(
           id: id,
@@ -156,10 +208,26 @@ class _InMemoryGoogleDriveDatasource implements GoogleDriveFilesDatasource {
           sizeBytes: bytes.length,
           createdAt: DateTime.now().toUtc(),
           modifiedAt: DateTime.now().toUtc(),
+          attachmentSyncId: cleanSyncId,
         ),
       );
+      return id;
     }
+    final id = 'drive_${_counter++}';
+    final bytes = await file.readAsBytes();
+    _files[id] = bytes;
     return id;
+  }
+
+  @override
+  Future<bool?> fileExistsAndNotTrashed(
+    String driveFileId, {
+    bool requestScopeIfNeeded = false,
+  }) async {
+    if (forceNullExistence) {
+      return null;
+    }
+    return _files.containsKey(driveFileId.trim());
   }
 
   @override
@@ -192,6 +260,7 @@ class _InMemoryClientsFirestore implements FirestoreSyncDatasource {
       <String, CloudClientDocument>{};
   final Map<String, CloudAttachmentDocument> _attachments =
       <String, CloudAttachmentDocument>{};
+  bool failNextAttachmentUpsert = false;
 
   @override
   Future<List<CloudClientDocument>> fetchClients(String userId) async =>
@@ -239,6 +308,10 @@ class _InMemoryClientsFirestore implements FirestoreSyncDatasource {
     String userId,
     CloudAttachmentDocument document,
   ) async {
+    if (failNextAttachmentUpsert) {
+      failNextAttachmentUpsert = false;
+      throw StateError('Transient Firestore error');
+    }
     _attachments[document.syncId] = document;
   }
 
@@ -725,6 +798,242 @@ void main() {
         );
         final relinked = (await repoA.watchClientById(keepClient.id).first)!;
         expect(relinked.googleContactId, 'gcontact_maria_kept');
+      } finally {
+        await dbA.close();
+        await dbB.close();
+        if (await tempDirA.exists()) await tempDirA.delete(recursive: true);
+        if (await tempDirB.exists()) await tempDirB.delete(recursive: true);
+        if (await sourceDir.exists()) await sourceDir.delete(recursive: true);
+      }
+    });
+
+    test('prevents duplicate Drive uploads across concurrent addAttachment + syncWithCloud and Firestore retries', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final firestore = _InMemoryClientsFirestore();
+      final drive = _InMemoryGoogleDriveDatasource();
+      final tempDir = await Directory.systemTemp.createTemp('nudge_dup_drv_');
+      final sourceDir = await Directory.systemTemp.createTemp('nudge_dup_src_');
+
+      try {
+        final repo = ClientsRepository(
+          db,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(db),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_dup',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDir,
+          clientsFolderNameProvider: () async => 'Pacientes',
+        );
+        final client = await repo.createOrUpdateClient(
+          name: 'Valeria Gómez',
+          rawPhone: '461 555 1212',
+          phoneE164: '524615551212',
+        );
+
+        final src1 = File('${sourceDir.path}/estudio1.pdf');
+        await src1.writeAsBytes(Uint8List.fromList(<int>[1, 2, 3, 4]));
+
+        // 1. Hold Drive upload in-flight while concurrent syncWithCloud runs.
+        final gate = Completer<void>();
+        drive.pendingUploadCompleter = gate;
+
+        final addFuture = repo.addAttachment(
+          client: client,
+          sourceFile: src1,
+          originalFileName: 'estudio1.pdf',
+          mimeType: 'application/pdf',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        final syncFuture = repo.syncWithCloud();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        gate.complete();
+        drive.pendingUploadCompleter = null;
+        final added = await addFuture;
+        await syncFuture;
+
+        expect(added.warning, isNull);
+        expect(drive.uploadCalls, 1);
+        final rowsAfterConcurrent = await repo
+            .watchAttachmentsForClient(client.id)
+            .first;
+        expect(rowsAfterConcurrent, hasLength(1));
+
+        // 2. Fail Firestore once after Drive upload succeeds; next syncWithCloud must NOT re-upload.
+        final src2 = File('${sourceDir.path}/estudio2.pdf');
+        await src2.writeAsBytes(Uint8List.fromList(<int>[5, 6, 7, 8]));
+        firestore.failNextAttachmentUpsert = true;
+        final partial = await repo.addAttachment(
+          client: client,
+          sourceFile: src2,
+          originalFileName: 'estudio2.pdf',
+          mimeType: 'application/pdf',
+        );
+        expect(partial.warning, isNotNull);
+        expect(drive.uploadCalls, 2);
+
+        await repo.syncWithCloud();
+        expect(drive.uploadCalls, 2);
+
+        final allRows = await repo.watchAttachmentsForClient(client.id).first;
+        expect(allRows, hasLength(2));
+        expect(allRows.every((a) => a.isSyncedToDrive), isTrue);
+        final folderId = await drive.ensureEntityFolder(
+          DriveFolderDescriptor(
+            category: DriveEntityCategory.clients,
+            categoryFolderName: 'Pacientes',
+            entitySyncId: client.syncId,
+            entityName: client.name,
+          ),
+        );
+        final filesInDrive = await drive.listFilesInFolder(folderId);
+        expect(filesInDrive, hasLength(2));
+      } finally {
+        await db.close();
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+        if (await sourceDir.exists()) await sourceDir.delete(recursive: true);
+      }
+    });
+
+    test('removes local & cloud attachments when deleted from Drive (single file, empty folder, and deleted subfolder) while preserving unknown/legacy files', () async {
+      final dbA = AppDatabase(NativeDatabase.memory());
+      final dbB = AppDatabase(NativeDatabase.memory());
+      final firestore = _InMemoryClientsFirestore();
+      final drive = _InMemoryGoogleDriveDatasource();
+      final tempDirA = await Directory.systemTemp.createTemp('nudge_del_a_');
+      final tempDirB = await Directory.systemTemp.createTemp('nudge_del_b_');
+      final sourceDir = await Directory.systemTemp.createTemp('nudge_del_s_');
+
+      try {
+        final repoA = ClientsRepository(
+          dbA,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(dbA),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_del',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirA,
+          clientsFolderNameProvider: () async => 'Pacientes',
+        );
+        final repoB = ClientsRepository(
+          dbB,
+          localAppointmentsDatasource: LocalAppointmentsDatasource(dbB),
+          firestoreDatasource: firestore,
+          driveDatasource: drive,
+          currentUserId: () => 'uid_del',
+          isOnline: () async => true,
+          attachmentsDirectoryProvider: () async => tempDirB,
+          clientsFolderNameProvider: () async => 'Pacientes',
+        );
+
+        final client = await repoA.createOrUpdateClient(
+          name: 'Héctor Navarro',
+          rawPhone: '461 888 7766',
+          phoneE164: '524618887766',
+        );
+
+        final src1 = File('${sourceDir.path}/uno.pdf');
+        final src2 = File('${sourceDir.path}/dos.pdf');
+        await src1.writeAsBytes(Uint8List.fromList(<int>[1, 2]));
+        await src2.writeAsBytes(Uint8List.fromList(<int>[3, 4]));
+        final a1 = (await repoA.addAttachment(
+          client: client,
+          sourceFile: src1,
+          originalFileName: 'uno.pdf',
+          mimeType: 'application/pdf',
+        )).attachment;
+        final a2 = (await repoA.addAttachment(
+          client: client,
+          sourceFile: src2,
+          originalFileName: 'dos.pdf',
+          mimeType: 'application/pdf',
+        )).attachment;
+        await repoB.syncWithCloud();
+
+        // 1. Delete `uno.pdf` externally from Drive.
+        await drive.deleteFile(a1.driveFileId!);
+
+        // If verification is inconclusive (null), file must NOT be deleted.
+        drive.forceNullExistence = true;
+        final skippedChanges = await repoA.syncDriveForClient(client);
+        expect(skippedChanges, 0);
+        expect(
+          (await repoA.watchAttachmentsForClient(client.id).first),
+          hasLength(2),
+        );
+
+        // Once verification confirms 404/trashed, delete locally & tombstone in Firestore.
+        drive.forceNullExistence = false;
+        final singleDeleteChanges = await repoA.syncDriveForClient(client);
+        expect(singleDeleteChanges, 1);
+        expect(File(a1.localPath!).existsSync(), isFalse);
+        expect(
+          (await repoA.watchAttachmentsForClient(client.id).first).map(
+            (a) => a.syncId,
+          ),
+          <String>[a2.syncId],
+        );
+
+        // Second device reflects deletion on sync.
+        await repoB.syncWithCloud();
+        final clientB = (await repoB.watchClients().first).single;
+        expect(
+          (await repoB.watchAttachmentsForClient(clientB.id).first).map(
+            (a) => a.syncId,
+          ),
+          <String>[a2.syncId],
+        );
+
+        // 2. Delete the LAST file in Drive (folder becomes empty) -> reflected!
+        await drive.deleteFile(a2.driveFileId!);
+        final lastDeleteChanges = await repoA.syncDriveForClient(client);
+        expect(lastDeleteChanges, 1);
+        expect(await repoA.watchAttachmentsForClient(client.id).first, isEmpty);
+
+        // 3. Delete an entire subfolder in Drive -> still reconciles, while a legacy
+        // file stored directly outside the subfolder (still existing in Drive) is preserved.
+        final client2 = await repoA.createOrUpdateClient(
+          name: 'Lucía Díaz',
+          rawPhone: '461 333 9988',
+          phoneE164: '524613339988',
+        );
+        final src3 = File('${sourceDir.path}/tres.pdf');
+        await src3.writeAsBytes(Uint8List.fromList(<int>[9, 8]));
+        final a3 = (await repoA.addAttachment(
+          client: client2,
+          sourceFile: src3,
+          originalFileName: 'tres.pdf',
+          mimeType: 'application/pdf',
+        )).attachment;
+
+        final legacyDriveId = drive.addRootLegacyFile(
+          fileName: 'legacy.pdf',
+          bytes: Uint8List.fromList(<int>[4, 5]),
+        );
+        await dbA
+            .into(dbA.clientAttachments)
+            .insert(
+              ClientAttachmentsCompanion.insert(
+                syncId: 'legacy-att-1',
+                clientId: client2.id,
+                fileName: 'legacy.pdf',
+                mimeType: 'application/pdf',
+                driveFileId: Value(legacyDriveId),
+                createdAt: DateTime.now().toUtc(),
+                lastModified: DateTime.now().toUtc(),
+              ),
+            );
+
+        drive.deleteSubfolderFromDrive('Pacientes', 'Lucía Díaz');
+        final folderDeleteChanges = await repoA.syncWithCloud();
+        expect(folderDeleteChanges, 1);
+
+        final remainingC2 = await repoA
+            .watchAttachmentsForClient(client2.id)
+            .first;
+        expect(remainingC2.any((a) => a.syncId == a3.syncId), isFalse);
+        expect(remainingC2.map((a) => a.driveFileId), contains(legacyDriveId));
       } finally {
         await dbA.close();
         await dbB.close();

@@ -2006,6 +2006,12 @@ class _NoOpDriveDatasource implements GoogleDriveFilesDatasource {
   Future<void> deleteFile(String driveFileId) async {}
 
   @override
+  Future<bool?> fileExistsAndNotTrashed(
+    String driveFileId, {
+    bool requestScopeIfNeeded = false,
+  }) async => true;
+
+  @override
   Future<File> downloadFile({
     required String driveFileId,
     required File destination,
@@ -2021,6 +2027,7 @@ class _NoOpDriveDatasource implements GoogleDriveFilesDatasource {
     required String fileName,
     required String mimeType,
     DriveFolderDescriptor? folder,
+    String? attachmentSyncId,
     bool requestScopeIfNeeded = false,
   }) {
     throw UnimplementedError();
