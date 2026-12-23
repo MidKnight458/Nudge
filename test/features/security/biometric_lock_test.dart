@@ -15,11 +15,14 @@ class _FakeBiometricPlatform implements BiometricAuthPlatform {
     hasFace: true,
     hasFingerprint: true,
     hasDeviceCredential: true,
+    strongReady: true,
+    weakReady: true,
   );
   BiometricAuthResult nextResult = const BiometricAuthResult(
     status: BiometricAuthStatus.authenticated,
   );
   BiometricConfirmationMode? lastConfirmationMode;
+  int authCalls = 0;
 
   @override
   Future<BiometricCapability> checkCapability() async => capability;
@@ -29,8 +32,10 @@ class _FakeBiometricPlatform implements BiometricAuthPlatform {
     required String title,
     required String subtitle,
     required String negativeButtonLabel,
+    String usePinButtonLabel = 'Use PIN',
     required BiometricConfirmationMode confirmationMode,
   }) async {
+    authCalls++;
     lastConfirmationMode = confirmationMode;
     return nextResult;
   }
@@ -80,6 +85,7 @@ void main() {
 
       await controller.setConfirmationMode(
         BiometricConfirmationMode.confirmButton,
+        l10n: AppLocalizations.es,
       );
       expect(
         container.read(securityLockControllerProvider).prefs.confirmationMode,
@@ -101,6 +107,106 @@ void main() {
         BiometricConfirmationMode.confirmButton,
       );
       expect(container.read(securityLockControllerProvider).isLocked, isFalse);
+    },
+  );
+
+  test(
+    'requires re-authentication to disable lock or change any security option',
+    () async {
+      final fakeAuth = _FakeBiometricPlatform();
+      final store = _InMemorySecurityStore();
+      final container = ProviderContainer(
+        overrides: [
+          biometricAuthPlatformProvider.overrideWithValue(fakeAuth),
+          securityPreferencesStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(securityLockControllerProvider);
+      await Future<void>.delayed(Duration.zero);
+
+      final controller = container.read(
+        securityLockControllerProvider.notifier,
+      );
+      final enabled = await controller.setBiometricLockEnabled(
+        true,
+        l10n: AppLocalizations.es,
+      );
+      expect(enabled.succeeded, isTrue);
+      expect(fakeAuth.authCalls, 1);
+
+      // Cancel auth for every security mutation -> nothing changes.
+      fakeAuth.nextResult = const BiometricAuthResult(
+        status: BiometricAuthStatus.canceled,
+      );
+
+      final disableCanceled = await controller.setBiometricLockEnabled(
+        false,
+        l10n: AppLocalizations.es,
+      );
+      expect(disableCanceled.succeeded, isFalse);
+      expect(store.prefs.biometricLockEnabled, isTrue);
+
+      final modeCanceled = await controller.setConfirmationMode(
+        BiometricConfirmationMode.confirmButton,
+        l10n: AppLocalizations.es,
+      );
+      expect(modeCanceled, isFalse);
+      expect(store.prefs.confirmationMode, BiometricConfirmationMode.instant);
+
+      final timeoutCanceled = await controller.setLockTimeoutSeconds(
+        60,
+        l10n: AppLocalizations.es,
+      );
+      expect(timeoutCanceled, isFalse);
+      expect(store.prefs.lockTimeoutSeconds, 0);
+
+      final widgetPrivacyCanceled = await controller
+          .setHideWidgetDetailsWhenLocked(false, l10n: AppLocalizations.es);
+      expect(widgetPrivacyCanceled, isFalse);
+      expect(store.prefs.hideWidgetDetailsWhenLocked, isTrue);
+      expect(fakeAuth.authCalls, 5);
+
+      // Authenticate -> each change succeeds.
+      fakeAuth.nextResult = const BiometricAuthResult(
+        status: BiometricAuthStatus.authenticated,
+      );
+
+      expect(
+        await controller.setConfirmationMode(
+          BiometricConfirmationMode.confirmButton,
+          l10n: AppLocalizations.es,
+        ),
+        isTrue,
+      );
+      expect(
+        store.prefs.confirmationMode,
+        BiometricConfirmationMode.confirmButton,
+      );
+
+      expect(
+        await controller.setLockTimeoutSeconds(300, l10n: AppLocalizations.es),
+        isTrue,
+      );
+      expect(store.prefs.lockTimeoutSeconds, 300);
+
+      expect(
+        await controller.setHideWidgetDetailsWhenLocked(
+          false,
+          l10n: AppLocalizations.es,
+        ),
+        isTrue,
+      );
+      expect(store.prefs.hideWidgetDetailsWhenLocked, isFalse);
+
+      final disabled = await controller.setBiometricLockEnabled(
+        false,
+        l10n: AppLocalizations.es,
+      );
+      expect(disabled.succeeded, isTrue);
+      expect(store.prefs.biometricLockEnabled, isFalse);
+      expect(fakeAuth.authCalls, 9);
     },
   );
 

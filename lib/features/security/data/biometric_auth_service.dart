@@ -21,6 +21,8 @@ class BiometricCapability {
     this.hasFace = false,
     this.hasFingerprint = false,
     this.hasDeviceCredential = false,
+    this.strongReady = false,
+    this.weakReady = false,
   });
 
   final bool isAvailable;
@@ -28,6 +30,10 @@ class BiometricCapability {
   final bool hasFace;
   final bool hasFingerprint;
   final bool hasDeviceCredential;
+  final bool strongReady;
+  final bool weakReady;
+
+  bool get hasBiometricReady => strongReady || weakReady;
 }
 
 class BiometricAuthResult {
@@ -49,6 +55,7 @@ abstract interface class BiometricAuthPlatform {
     required String title,
     required String subtitle,
     required String negativeButtonLabel,
+    String usePinButtonLabel = 'Use PIN',
     required BiometricConfirmationMode confirmationMode,
   });
 }
@@ -78,6 +85,8 @@ class MethodChannelBiometricAuthPlatform implements BiometricAuthPlatform {
         hasFace: (raw['hasFace'] as bool?) ?? false,
         hasFingerprint: (raw['hasFingerprint'] as bool?) ?? false,
         hasDeviceCredential: (raw['hasDeviceCredential'] as bool?) ?? false,
+        strongReady: (raw['strongReady'] as bool?) ?? false,
+        weakReady: (raw['weakReady'] as bool?) ?? false,
       );
     } on MissingPluginException {
       return const BiometricCapability(isAvailable: false);
@@ -91,6 +100,7 @@ class MethodChannelBiometricAuthPlatform implements BiometricAuthPlatform {
     required String title,
     required String subtitle,
     required String negativeButtonLabel,
+    String usePinButtonLabel = 'Use PIN',
     required BiometricConfirmationMode confirmationMode,
   }) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
@@ -103,6 +113,7 @@ class MethodChannelBiometricAuthPlatform implements BiometricAuthPlatform {
           'title': title,
           'subtitle': subtitle,
           'negativeButtonText': negativeButtonLabel,
+          'usePinButtonText': usePinButtonLabel,
           'requireConfirmation': confirmationMode.requiresConfirmation,
         },
       );

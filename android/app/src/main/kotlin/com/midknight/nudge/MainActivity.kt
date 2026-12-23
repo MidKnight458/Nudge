@@ -1,5 +1,6 @@
 package com.midknight.nudge
 
+import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -110,8 +113,16 @@ class MainActivity : FlutterFragmentActivity() {
                     val title = call.argument<String>("title") ?: "Unlock Nudge"
                     val subtitle = call.argument<String>("subtitle") ?: ""
                     val negativeText = call.argument<String>("negativeButtonText") ?: "Cancel"
+                    val usePinText = call.argument<String>("usePinButtonText") ?: "Use PIN"
                     val requireConfirmation = call.argument<Boolean>("requireConfirmation") ?: false
-                    startBiometricPrompt(title, subtitle, negativeText, requireConfirmation, result)
+                    startBiometricPrompt(
+                        title,
+                        subtitle,
+                        negativeText,
+                        usePinText,
+                        requireConfirmation,
+                        result
+                    )
                 }
                 else -> result.notImplemented()
             }
@@ -160,43 +171,114 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun allowedAuthenticatorsMask(): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        } else {
-            BiometricManager.Authenticators.BIOMETRIC_WEAK
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQUEST_CODE_CONFIRM_CREDENTIAL) {
+            val active = pendingAuthResult
+            pendingAuthResult = null
+            if (active != null) {
+                val status = if (resultCode == Activity.RESULT_OK) "authenticated" else "canceled"
+                active.success(mapOf("status" to status))
+            }
+            return
         }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
-    private fun checkBiometricCapability(): Map<String, Any> {
-        val biometricManager = BiometricManager.from(this)
-        val authenticators = allowedAuthenticatorsMask()
-        val status = biometricManager.canAuthenticate(authenticators)
-        val hasDeviceCredential = try {
+    private fun hasSecureDeviceCredential(): Boolean {
+        return try {
             val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
             km.isDeviceSecure
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun checkBiometricCapability(): Map<String, Any> {
+        val biometricManager = BiometricManager.from(this)
+        val strongStatus = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        val weakStatus = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        val hasDeviceCredential = hasSecureDeviceCredential()
+        val strongReady = strongStatus == BiometricManager.BIOMETRIC_SUCCESS
+        val weakReady = weakStatus == BiometricManager.BIOMETRIC_SUCCESS
         val hasFace = packageManager.hasSystemFeature(PackageManager.FEATURE_FACE)
         val hasFingerprint = packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
-        val isEnrolled = status == BiometricManager.BIOMETRIC_SUCCESS ||
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && hasDeviceCredential)
+        val isEnrolled = strongReady || weakReady || hasDeviceCredential
+        val isAvailable = strongStatus != BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ||
+            weakStatus != BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ||
+            hasDeviceCredential
         return mapOf(
-            "isAvailable" to (status != BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE || hasDeviceCredential),
+            "isAvailable" to isAvailable,
             "isEnrolled" to isEnrolled,
             "hasFace" to hasFace,
             "hasFingerprint" to hasFingerprint,
-            "hasDeviceCredential" to hasDeviceCredential
+            "hasDeviceCredential" to hasDeviceCredential,
+            "strongReady" to strongReady,
+            "weakReady" to weakReady
         )
+    }
+
+    private fun completePendingAuth(status: String, message: String? = null) {
+        val active = pendingAuthResult ?: return
+        pendingAuthResult = null
+        val payload = mutableMapOf<String, Any>("status" to status)
+        if (message != null) {
+            payload["message"] = message
+        }
+        active.success(payload)
+    }
+
+    private fun launchDeviceCredentialFallback(title: String, subtitle: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val executor = ContextCompat.getMainExecutor(this)
+            val callback = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(authResult: BiometricPrompt.AuthenticationResult) {
+                    completePendingAuth("authenticated")
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    val mapped = when (errorCode) {
+                        BiometricPrompt.ERROR_USER_CANCELED,
+                        BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                        BiometricPrompt.ERROR_CANCELED -> "canceled"
+                        BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> "not_enrolled"
+                        else -> "error"
+                    }
+                    completePendingAuth(mapped, errString.toString())
+                }
+            }
+            try {
+                val prompt = BiometricPrompt(this, executor, callback)
+                val info = BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    .build()
+                prompt.authenticate(info)
+            } catch (e: Exception) {
+                completePendingAuth("error", e.message)
+            }
+        } else {
+            try {
+                val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                @Suppress("DEPRECATION")
+                val intent = km.createConfirmDeviceCredentialIntent(title, subtitle)
+                if (intent == null) {
+                    completePendingAuth("not_enrolled")
+                } else {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQUEST_CODE_CONFIRM_CREDENTIAL)
+                }
+            } catch (e: Exception) {
+                completePendingAuth("error", e.message)
+            }
+        }
     }
 
     private fun startBiometricPrompt(
         title: String,
         subtitle: String,
         negativeButtonText: String,
+        usePinButtonText: String,
         requireConfirmation: Boolean,
         result: MethodChannel.Result
     ) {
@@ -206,23 +288,56 @@ class MainActivity : FlutterFragmentActivity() {
         }
         pendingAuthResult = result
 
-        fun complete(status: String, message: String? = null) {
-            val active = pendingAuthResult ?: return
-            pendingAuthResult = null
-            val payload = mutableMapOf<String, Any>("status" to status)
-            if (message != null) {
-                payload["message"] = message
+        val biometricManager = BiometricManager.from(this)
+        val strongReady = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+        val weakReady = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+        val hasDeviceCredential = hasSecureDeviceCredential()
+
+        // Prefer BIOMETRIC_STRONG (Class 3 Face Unlock & Fingerprint on Pixel 10 Pro)
+        // explicitly without mixing DEVICE_CREDENTIAL into the same bitmask, so the
+        // system always opens the biometric prompt directly and only transitions to
+        // PIN when the user taps "Use PIN" or hits biometric lockout.
+        val biometricAuthenticator = when {
+            strongReady -> BiometricManager.Authenticators.BIOMETRIC_STRONG
+            weakReady -> BiometricManager.Authenticators.BIOMETRIC_WEAK
+            else -> null
+        }
+
+        if (biometricAuthenticator == null) {
+            if (hasDeviceCredential) {
+                launchDeviceCredentialFallback(title, subtitle)
+            } else {
+                completePendingAuth("not_enrolled")
             }
-            active.success(payload)
+            return
         }
 
         val executor = ContextCompat.getMainExecutor(this)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(authResult: BiometricPrompt.AuthenticationResult) {
-                complete("authenticated")
+                completePendingAuth("authenticated")
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                val shouldFallbackToCredential = hasDeviceCredential && (
+                    errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                        errorCode == BiometricPrompt.ERROR_LOCKOUT ||
+                        errorCode == BiometricPrompt.ERROR_LOCKOUT_PERMANENT ||
+                        errorCode == BiometricPrompt.ERROR_HW_UNAVAILABLE ||
+                        errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS
+                    )
+                if (shouldFallbackToCredential) {
+                    // Brief delay lets the dismissing biometric sheet finish cleanly
+                    // before presenting the device credential prompt.
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        if (pendingAuthResult != null && !isFinishing && !isDestroyed) {
+                            launchDeviceCredentialFallback(title, subtitle)
+                        }
+                    }, 150L)
+                    return
+                }
                 val mapped = when (errorCode) {
                     BiometricPrompt.ERROR_USER_CANCELED,
                     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
@@ -235,29 +350,31 @@ class MainActivity : FlutterFragmentActivity() {
                     BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> "lockout"
                     else -> "error"
                 }
-                complete(mapped, errString.toString())
+                completePendingAuth(mapped, errString.toString())
             }
 
             override fun onAuthenticationFailed() {
-                // Keep prompt open for retry / fingerprint / PIN fallback.
+                // Keep prompt open for retry / fingerprint fallback.
             }
         }
 
         try {
             val prompt = BiometricPrompt(this, executor, callback)
-            val builder = BiometricPrompt.PromptInfo.Builder()
+            val buttonLabel = if (hasDeviceCredential) usePinButtonText else negativeButtonText
+            val info = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setSubtitle(subtitle)
                 .setConfirmationRequired(requireConfirmation)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                builder.setAllowedAuthenticators(allowedAuthenticatorsMask())
-            } else {
-                builder.setNegativeButtonText(negativeButtonText)
-            }
-            prompt.authenticate(builder.build())
+                .setAllowedAuthenticators(biometricAuthenticator)
+                .setNegativeButtonText(buttonLabel)
+                .build()
+            prompt.authenticate(info)
         } catch (e: Exception) {
-            complete("error", e.message)
+            if (hasDeviceCredential) {
+                launchDeviceCredentialFallback(title, subtitle)
+            } else {
+                completePendingAuth("error", e.message)
+            }
         }
     }
 
@@ -292,5 +409,6 @@ class MainActivity : FlutterFragmentActivity() {
         private const val BIOMETRIC_CHANNEL = "com.midknight.nudge/biometric_lock"
         private const val FILES_CHANNEL = "com.midknight.nudge/files"
         private const val HOME_WIDGETS_CHANNEL = "com.midknight.nudge/home_widgets"
+        private const val REQUEST_CODE_CONFIRM_CREDENTIAL = 9412
     }
 }

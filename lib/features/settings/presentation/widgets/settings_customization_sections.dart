@@ -2258,7 +2258,17 @@ class SecurityCustomizationCard extends ConsumerWidget {
     final lockState = ref.watch(securityLockControllerProvider);
     final controller = ref.read(securityLockControllerProvider.notifier);
     final prefs = lockState.prefs;
+    final capability = lockState.capability;
     final isDark = theme.brightness == Brightness.dark;
+
+    void showUnchangedSnack() {
+      if (!context.mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.biometricSettingUnchangedMessage)),
+      );
+    }
 
     return SettingsSectionCard(
       icon: Icons.lock_outline_rounded,
@@ -2267,6 +2277,47 @@ class SecurityCustomizationCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (capability != null && capability.isEnrolled) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color:
+                    (capability.hasBiometricReady
+                            ? colorScheme.primaryContainer
+                            : colorScheme.secondaryContainer)
+                        .withValues(alpha: 0.55),
+                borderRadius: PixelShapes.inputBorderRadius,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    capability.hasBiometricReady
+                        ? Icons.face_retouching_natural_rounded
+                        : Icons.pin_outlined,
+                    size: 18,
+                    color: capability.hasBiometricReady
+                        ? colorScheme.onPrimaryContainer
+                        : colorScheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      capability.hasBiometricReady
+                          ? l10n.biometricCapabilityBiometricAndPin
+                          : l10n.biometricCapabilityPinOnly,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: capability.hasBiometricReady
+                            ? colorScheme.onPrimaryContainer
+                            : colorScheme.onSecondaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           ExpressiveGroupedSection(
             itemColor: colorScheme.surfaceContainerHighest.withValues(
               alpha: isDark ? 0.55 : 0.45,
@@ -2309,7 +2360,7 @@ class SecurityCustomizationCard extends ConsumerWidget {
                               content: Text(l10n.biometricUnavailableError),
                             ),
                           );
-                        } else if (enable && !result.succeeded) {
+                        } else if (!result.succeeded) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(l10n.biometricAuthFailedMessage),
@@ -2344,10 +2395,19 @@ class SecurityCustomizationCard extends ConsumerWidget {
                   ),
                   subtitle: Text(l10n.hideWidgetsWhenLockedSubtitle),
                   value: prefs.hideWidgetDetailsWhenLocked,
-                  onChanged: (bool value) {
-                    HapticFeedback.lightImpact();
-                    controller.setHideWidgetDetailsWhenLocked(value);
-                  },
+                  onChanged: lockState.isAuthenticating
+                      ? null
+                      : (bool value) async {
+                          await HapticFeedback.lightImpact();
+                          final updated = await controller
+                              .setHideWidgetDetailsWhenLocked(
+                                value,
+                                l10n: l10n,
+                              );
+                          if (!updated) {
+                            showUnchangedSnack();
+                          }
+                        },
                 ),
             ],
           ),
@@ -2362,12 +2422,18 @@ class SecurityCustomizationCard extends ConsumerWidget {
             const SizedBox(height: 8),
             RadioGroup<BiometricConfirmationMode>(
               groupValue: prefs.confirmationMode,
-              onChanged: (BiometricConfirmationMode? value) {
-                if (value == null) {
+              onChanged: (BiometricConfirmationMode? value) async {
+                if (value == null || lockState.isAuthenticating) {
                   return;
                 }
-                HapticFeedback.lightImpact();
-                controller.setConfirmationMode(value);
+                await HapticFeedback.lightImpact();
+                final updated = await controller.setConfirmationMode(
+                  value,
+                  l10n: l10n,
+                );
+                if (!updated) {
+                  showUnchangedSnack();
+                }
               },
               child: ExpressiveGroupedSection(
                 itemColor: colorScheme.surfaceContainerHighest.withValues(
@@ -2414,10 +2480,16 @@ class SecurityCustomizationCard extends ConsumerWidget {
                     ChoiceChip(
                       label: Text(l10n.biometricTimeoutSecondsLabel(sec)),
                       selected: prefs.lockTimeoutSeconds == sec,
-                      onSelected: (_) {
-                        HapticFeedback.lightImpact();
-                        controller.setLockTimeoutSeconds(sec);
-                      },
+                      onSelected: lockState.isAuthenticating
+                          ? null
+                          : (_) async {
+                              await HapticFeedback.lightImpact();
+                              final updated = await controller
+                                  .setLockTimeoutSeconds(sec, l10n: l10n);
+                              if (!updated) {
+                                showUnchangedSnack();
+                              }
+                            },
                     ),
                 ],
               ),

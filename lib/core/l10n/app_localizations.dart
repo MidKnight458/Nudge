@@ -1720,6 +1720,22 @@ class AppLocalizations {
   String get biometricPromptConfirmEnable => isEnglish
       ? 'Confirm your identity to enable app lock.'
       : 'Confirma tu identidad para activar el bloqueo.';
+  String get biometricPromptConfirmDisable => isEnglish
+      ? 'Confirm your identity to disable app lock.'
+      : 'Confirma tu identidad para desactivar el bloqueo.';
+  String get biometricPromptConfirmChange => isEnglish
+      ? 'Confirm your identity to update security settings.'
+      : 'Confirma tu identidad para cambiar la configuración de seguridad.';
+  String get biometricUsePinButton => isEnglish ? 'Use PIN' : 'Usar PIN';
+  String get biometricSettingUnchangedMessage => isEnglish
+      ? 'Authentication canceled. Security setting was not changed.'
+      : 'Autenticación cancelada. No se modificó el ajuste de seguridad.';
+  String get biometricCapabilityBiometricAndPin => isEnglish
+      ? 'Biometrics ready (Face / Fingerprint) with PIN fallback.'
+      : 'Biometría disponible (rostro / huella) con PIN de respaldo.';
+  String get biometricCapabilityPinOnly => isEnglish
+      ? 'Only device PIN detected. Check Face Unlock "Verify in apps" or enroll biometrics in system settings.'
+      : 'Solo se detectó PIN. Revisa "Verificar que eres tú en apps" en Desbloqueo facial o agrega tu huella/rostro.';
   String get biometricLockScreenTitle =>
       isEnglish ? 'Nudge is locked' : 'Nudge está bloqueado';
   String get biometricLockScreenSubtitle => isEnglish

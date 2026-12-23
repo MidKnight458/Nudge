@@ -48,6 +48,7 @@ class SecurityLockState {
     this.isLocked = false,
     this.isAuthenticating = false,
     this.isBackgroundObscured = false,
+    this.capability,
     this.lastError,
   });
 
@@ -56,6 +57,7 @@ class SecurityLockState {
   final bool isLocked;
   final bool isAuthenticating;
   final bool isBackgroundObscured;
+  final BiometricCapability? capability;
   final String? lastError;
 
   SecurityLockState copyWith({
@@ -64,6 +66,7 @@ class SecurityLockState {
     bool? isLocked,
     bool? isAuthenticating,
     bool? isBackgroundObscured,
+    BiometricCapability? capability,
     String? lastError,
     bool clearError = false,
   }) {
@@ -73,6 +76,7 @@ class SecurityLockState {
       isLocked: isLocked ?? this.isLocked,
       isAuthenticating: isAuthenticating ?? this.isAuthenticating,
       isBackgroundObscured: isBackgroundObscured ?? this.isBackgroundObscured,
+      capability: capability ?? this.capability,
       lastError: clearError ? null : (lastError ?? this.lastError),
     );
   }
@@ -91,17 +95,32 @@ class SecurityLockController extends Notifier<SecurityLockState> {
   Future<void> _load() async {
     try {
       final loaded = await ref.read(securityPreferencesStoreProvider).read();
+      final capability = await ref
+          .read(biometricAuthPlatformProvider)
+          .checkCapability();
       final shouldLock = loaded.biometricLockEnabled && !_initialLockEvaluated;
       _initialLockEvaluated = true;
       state = state.copyWith(
         prefs: loaded,
         isLoaded: true,
         isLocked: shouldLock,
+        capability: capability,
         clearError: true,
       );
     } catch (_) {
       _initialLockEvaluated = true;
       state = state.copyWith(isLoaded: true);
+    }
+  }
+
+  Future<void> refreshCapability() async {
+    try {
+      final capability = await ref
+          .read(biometricAuthPlatformProvider)
+          .checkCapability();
+      state = state.copyWith(capability: capability);
+    } catch (_) {
+      // Ignore capability probe error.
     }
   }
 
@@ -114,56 +133,128 @@ class SecurityLockController extends Notifier<SecurityLockState> {
     }
   }
 
-  Future<BiometricAuthResult> setBiometricLockEnabled(
-    bool enabled, {
+  Future<BiometricAuthResult> _authenticateAction({
     required AppLocalizations l10n,
+    required String subtitle,
   }) async {
+    if (state.isAuthenticating) {
+      return const BiometricAuthResult(status: BiometricAuthStatus.canceled);
+    }
     final platform = ref.read(biometricAuthPlatformProvider);
-    if (!enabled) {
-      await _persist(state.prefs.copyWith(biometricLockEnabled: false));
-      state = state.copyWith(
-        isLocked: false,
-        isBackgroundObscured: false,
-        clearError: true,
-      );
-      return const BiometricAuthResult(
-        status: BiometricAuthStatus.authenticated,
-      );
-    }
-
-    final capability = await platform.checkCapability();
-    if (!capability.isAvailable || !capability.isEnrolled) {
-      return const BiometricAuthResult(status: BiometricAuthStatus.notEnrolled);
-    }
-
     state = state.copyWith(isAuthenticating: true, clearError: true);
     try {
-      final result = await platform.authenticate(
+      return await platform.authenticate(
         title: l10n.biometricPromptTitle,
-        subtitle: l10n.biometricPromptConfirmEnable,
+        subtitle: subtitle,
         negativeButtonLabel: l10n.cancel,
+        usePinButtonLabel: l10n.biometricUsePinButton,
         confirmationMode: state.prefs.confirmationMode,
       );
-      if (result.succeeded) {
-        await _persist(state.prefs.copyWith(biometricLockEnabled: true));
-        state = state.copyWith(isLocked: false, isBackgroundObscured: false);
-      }
-      return result;
     } finally {
       state = state.copyWith(isAuthenticating: false);
     }
   }
 
-  Future<void> setConfirmationMode(BiometricConfirmationMode mode) async {
+  Future<BiometricAuthResult> setBiometricLockEnabled(
+    bool enabled, {
+    required AppLocalizations l10n,
+  }) async {
+    final platform = ref.read(biometricAuthPlatformProvider);
+    final capability = await platform.checkCapability();
+    state = state.copyWith(capability: capability);
+
+    if (!enabled) {
+      if (!state.prefs.biometricLockEnabled) {
+        return const BiometricAuthResult(
+          status: BiometricAuthStatus.authenticated,
+        );
+      }
+      final result = await _authenticateAction(
+        l10n: l10n,
+        subtitle: l10n.biometricPromptConfirmDisable,
+      );
+      if (result.succeeded) {
+        await _persist(state.prefs.copyWith(biometricLockEnabled: false));
+        state = state.copyWith(
+          isLocked: false,
+          isBackgroundObscured: false,
+          clearError: true,
+        );
+      }
+      return result;
+    }
+
+    if (!capability.isAvailable || !capability.isEnrolled) {
+      return const BiometricAuthResult(status: BiometricAuthStatus.notEnrolled);
+    }
+
+    final result = await _authenticateAction(
+      l10n: l10n,
+      subtitle: l10n.biometricPromptConfirmEnable,
+    );
+    if (result.succeeded) {
+      await _persist(state.prefs.copyWith(biometricLockEnabled: true));
+      state = state.copyWith(isLocked: false, isBackgroundObscured: false);
+    }
+    return result;
+  }
+
+  Future<bool> _guardProtectedSecurityChange({
+    required AppLocalizations l10n,
+  }) async {
+    if (!state.prefs.biometricLockEnabled) {
+      return true;
+    }
+    final result = await _authenticateAction(
+      l10n: l10n,
+      subtitle: l10n.biometricPromptConfirmChange,
+    );
+    return result.succeeded;
+  }
+
+  Future<bool> setConfirmationMode(
+    BiometricConfirmationMode mode, {
+    required AppLocalizations l10n,
+  }) async {
+    if (mode == state.prefs.confirmationMode) {
+      return true;
+    }
+    final allowed = await _guardProtectedSecurityChange(l10n: l10n);
+    if (!allowed) {
+      return false;
+    }
     await _persist(state.prefs.copyWith(confirmationMode: mode));
+    return true;
   }
 
-  Future<void> setLockTimeoutSeconds(int seconds) async {
+  Future<bool> setLockTimeoutSeconds(
+    int seconds, {
+    required AppLocalizations l10n,
+  }) async {
+    if (seconds == state.prefs.lockTimeoutSeconds) {
+      return true;
+    }
+    final allowed = await _guardProtectedSecurityChange(l10n: l10n);
+    if (!allowed) {
+      return false;
+    }
     await _persist(state.prefs.copyWith(lockTimeoutSeconds: seconds));
+    return true;
   }
 
-  Future<void> setHideWidgetDetailsWhenLocked(bool hide) async {
+  Future<bool> setHideWidgetDetailsWhenLocked(
+    bool hide, {
+    required AppLocalizations l10n,
+  }) async {
+    if (hide == state.prefs.hideWidgetDetailsWhenLocked) {
+      return true;
+    }
+    final allowed = await _guardProtectedSecurityChange(l10n: l10n);
+    if (!allowed) {
+      return false;
+    }
     await _persist(state.prefs.copyWith(hideWidgetDetailsWhenLocked: hide));
+    return true;
   }
 
   Future<void> setSupporterBadgeEnabled(bool enabled) async {
@@ -231,6 +322,7 @@ class SecurityLockController extends Notifier<SecurityLockState> {
             title: l10n.biometricPromptTitle,
             subtitle: l10n.biometricPromptSubtitle,
             negativeButtonLabel: l10n.cancel,
+            usePinButtonLabel: l10n.biometricUsePinButton,
             confirmationMode: state.prefs.confirmationMode,
           );
       if (result.succeeded) {
