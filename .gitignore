@@ -78,3 +78,9 @@ ios/Runner/GoogleService-Info.plist
 
 # Coverage
 coverage/
+
+# Web companion local env & build outputs
+web_companion/.env
+web_companion/.env.local
+web_companion/node_modules/
+web_companion/dist/

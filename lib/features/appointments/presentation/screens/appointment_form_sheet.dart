@@ -15,6 +15,7 @@ import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/widgets/contact_picker_sheet.dart';
 import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/reminders/presentation/send_message_template_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
@@ -394,7 +395,6 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   Future<void> _confirmDelete() async {
-    final l10n = context.l10n;
     final existing = widget.existing;
     if (existing == null) {
       return;
@@ -404,6 +404,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     if (!mounted) {
       return;
     }
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
@@ -454,7 +455,6 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   Future<void> _sendConfirmationWhatsApp() async {
-    final l10n = context.l10n;
     final existing = widget.existing;
     if (existing == null) {
       return;
@@ -473,21 +473,30 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     }
 
     await HapticFeedback.lightImpact();
-    final template = ref.read(responseTemplateBodyProvider);
-    final launched = await ref
-        .read(appointmentsControllerProvider.notifier)
-        .sendWhatsAppReminder(
-          appointment: targetAppointment,
-          templateBody: template,
-        );
+    if (!mounted) {
+      return;
+    }
+    final prefs = ref.read(appPreferencesProvider).valueOrNull;
+    final workerName = (prefs != null && prefs.isMultiWorkerActive)
+        ? (prefs.workerById(targetAppointment.workerId)?.name ?? '')
+        : '';
+    final launched = await SendMessageTemplateSheet.showForAppointment(
+      context,
+      appointment: targetAppointment,
+      workerName: workerName,
+    );
     if (!mounted) {
       return;
     }
     if (launched) {
-      setState(() => _reminderSent = true);
-    } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.whatsappOpenError)));
+      final latest = ref
+          .read(allActiveAppointmentsProvider)
+          .valueOrNull
+          ?.where((a) => a.id == targetAppointment.id)
+          .firstOrNull;
+      if (latest != null) {
+        setState(() => _reminderSent = latest.reminderSent);
+      }
     }
   }
 

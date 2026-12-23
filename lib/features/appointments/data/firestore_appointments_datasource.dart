@@ -139,14 +139,23 @@ class CloudTemplateDocument {
     required this.id,
     required this.name,
     required this.body,
+    this.isDefault = false,
+    this.deleted = false,
+    this.sortOrder = 0,
     required this.updatedAt,
   });
 
-  factory CloudTemplateDocument.fromEntity(ReminderTemplateEntity entity) {
+  factory CloudTemplateDocument.fromEntity(
+    ReminderTemplateEntity entity, {
+    bool deleted = false,
+  }) {
     return CloudTemplateDocument(
       id: entity.id,
       name: entity.name,
       body: entity.body,
+      isDefault: entity.isDefault,
+      deleted: deleted,
+      sortOrder: entity.sortOrder,
       updatedAt: entity.updatedAt.toUtc(),
     );
   }
@@ -161,6 +170,9 @@ class CloudTemplateDocument {
       id: (rawId != null && rawId.isNotEmpty) ? rawId : (documentId ?? ''),
       name: (data['name'] as String?) ?? '',
       body: (data['body'] as String?) ?? '',
+      isDefault: (data['isDefault'] as bool?) ?? false,
+      deleted: (data['deleted'] as bool?) ?? false,
+      sortOrder: (data['sortOrder'] as num?)?.toInt() ?? 0,
       updatedAt: _parseUtcDateTime(data['updatedAt']) ?? epoch,
     );
   }
@@ -168,6 +180,9 @@ class CloudTemplateDocument {
   final String id;
   final String name;
   final String body;
+  final bool isDefault;
+  final bool deleted;
+  final int sortOrder;
   final DateTime updatedAt;
 
   Map<String, dynamic> toMap() {
@@ -175,6 +190,9 @@ class CloudTemplateDocument {
       'id': id,
       'name': name,
       'body': body,
+      'isDefault': isDefault,
+      'deleted': deleted,
+      'sortOrder': sortOrder,
       'updatedAt': Timestamp.fromDate(updatedAt.toUtc()),
     };
   }
@@ -502,6 +520,12 @@ abstract interface class FirestoreSyncDatasource {
 
   Future<void> upsertTemplate(String userId, CloudTemplateDocument document);
 
+  Future<void> markTemplateDeleted(
+    String userId, {
+    required String templateId,
+    required DateTime deletedAt,
+  }) async {}
+
   Stream<List<CloudClientDocument>> watchClients(String userId);
 
   Future<List<CloudClientDocument>> fetchClients(String userId);
@@ -760,6 +784,28 @@ class FirestoreSyncDatasourceImpl implements FirestoreSyncDatasource {
       firestore,
       userId,
     ).doc(document.id).set(document.toMap(), SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> markTemplateDeleted(
+    String userId, {
+    required String templateId,
+    required DateTime deletedAt,
+  }) async {
+    final firestore = _firestore;
+    if (firestore == null || userId.isEmpty) {
+      return;
+    }
+
+    await _templatesCollection(firestore, userId).doc(templateId).set(
+      <String, dynamic>{
+        'id': templateId,
+        'deleted': true,
+        'isDefault': false,
+        'updatedAt': Timestamp.fromDate(deletedAt.toUtc()),
+      },
+      SetOptions(merge: true),
+    );
   }
 
   @override

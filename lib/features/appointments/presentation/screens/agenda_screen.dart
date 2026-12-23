@@ -30,6 +30,7 @@ import 'package:nudge/features/auth/presentation/auth_controller.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/reminders/presentation/send_message_template_sheet.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
@@ -1009,16 +1010,15 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
     BuildContext screenContext,
     AppointmentEntity appointment,
   ) async {
-    final l10n = AppLocalizations.of(screenContext);
-    final template = ref.read(responseTemplateBodyProvider);
-
-    final launched = await ref
-        .read(appointmentsControllerProvider.notifier)
-        .sendWhatsAppReminder(appointment: appointment, templateBody: template);
-    if (!launched && screenContext.mounted) {
-      ScaffoldMessenger.of(screenContext)
-          .showSnackBar(SnackBar(content: Text(l10n.whatsappOpenError)));
-    }
+    final prefs = ref.read(appPreferencesProvider).valueOrNull;
+    final workerName = (prefs != null && prefs.isMultiWorkerActive)
+        ? (prefs.workerById(appointment.workerId)?.name ?? '')
+        : '';
+    await SendMessageTemplateSheet.showForAppointment(
+      screenContext,
+      appointment: appointment,
+      workerName: workerName,
+    );
   }
 
   Future<void> _normalizeAppointmentContact(

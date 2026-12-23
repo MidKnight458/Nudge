@@ -1565,6 +1565,266 @@ class AppLocalizations {
     return '$modeLabel · $colorLabel$amoledSuffix';
   }
 
+  // Export reports (PDF & CSV)
+  String get exportReportTooltip =>
+      isEnglish ? 'Export report' : 'Exportar reporte';
+  String get exportReportTitle =>
+      isEnglish ? 'Export report' : 'Exportar reporte';
+  String get exportPdfOption => isEnglish ? 'Export as PDF' : 'Exportar en PDF';
+  String get exportPdfSubtitle => isEnglish
+      ? 'Formatted document with summary and full table.'
+      : 'Documento con resumen ejecutivo y tabla completa.';
+  String get exportCsvOption => isEnglish ? 'Export as CSV' : 'Exportar en CSV';
+  String get exportCsvSubtitle => isEnglish
+      ? 'Spreadsheet-ready file for Excel or Google Sheets.'
+      : 'Compatible con Excel y Hojas de cálculo de Google.';
+  String get exportEmptyError => isEnglish
+      ? 'There are no records to export with the current filters.'
+      : 'No hay registros para exportar con los filtros actuales.';
+  String get exportSuccessTitle => isEnglish ? 'Report ready' : 'Reporte listo';
+  String exportSuccessBody(String fileName) => isEnglish
+      ? 'Generated $fileName successfully.'
+      : 'Se generó $fileName correctamente.';
+  String get exportOpenAction => isEnglish ? 'Open' : 'Abrir';
+  String get exportShareAction => isEnglish ? 'Share' : 'Compartir';
+  String get exportGenericError => isEnglish
+      ? 'Could not export the report. Please try again.'
+      : 'No se pudo exportar el reporte. Intenta de nuevo.';
+  String get exportClientHistoryTooltip =>
+      isEnglish ? 'Export history' : 'Exportar historial';
+
+  // Multi-templates & send manager
+  String get templatesTitle =>
+      isEnglish ? 'WhatsApp Templates' : 'Plantillas de WhatsApp';
+  String get templatesSubtitle => isEnglish
+      ? 'Manage built-in and custom messages, set your default, and pick one when sending.'
+      : 'Administra mensajes integrados y personalizados, define tu predeterminada y elige cuál enviar.';
+  String get newTemplateButton =>
+      isEnglish ? 'New template' : 'Nueva plantilla';
+  String get editTemplateTitle =>
+      isEnglish ? 'Edit template' : 'Editar plantilla';
+  String get templateNameLabel =>
+      isEnglish ? 'Template name' : 'Nombre de la plantilla';
+  String get templateNameHint =>
+      isEnglish ? 'e.g. Location & parking' : 'Ej. Ubicación y estacionamiento';
+  String get templateNameRequiredError => isEnglish
+      ? 'Enter a name for the template.'
+      : 'Escribe un nombre para la plantilla.';
+  String get defaultTemplateBadge => isEnglish ? 'Default' : 'Predeterminada';
+  String get setAsDefaultAction =>
+      isEnglish ? 'Set as default' : 'Hacer predeterminada';
+  String get duplicateTemplateAction => isEnglish ? 'Duplicate' : 'Duplicar';
+  String get templateDeletedMessage =>
+      isEnglish ? 'Template deleted.' : 'Plantilla eliminada.';
+  String get templateDefaultUpdatedMessage => isEnglish
+      ? 'Default template updated.'
+      : 'Plantilla predeterminada actualizada.';
+  String get deleteTemplateTitle =>
+      isEnglish ? 'Delete template' : 'Eliminar plantilla';
+  String deleteTemplateConfirm(String name) => isEnglish
+      ? 'Delete "$name"? This removes it from your synced devices.'
+      : '¿Eliminar "$name"? Se quitará de tus dispositivos sincronizados.';
+  String get builtInTemplateBadge => isEnglish ? 'Built-in' : 'Integrada';
+  String get customTemplateBadge => isEnglish ? 'Custom' : 'Personalizada';
+  String get sendWithTemplateTitle =>
+      isEnglish ? 'Send WhatsApp message' : 'Enviar mensaje por WhatsApp';
+  String get chooseTemplateLabel => isEnglish ? 'Template' : 'Plantilla';
+  String get messagePreviewEditableLabel =>
+      isEnglish ? 'Message to send (editable)' : 'Mensaje a enviar (editable)';
+  String get markConfirmedOnSendLabel => isEnglish
+      ? 'Mark appointment as confirmed after sending'
+      : 'Marcar cita como confirmada al enviar';
+  String get copyMessageAction => isEnglish ? 'Copy' : 'Copiar';
+  String get messageCopiedMessage => isEnglish
+      ? 'Message copied to clipboard.'
+      : 'Mensaje copiado al portapapeles.';
+  String get sendWhatsAppNowAction =>
+      isEnglish ? 'Send on WhatsApp' : 'Enviar por WhatsApp';
+  String get manageTemplatesAction =>
+      isEnglish ? 'Manage templates' : 'Gestionar plantillas';
+  String get quickSendTooltip => isEnglish ? 'Quick send' : 'Envío rápido';
+  String get builtInTemplateNameTomorrow =>
+      isEnglish ? 'Reminder / Confirmation' : 'Confirmación';
+  String get builtInTemplateNameConfirmation =>
+      isEnglish ? 'Appointment booked' : 'Cita agendada';
+  String get builtInTemplateNameReschedule =>
+      isEnglish ? 'Reschedule' : 'Reagendar cita';
+  String get builtInTemplateNameFollowUp =>
+      isEnglish ? 'Post-visit follow-up' : 'Seguimiento post-cita';
+  String get builtInTemplateNameThanks =>
+      isEnglish ? 'Thank you' : 'Agradecimiento';
+  String get builtInTemplateNameCancellation =>
+      isEnglish ? 'Cancellation policy' : 'Política de cancelación';
+
+  // Biometric Security Lock
+  String get securitySectionTitle =>
+      isEnglish ? 'Security & lock' : 'Seguridad y bloqueo';
+  String get securitySectionSubtitle => isEnglish
+      ? 'Protect your schedule and client records with Face Unlock, fingerprint, or device PIN.'
+      : 'Protege tu agenda y expedientes con reconocimiento facial, huella o PIN del dispositivo.';
+  String get biometricLockToggleTitle =>
+      isEnglish ? 'Biometric app lock' : 'Bloqueo biométrico';
+  String get biometricLockToggleSubtitle => isEnglish
+      ? 'Ask for Face Unlock, fingerprint, or PIN when opening Nudge.'
+      : 'Pide reconocimiento facial, huella o PIN al abrir Nudge.';
+  String get biometricModeLabel =>
+      isEnglish ? 'Unlock behavior' : 'Comportamiento al desbloquear';
+  String get biometricModeInstantTitle => isEnglish
+      ? 'Instant (Face auto-unlock)'
+      : 'Automático (estilo Mercado Pago)';
+  String get biometricModeInstantSubtitle => isEnglish
+      ? 'Unlocks right after face recognition with fingerprint/PIN as fallback.'
+      : 'Desbloquea directo con reconocimiento facial, usando huella o PIN como respaldo.';
+  String get biometricModeConfirmTitle =>
+      isEnglish ? 'Require tap confirmation' : 'Pedir confirmación al tocar';
+  String get biometricModeConfirmSubtitle => isEnglish
+      ? 'Shows an explicit confirm button after recognizing your face or fingerprint.'
+      : 'Espera un toque de confirmación después de reconocer tu rostro o huella.';
+  String get biometricTimeoutLabel =>
+      isEnglish ? 'Re-lock delay' : 'Tiempo para volver a bloquear';
+  String get biometricTimeoutImmediate =>
+      isEnglish ? 'Immediately' : 'Inmediato';
+  String biometricTimeoutSecondsLabel(int seconds) {
+    if (seconds <= 0) {
+      return biometricTimeoutImmediate;
+    }
+    if (seconds < 60) {
+      return '$seconds s';
+    }
+    final mins = seconds ~/ 60;
+    return isEnglish ? '$mins min' : '$mins min';
+  }
+
+  String get hideWidgetsWhenLockedTitle => isEnglish
+      ? 'Hide widget details when locked'
+      : 'Ocultar nombres en widgets';
+  String get hideWidgetsWhenLockedSubtitle => isEnglish
+      ? 'Show appointment counts only on home screen widgets while app lock is enabled.'
+      : 'Muestra solo contadores en los widgets mientras el bloqueo esté activo.';
+  String get biometricUnavailableError => isEnglish
+      ? 'No biometrics or screen lock are configured on this device.'
+      : 'No hay biometría ni bloqueo de pantalla configurados en este dispositivo.';
+  String get biometricAuthFailedMessage => isEnglish
+      ? 'Authentication canceled or failed. App lock was not changed.'
+      : 'Autenticación cancelada o fallida. No se modificó el bloqueo.';
+  String get biometricLockEnabledMessage =>
+      isEnglish ? 'Biometric lock enabled.' : 'Bloqueo biométrico activado.';
+  String get biometricLockDisabledMessage => isEnglish
+      ? 'Biometric lock disabled.'
+      : 'Bloqueo biométrico desactivado.';
+  String get biometricPromptTitle =>
+      isEnglish ? 'Unlock Nudge' : 'Desbloquear Nudge';
+  String get biometricPromptSubtitle => isEnglish
+      ? 'Verify your identity to access your schedule.'
+      : 'Verifica tu identidad para acceder a tu agenda.';
+  String get biometricPromptConfirmEnable => isEnglish
+      ? 'Confirm your identity to enable app lock.'
+      : 'Confirma tu identidad para activar el bloqueo.';
+  String get biometricLockScreenTitle =>
+      isEnglish ? 'Nudge is locked' : 'Nudge está bloqueado';
+  String get biometricLockScreenSubtitle => isEnglish
+      ? 'Use Face Unlock, fingerprint, or your device PIN to continue.'
+      : 'Usa reconocimiento facial, huella o tu PIN para continuar.';
+  String get biometricUnlockButton => isEnglish ? 'Unlock' : 'Desbloquear';
+  String get securityEnabledShort => isEnglish ? 'Protected' : 'Protegida';
+  String get securityDisabledShort => isEnglish ? 'Off' : 'Desactivado';
+  String get biometricInstantShort => isEnglish ? 'Instant' : 'Automático';
+  String get biometricConfirmShort =>
+      isEnglish ? 'Tap to confirm' : 'Con toque';
+
+  // Home Screen Widgets
+  String get widgetsSectionTitle =>
+      isEnglish ? 'Home screen widgets' : 'Widgets de inicio';
+  String get widgetsSectionSubtitle => isEnglish
+      ? 'Add Nudge widgets to your Android home screen for instant access.'
+      : 'Agrega widgets de Nudge a tu pantalla de inicio en Android para ver tu día al instante.';
+  String get widgetNextTitle =>
+      isEnglish ? 'Next appointment' : 'Siguiente cita';
+  String get widgetNextSubtitle => isEnglish
+      ? 'Shows your next appointment today with a quick + button.'
+      : 'Muestra tu próxima cita de hoy y botón rápido +.';
+  String get widgetTodayTitle => isEnglish ? "Today's agenda" : 'Agenda de hoy';
+  String get widgetTodaySubtitle => isEnglish
+      ? 'Up to 5 appointments for today with shortcuts to New and Reminders.'
+      : 'Hasta 5 citas de hoy con accesos a Nueva cita y Recordatorios.';
+  String get widgetSummaryTitle =>
+      isEnglish ? 'Summary & reminders' : 'Resumen y recordatorios';
+  String get widgetSummarySubtitle => isEnglish
+      ? 'Counts for today and tomorrow pending confirmations.'
+      : 'Contadores de hoy y recordatorios pendientes de mañana.';
+  String get addWidgetButton => isEnglish ? 'Add' : 'Añadir';
+  String get widgetPinRequestedMessage => isEnglish
+      ? 'Confirm the widget placement on your home screen.'
+      : 'Confirma la ubicación del widget en tu pantalla de inicio.';
+  String get widgetPinUnsupportedMessage => isEnglish
+      ? 'Long-press your home screen and choose Widgets -> Nudge.'
+      : 'Mantén presionada tu pantalla de inicio y elige Widgets -> Nudge.';
+  String get widgetPrivateLabel => isEnglish ? 'Protected' : 'Protegido';
+  String get widgetNoAppointmentsToday =>
+      isEnglish ? 'No pending appointments today' : 'Sin citas pendientes hoy';
+  String get widgetNextBadge => isEnglish ? 'NEXT' : 'SIGUIENTE';
+  String get widgetRemindersButton => isEnglish ? 'Reminders' : 'Recordatorios';
+  String get widgetNewButton => isEnglish ? 'New' : 'Nueva';
+  String get widgetPendingTomorrowLabel =>
+      isEnglish ? 'Pending tomorrow' : 'Pendientes mañana';
+  String get widgetConfirmedTodayLabel =>
+      isEnglish ? 'Confirmed today' : 'Confirmadas hoy';
+  String get widgetTodayLabel => isEnglish ? 'Today' : 'Hoy';
+
+  // Supporter badge (PayPal)
+  String get supporterSectionTitle =>
+      isEnglish ? 'Support Nudge' : 'Apoyar a Nudge';
+  String get supporterSectionSubtitle => isEnglish
+      ? 'Nudge stays free with no ads or forced subscriptions. You can leave an optional tip via PayPal.'
+      : 'Nudge es gratis, sin anuncios ni suscripciones obligatorias. Puedes apoyar el proyecto de forma opcional por PayPal.';
+  String get supporterBadgeLabel => isEnglish ? 'Supporter' : 'Apoyo';
+  String get supporterPayPalButton =>
+      isEnglish ? 'Support via PayPal' : 'Apoyar con PayPal';
+  String get supporterToggleTitle =>
+      isEnglish ? 'Show supporter badge' : 'Mostrar insignia de apoyo';
+  String get supporterToggleSubtitle => isEnglish
+      ? 'Displays a subtle Supporter badge in Nudge as a thank-you.'
+      : 'Muestra una insignia discreta de apoyo dentro de Nudge.';
+  String get supporterOpenError => isEnglish
+      ? 'Could not open PayPal link.'
+      : 'No se pudo abrir el enlace de PayPal.';
+  String get supporterActiveSummary =>
+      isEnglish ? 'Supporter badge active' : 'Insignia de apoyo activa';
+  String get supporterOptionalSummary =>
+      isEnglish ? 'Optional PayPal support' : 'Apoyo opcional por PayPal';
+
+  // Web Companion info card
+  String get webCompanionSectionTitle =>
+      isEnglish ? 'Web Companion' : 'Companion Web';
+  String get webCompanionSectionSubtitle => isEnglish
+      ? 'Access your synced Nudge schedule, archive, clients, templates, and PDF/CSV exports from any desktop browser.'
+      : 'Accede a tu agenda, archivo, clientes, plantillas y reportes PDF/CSV desde el navegador de tu PC.';
+  String get webCompanionHowItWorks => isEnglish
+      ? 'Sign in with the same Google account used in Nudge. All data stays isolated per user in Cloud Firestore.'
+      : 'Inicia sesión con la misma cuenta de Google que usas en Nudge. Tus datos permanecen aislados en Cloud Firestore.';
+  String get webCompanionFolderHint => isEnglish
+      ? 'Source folder in repository: web_companion/ (Vite + React + TypeScript + Firebase).'
+      : 'Carpeta en el repositorio: web_companion/ (Vite + React + TypeScript + Firebase).';
+
+  // Onboarding highlights for new features
+  String get onboardingFeatureSecurityTitle =>
+      isEnglish ? 'Optional biometric lock' : 'Bloqueo biométrico opcional';
+  String get onboardingFeatureSecurityBody => isEnglish
+      ? 'Instant face unlock (Mercado Pago style) with fingerprint or PIN fallback, configurable anytime.'
+      : 'Desbloqueo facial inmediato (estilo Mercado Pago) con huella o PIN de respaldo, configurable en Ajustes.';
+  String get onboardingFeatureTemplatesExportsTitle => isEnglish
+      ? 'Multiple templates & PDF/CSV exports'
+      : 'Plantillas múltiples y reportes PDF/CSV';
+  String get onboardingFeatureTemplatesExportsBody => isEnglish
+      ? 'Choose from multiple WhatsApp templates when sending and export archive or client histories.'
+      : 'Elige entre varias plantillas al enviar por WhatsApp y exporta reportes o historiales en PDF y CSV.';
+  String get onboardingFeatureWidgetsWebTitle => isEnglish
+      ? 'Home widgets & Web Companion'
+      : 'Widgets de inicio y Companion Web';
+  String get onboardingFeatureWidgetsWebBody => isEnglish
+      ? 'Pin agenda widgets on Android and manage your synced schedule from your computer.'
+      : 'Fija widgets de agenda en Android y consulta tu agenda sincronizada desde tu PC.';
+
   static String _capitalize(String value) {
     if (value.isEmpty) {
       return value;

@@ -1472,6 +1472,74 @@ class $SyncMetadataTable extends SyncMetadata
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _biometricLockEnabledMeta =
+      const VerificationMeta('biometricLockEnabled');
+  @override
+  late final GeneratedColumn<bool> biometricLockEnabled = GeneratedColumn<bool>(
+    'biometric_lock_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("biometric_lock_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _biometricConfirmationModeMeta =
+      const VerificationMeta('biometricConfirmationMode');
+  @override
+  late final GeneratedColumn<String> biometricConfirmationMode =
+      GeneratedColumn<String>(
+        'biometric_confirmation_mode',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('instant'),
+      );
+  static const VerificationMeta _biometricLockTimeoutSecondsMeta =
+      const VerificationMeta('biometricLockTimeoutSeconds');
+  @override
+  late final GeneratedColumn<int> biometricLockTimeoutSeconds =
+      GeneratedColumn<int>(
+        'biometric_lock_timeout_seconds',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(0),
+      );
+  static const VerificationMeta _hideWidgetDetailsWhenLockedMeta =
+      const VerificationMeta('hideWidgetDetailsWhenLocked');
+  @override
+  late final GeneratedColumn<bool> hideWidgetDetailsWhenLocked =
+      GeneratedColumn<bool>(
+        'hide_widget_details_when_locked',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("hide_widget_details_when_locked" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
+  static const VerificationMeta _supporterBadgeEnabledMeta =
+      const VerificationMeta('supporterBadgeEnabled');
+  @override
+  late final GeneratedColumn<bool> supporterBadgeEnabled =
+      GeneratedColumn<bool>(
+        'supporter_badge_enabled',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("supporter_badge_enabled" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1484,6 +1552,11 @@ class $SyncMetadataTable extends SyncMetadata
     useDynamicColor,
     themeSeedColor,
     useAmoledBlack,
+    biometricLockEnabled,
+    biometricConfirmationMode,
+    biometricLockTimeoutSeconds,
+    hideWidgetDetailsWhenLocked,
+    supporterBadgeEnabled,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1575,6 +1648,51 @@ class $SyncMetadataTable extends SyncMetadata
         ),
       );
     }
+    if (data.containsKey('biometric_lock_enabled')) {
+      context.handle(
+        _biometricLockEnabledMeta,
+        biometricLockEnabled.isAcceptableOrUnknown(
+          data['biometric_lock_enabled']!,
+          _biometricLockEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('biometric_confirmation_mode')) {
+      context.handle(
+        _biometricConfirmationModeMeta,
+        biometricConfirmationMode.isAcceptableOrUnknown(
+          data['biometric_confirmation_mode']!,
+          _biometricConfirmationModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('biometric_lock_timeout_seconds')) {
+      context.handle(
+        _biometricLockTimeoutSecondsMeta,
+        biometricLockTimeoutSeconds.isAcceptableOrUnknown(
+          data['biometric_lock_timeout_seconds']!,
+          _biometricLockTimeoutSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('hide_widget_details_when_locked')) {
+      context.handle(
+        _hideWidgetDetailsWhenLockedMeta,
+        hideWidgetDetailsWhenLocked.isAcceptableOrUnknown(
+          data['hide_widget_details_when_locked']!,
+          _hideWidgetDetailsWhenLockedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('supporter_badge_enabled')) {
+      context.handle(
+        _supporterBadgeEnabledMeta,
+        supporterBadgeEnabled.isAcceptableOrUnknown(
+          data['supporter_badge_enabled']!,
+          _supporterBadgeEnabledMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1624,6 +1742,26 @@ class $SyncMetadataTable extends SyncMetadata
         DriftSqlType.bool,
         data['${effectivePrefix}use_amoled_black'],
       )!,
+      biometricLockEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}biometric_lock_enabled'],
+      )!,
+      biometricConfirmationMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}biometric_confirmation_mode'],
+      )!,
+      biometricLockTimeoutSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}biometric_lock_timeout_seconds'],
+      )!,
+      hideWidgetDetailsWhenLocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hide_widget_details_when_locked'],
+      )!,
+      supporterBadgeEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}supporter_badge_enabled'],
+      )!,
     );
   }
 
@@ -1645,6 +1783,11 @@ class SyncMetadataRecord extends DataClass
   final bool useDynamicColor;
   final int themeSeedColor;
   final bool useAmoledBlack;
+  final bool biometricLockEnabled;
+  final String biometricConfirmationMode;
+  final int biometricLockTimeoutSeconds;
+  final bool hideWidgetDetailsWhenLocked;
+  final bool supporterBadgeEnabled;
   const SyncMetadataRecord({
     required this.id,
     this.syncToken,
@@ -1656,6 +1799,11 @@ class SyncMetadataRecord extends DataClass
     required this.useDynamicColor,
     required this.themeSeedColor,
     required this.useAmoledBlack,
+    required this.biometricLockEnabled,
+    required this.biometricConfirmationMode,
+    required this.biometricLockTimeoutSeconds,
+    required this.hideWidgetDetailsWhenLocked,
+    required this.supporterBadgeEnabled,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1676,6 +1824,17 @@ class SyncMetadataRecord extends DataClass
     map['use_dynamic_color'] = Variable<bool>(useDynamicColor);
     map['theme_seed_color'] = Variable<int>(themeSeedColor);
     map['use_amoled_black'] = Variable<bool>(useAmoledBlack);
+    map['biometric_lock_enabled'] = Variable<bool>(biometricLockEnabled);
+    map['biometric_confirmation_mode'] = Variable<String>(
+      biometricConfirmationMode,
+    );
+    map['biometric_lock_timeout_seconds'] = Variable<int>(
+      biometricLockTimeoutSeconds,
+    );
+    map['hide_widget_details_when_locked'] = Variable<bool>(
+      hideWidgetDetailsWhenLocked,
+    );
+    map['supporter_badge_enabled'] = Variable<bool>(supporterBadgeEnabled);
     return map;
   }
 
@@ -1697,6 +1856,11 @@ class SyncMetadataRecord extends DataClass
       useDynamicColor: Value(useDynamicColor),
       themeSeedColor: Value(themeSeedColor),
       useAmoledBlack: Value(useAmoledBlack),
+      biometricLockEnabled: Value(biometricLockEnabled),
+      biometricConfirmationMode: Value(biometricConfirmationMode),
+      biometricLockTimeoutSeconds: Value(biometricLockTimeoutSeconds),
+      hideWidgetDetailsWhenLocked: Value(hideWidgetDetailsWhenLocked),
+      supporterBadgeEnabled: Value(supporterBadgeEnabled),
     );
   }
 
@@ -1722,6 +1886,21 @@ class SyncMetadataRecord extends DataClass
       useDynamicColor: serializer.fromJson<bool>(json['useDynamicColor']),
       themeSeedColor: serializer.fromJson<int>(json['themeSeedColor']),
       useAmoledBlack: serializer.fromJson<bool>(json['useAmoledBlack']),
+      biometricLockEnabled: serializer.fromJson<bool>(
+        json['biometricLockEnabled'],
+      ),
+      biometricConfirmationMode: serializer.fromJson<String>(
+        json['biometricConfirmationMode'],
+      ),
+      biometricLockTimeoutSeconds: serializer.fromJson<int>(
+        json['biometricLockTimeoutSeconds'],
+      ),
+      hideWidgetDetailsWhenLocked: serializer.fromJson<bool>(
+        json['hideWidgetDetailsWhenLocked'],
+      ),
+      supporterBadgeEnabled: serializer.fromJson<bool>(
+        json['supporterBadgeEnabled'],
+      ),
     );
   }
   @override
@@ -1738,6 +1917,17 @@ class SyncMetadataRecord extends DataClass
       'useDynamicColor': serializer.toJson<bool>(useDynamicColor),
       'themeSeedColor': serializer.toJson<int>(themeSeedColor),
       'useAmoledBlack': serializer.toJson<bool>(useAmoledBlack),
+      'biometricLockEnabled': serializer.toJson<bool>(biometricLockEnabled),
+      'biometricConfirmationMode': serializer.toJson<String>(
+        biometricConfirmationMode,
+      ),
+      'biometricLockTimeoutSeconds': serializer.toJson<int>(
+        biometricLockTimeoutSeconds,
+      ),
+      'hideWidgetDetailsWhenLocked': serializer.toJson<bool>(
+        hideWidgetDetailsWhenLocked,
+      ),
+      'supporterBadgeEnabled': serializer.toJson<bool>(supporterBadgeEnabled),
     };
   }
 
@@ -1752,6 +1942,11 @@ class SyncMetadataRecord extends DataClass
     bool? useDynamicColor,
     int? themeSeedColor,
     bool? useAmoledBlack,
+    bool? biometricLockEnabled,
+    String? biometricConfirmationMode,
+    int? biometricLockTimeoutSeconds,
+    bool? hideWidgetDetailsWhenLocked,
+    bool? supporterBadgeEnabled,
   }) => SyncMetadataRecord(
     id: id ?? this.id,
     syncToken: syncToken.present ? syncToken.value : this.syncToken,
@@ -1767,6 +1962,14 @@ class SyncMetadataRecord extends DataClass
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
     themeSeedColor: themeSeedColor ?? this.themeSeedColor,
     useAmoledBlack: useAmoledBlack ?? this.useAmoledBlack,
+    biometricLockEnabled: biometricLockEnabled ?? this.biometricLockEnabled,
+    biometricConfirmationMode:
+        biometricConfirmationMode ?? this.biometricConfirmationMode,
+    biometricLockTimeoutSeconds:
+        biometricLockTimeoutSeconds ?? this.biometricLockTimeoutSeconds,
+    hideWidgetDetailsWhenLocked:
+        hideWidgetDetailsWhenLocked ?? this.hideWidgetDetailsWhenLocked,
+    supporterBadgeEnabled: supporterBadgeEnabled ?? this.supporterBadgeEnabled,
   );
   SyncMetadataRecord copyWithCompanion(SyncMetadataCompanion data) {
     return SyncMetadataRecord(
@@ -1794,6 +1997,21 @@ class SyncMetadataRecord extends DataClass
       useAmoledBlack: data.useAmoledBlack.present
           ? data.useAmoledBlack.value
           : this.useAmoledBlack,
+      biometricLockEnabled: data.biometricLockEnabled.present
+          ? data.biometricLockEnabled.value
+          : this.biometricLockEnabled,
+      biometricConfirmationMode: data.biometricConfirmationMode.present
+          ? data.biometricConfirmationMode.value
+          : this.biometricConfirmationMode,
+      biometricLockTimeoutSeconds: data.biometricLockTimeoutSeconds.present
+          ? data.biometricLockTimeoutSeconds.value
+          : this.biometricLockTimeoutSeconds,
+      hideWidgetDetailsWhenLocked: data.hideWidgetDetailsWhenLocked.present
+          ? data.hideWidgetDetailsWhenLocked.value
+          : this.hideWidgetDetailsWhenLocked,
+      supporterBadgeEnabled: data.supporterBadgeEnabled.present
+          ? data.supporterBadgeEnabled.value
+          : this.supporterBadgeEnabled,
     );
   }
 
@@ -1809,7 +2027,12 @@ class SyncMetadataRecord extends DataClass
           ..write('themeMode: $themeMode, ')
           ..write('useDynamicColor: $useDynamicColor, ')
           ..write('themeSeedColor: $themeSeedColor, ')
-          ..write('useAmoledBlack: $useAmoledBlack')
+          ..write('useAmoledBlack: $useAmoledBlack, ')
+          ..write('biometricLockEnabled: $biometricLockEnabled, ')
+          ..write('biometricConfirmationMode: $biometricConfirmationMode, ')
+          ..write('biometricLockTimeoutSeconds: $biometricLockTimeoutSeconds, ')
+          ..write('hideWidgetDetailsWhenLocked: $hideWidgetDetailsWhenLocked, ')
+          ..write('supporterBadgeEnabled: $supporterBadgeEnabled')
           ..write(')'))
         .toString();
   }
@@ -1826,6 +2049,11 @@ class SyncMetadataRecord extends DataClass
     useDynamicColor,
     themeSeedColor,
     useAmoledBlack,
+    biometricLockEnabled,
+    biometricConfirmationMode,
+    biometricLockTimeoutSeconds,
+    hideWidgetDetailsWhenLocked,
+    supporterBadgeEnabled,
   );
   @override
   bool operator ==(Object other) =>
@@ -1840,7 +2068,14 @@ class SyncMetadataRecord extends DataClass
           other.themeMode == this.themeMode &&
           other.useDynamicColor == this.useDynamicColor &&
           other.themeSeedColor == this.themeSeedColor &&
-          other.useAmoledBlack == this.useAmoledBlack);
+          other.useAmoledBlack == this.useAmoledBlack &&
+          other.biometricLockEnabled == this.biometricLockEnabled &&
+          other.biometricConfirmationMode == this.biometricConfirmationMode &&
+          other.biometricLockTimeoutSeconds ==
+              this.biometricLockTimeoutSeconds &&
+          other.hideWidgetDetailsWhenLocked ==
+              this.hideWidgetDetailsWhenLocked &&
+          other.supporterBadgeEnabled == this.supporterBadgeEnabled);
 }
 
 class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
@@ -1854,6 +2089,11 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
   final Value<bool> useDynamicColor;
   final Value<int> themeSeedColor;
   final Value<bool> useAmoledBlack;
+  final Value<bool> biometricLockEnabled;
+  final Value<String> biometricConfirmationMode;
+  final Value<int> biometricLockTimeoutSeconds;
+  final Value<bool> hideWidgetDetailsWhenLocked;
+  final Value<bool> supporterBadgeEnabled;
   const SyncMetadataCompanion({
     this.id = const Value.absent(),
     this.syncToken = const Value.absent(),
@@ -1865,6 +2105,11 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     this.useDynamicColor = const Value.absent(),
     this.themeSeedColor = const Value.absent(),
     this.useAmoledBlack = const Value.absent(),
+    this.biometricLockEnabled = const Value.absent(),
+    this.biometricConfirmationMode = const Value.absent(),
+    this.biometricLockTimeoutSeconds = const Value.absent(),
+    this.hideWidgetDetailsWhenLocked = const Value.absent(),
+    this.supporterBadgeEnabled = const Value.absent(),
   });
   SyncMetadataCompanion.insert({
     this.id = const Value.absent(),
@@ -1877,6 +2122,11 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     this.useDynamicColor = const Value.absent(),
     this.themeSeedColor = const Value.absent(),
     this.useAmoledBlack = const Value.absent(),
+    this.biometricLockEnabled = const Value.absent(),
+    this.biometricConfirmationMode = const Value.absent(),
+    this.biometricLockTimeoutSeconds = const Value.absent(),
+    this.hideWidgetDetailsWhenLocked = const Value.absent(),
+    this.supporterBadgeEnabled = const Value.absent(),
   });
   static Insertable<SyncMetadataRecord> custom({
     Expression<int>? id,
@@ -1889,6 +2139,11 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     Expression<bool>? useDynamicColor,
     Expression<int>? themeSeedColor,
     Expression<bool>? useAmoledBlack,
+    Expression<bool>? biometricLockEnabled,
+    Expression<String>? biometricConfirmationMode,
+    Expression<int>? biometricLockTimeoutSeconds,
+    Expression<bool>? hideWidgetDetailsWhenLocked,
+    Expression<bool>? supporterBadgeEnabled,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1903,6 +2158,16 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
       if (useDynamicColor != null) 'use_dynamic_color': useDynamicColor,
       if (themeSeedColor != null) 'theme_seed_color': themeSeedColor,
       if (useAmoledBlack != null) 'use_amoled_black': useAmoledBlack,
+      if (biometricLockEnabled != null)
+        'biometric_lock_enabled': biometricLockEnabled,
+      if (biometricConfirmationMode != null)
+        'biometric_confirmation_mode': biometricConfirmationMode,
+      if (biometricLockTimeoutSeconds != null)
+        'biometric_lock_timeout_seconds': biometricLockTimeoutSeconds,
+      if (hideWidgetDetailsWhenLocked != null)
+        'hide_widget_details_when_locked': hideWidgetDetailsWhenLocked,
+      if (supporterBadgeEnabled != null)
+        'supporter_badge_enabled': supporterBadgeEnabled,
     });
   }
 
@@ -1917,6 +2182,11 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     Value<bool>? useDynamicColor,
     Value<int>? themeSeedColor,
     Value<bool>? useAmoledBlack,
+    Value<bool>? biometricLockEnabled,
+    Value<String>? biometricConfirmationMode,
+    Value<int>? biometricLockTimeoutSeconds,
+    Value<bool>? hideWidgetDetailsWhenLocked,
+    Value<bool>? supporterBadgeEnabled,
   }) {
     return SyncMetadataCompanion(
       id: id ?? this.id,
@@ -1929,6 +2199,15 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
       useDynamicColor: useDynamicColor ?? this.useDynamicColor,
       themeSeedColor: themeSeedColor ?? this.themeSeedColor,
       useAmoledBlack: useAmoledBlack ?? this.useAmoledBlack,
+      biometricLockEnabled: biometricLockEnabled ?? this.biometricLockEnabled,
+      biometricConfirmationMode:
+          biometricConfirmationMode ?? this.biometricConfirmationMode,
+      biometricLockTimeoutSeconds:
+          biometricLockTimeoutSeconds ?? this.biometricLockTimeoutSeconds,
+      hideWidgetDetailsWhenLocked:
+          hideWidgetDetailsWhenLocked ?? this.hideWidgetDetailsWhenLocked,
+      supporterBadgeEnabled:
+          supporterBadgeEnabled ?? this.supporterBadgeEnabled,
     );
   }
 
@@ -1965,6 +2244,31 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
     if (useAmoledBlack.present) {
       map['use_amoled_black'] = Variable<bool>(useAmoledBlack.value);
     }
+    if (biometricLockEnabled.present) {
+      map['biometric_lock_enabled'] = Variable<bool>(
+        biometricLockEnabled.value,
+      );
+    }
+    if (biometricConfirmationMode.present) {
+      map['biometric_confirmation_mode'] = Variable<String>(
+        biometricConfirmationMode.value,
+      );
+    }
+    if (biometricLockTimeoutSeconds.present) {
+      map['biometric_lock_timeout_seconds'] = Variable<int>(
+        biometricLockTimeoutSeconds.value,
+      );
+    }
+    if (hideWidgetDetailsWhenLocked.present) {
+      map['hide_widget_details_when_locked'] = Variable<bool>(
+        hideWidgetDetailsWhenLocked.value,
+      );
+    }
+    if (supporterBadgeEnabled.present) {
+      map['supporter_badge_enabled'] = Variable<bool>(
+        supporterBadgeEnabled.value,
+      );
+    }
     return map;
   }
 
@@ -1980,7 +2284,12 @@ class SyncMetadataCompanion extends UpdateCompanion<SyncMetadataRecord> {
           ..write('themeMode: $themeMode, ')
           ..write('useDynamicColor: $useDynamicColor, ')
           ..write('themeSeedColor: $themeSeedColor, ')
-          ..write('useAmoledBlack: $useAmoledBlack')
+          ..write('useAmoledBlack: $useAmoledBlack, ')
+          ..write('biometricLockEnabled: $biometricLockEnabled, ')
+          ..write('biometricConfirmationMode: $biometricConfirmationMode, ')
+          ..write('biometricLockTimeoutSeconds: $biometricLockTimeoutSeconds, ')
+          ..write('hideWidgetDetailsWhenLocked: $hideWidgetDetailsWhenLocked, ')
+          ..write('supporterBadgeEnabled: $supporterBadgeEnabled')
           ..write(')'))
         .toString();
   }
@@ -2019,6 +2328,48 @@ class $ReminderTemplatesTable extends ReminderTemplates
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _isDefaultMeta = const VerificationMeta(
+    'isDefault',
+  );
+  @override
+  late final GeneratedColumn<bool> isDefault = GeneratedColumn<bool>(
+    'is_default',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_default" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -2031,7 +2382,15 @@ class $ReminderTemplatesTable extends ReminderTemplates
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, name, body, updatedAt];
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    body,
+    isDefault,
+    deleted,
+    sortOrder,
+    updatedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2065,6 +2424,24 @@ class $ReminderTemplatesTable extends ReminderTemplates
     } else if (isInserting) {
       context.missing(_bodyMeta);
     }
+    if (data.containsKey('is_default')) {
+      context.handle(
+        _isDefaultMeta,
+        isDefault.isAcceptableOrUnknown(data['is_default']!, _isDefaultMeta),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -2094,6 +2471,18 @@ class $ReminderTemplatesTable extends ReminderTemplates
         DriftSqlType.string,
         data['${effectivePrefix}body'],
       )!,
+      isDefault: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_default'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -2112,11 +2501,17 @@ class ReminderTemplate extends DataClass
   final String id;
   final String name;
   final String body;
+  final bool isDefault;
+  final bool deleted;
+  final int sortOrder;
   final DateTime updatedAt;
   const ReminderTemplate({
     required this.id,
     required this.name,
     required this.body,
+    required this.isDefault,
+    required this.deleted,
+    required this.sortOrder,
     required this.updatedAt,
   });
   @override
@@ -2125,6 +2520,9 @@ class ReminderTemplate extends DataClass
     map['id'] = Variable<String>(id);
     map['name'] = Variable<String>(name);
     map['body'] = Variable<String>(body);
+    map['is_default'] = Variable<bool>(isDefault);
+    map['deleted'] = Variable<bool>(deleted);
+    map['sort_order'] = Variable<int>(sortOrder);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -2134,6 +2532,9 @@ class ReminderTemplate extends DataClass
       id: Value(id),
       name: Value(name),
       body: Value(body),
+      isDefault: Value(isDefault),
+      deleted: Value(deleted),
+      sortOrder: Value(sortOrder),
       updatedAt: Value(updatedAt),
     );
   }
@@ -2147,6 +2548,9 @@ class ReminderTemplate extends DataClass
       id: serializer.fromJson<String>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       body: serializer.fromJson<String>(json['body']),
+      isDefault: serializer.fromJson<bool>(json['isDefault']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -2157,6 +2561,9 @@ class ReminderTemplate extends DataClass
       'id': serializer.toJson<String>(id),
       'name': serializer.toJson<String>(name),
       'body': serializer.toJson<String>(body),
+      'isDefault': serializer.toJson<bool>(isDefault),
+      'deleted': serializer.toJson<bool>(deleted),
+      'sortOrder': serializer.toJson<int>(sortOrder),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -2165,11 +2572,17 @@ class ReminderTemplate extends DataClass
     String? id,
     String? name,
     String? body,
+    bool? isDefault,
+    bool? deleted,
+    int? sortOrder,
     DateTime? updatedAt,
   }) => ReminderTemplate(
     id: id ?? this.id,
     name: name ?? this.name,
     body: body ?? this.body,
+    isDefault: isDefault ?? this.isDefault,
+    deleted: deleted ?? this.deleted,
+    sortOrder: sortOrder ?? this.sortOrder,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   ReminderTemplate copyWithCompanion(ReminderTemplatesCompanion data) {
@@ -2177,6 +2590,9 @@ class ReminderTemplate extends DataClass
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       body: data.body.present ? data.body.value : this.body,
+      isDefault: data.isDefault.present ? data.isDefault.value : this.isDefault,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -2187,13 +2603,17 @@ class ReminderTemplate extends DataClass
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('body: $body, ')
+          ..write('isDefault: $isDefault, ')
+          ..write('deleted: $deleted, ')
+          ..write('sortOrder: $sortOrder, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, body, updatedAt);
+  int get hashCode =>
+      Object.hash(id, name, body, isDefault, deleted, sortOrder, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2201,6 +2621,9 @@ class ReminderTemplate extends DataClass
           other.id == this.id &&
           other.name == this.name &&
           other.body == this.body &&
+          other.isDefault == this.isDefault &&
+          other.deleted == this.deleted &&
+          other.sortOrder == this.sortOrder &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -2208,12 +2631,18 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
   final Value<String> id;
   final Value<String> name;
   final Value<String> body;
+  final Value<bool> isDefault;
+  final Value<bool> deleted;
+  final Value<int> sortOrder;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const ReminderTemplatesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.body = const Value.absent(),
+    this.isDefault = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2221,6 +2650,9 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
     required String id,
     required String name,
     required String body,
+    this.isDefault = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -2231,6 +2663,9 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
     Expression<String>? id,
     Expression<String>? name,
     Expression<String>? body,
+    Expression<bool>? isDefault,
+    Expression<bool>? deleted,
+    Expression<int>? sortOrder,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -2238,6 +2673,9 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (body != null) 'body': body,
+      if (isDefault != null) 'is_default': isDefault,
+      if (deleted != null) 'deleted': deleted,
+      if (sortOrder != null) 'sort_order': sortOrder,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2247,6 +2685,9 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
     Value<String>? id,
     Value<String>? name,
     Value<String>? body,
+    Value<bool>? isDefault,
+    Value<bool>? deleted,
+    Value<int>? sortOrder,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -2254,6 +2695,9 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
       id: id ?? this.id,
       name: name ?? this.name,
       body: body ?? this.body,
+      isDefault: isDefault ?? this.isDefault,
+      deleted: deleted ?? this.deleted,
+      sortOrder: sortOrder ?? this.sortOrder,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -2271,6 +2715,15 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
     if (body.present) {
       map['body'] = Variable<String>(body.value);
     }
+    if (isDefault.present) {
+      map['is_default'] = Variable<bool>(isDefault.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -2286,6 +2739,9 @@ class ReminderTemplatesCompanion extends UpdateCompanion<ReminderTemplate> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('body: $body, ')
+          ..write('isDefault: $isDefault, ')
+          ..write('deleted: $deleted, ')
+          ..write('sortOrder: $sortOrder, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -5198,6 +5654,11 @@ typedef $$SyncMetadataTableCreateCompanionBuilder =
       Value<bool> useDynamicColor,
       Value<int> themeSeedColor,
       Value<bool> useAmoledBlack,
+      Value<bool> biometricLockEnabled,
+      Value<String> biometricConfirmationMode,
+      Value<int> biometricLockTimeoutSeconds,
+      Value<bool> hideWidgetDetailsWhenLocked,
+      Value<bool> supporterBadgeEnabled,
     });
 typedef $$SyncMetadataTableUpdateCompanionBuilder =
     SyncMetadataCompanion Function({
@@ -5211,6 +5672,11 @@ typedef $$SyncMetadataTableUpdateCompanionBuilder =
       Value<bool> useDynamicColor,
       Value<int> themeSeedColor,
       Value<bool> useAmoledBlack,
+      Value<bool> biometricLockEnabled,
+      Value<String> biometricConfirmationMode,
+      Value<int> biometricLockTimeoutSeconds,
+      Value<bool> hideWidgetDetailsWhenLocked,
+      Value<bool> supporterBadgeEnabled,
     });
 
 class $$SyncMetadataTableFilterComposer
@@ -5269,6 +5735,31 @@ class $$SyncMetadataTableFilterComposer
 
   ColumnFilters<bool> get useAmoledBlack => $composableBuilder(
     column: $table.useAmoledBlack,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get biometricLockEnabled => $composableBuilder(
+    column: $table.biometricLockEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get biometricConfirmationMode => $composableBuilder(
+    column: $table.biometricConfirmationMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get biometricLockTimeoutSeconds => $composableBuilder(
+    column: $table.biometricLockTimeoutSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hideWidgetDetailsWhenLocked => $composableBuilder(
+    column: $table.hideWidgetDetailsWhenLocked,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get supporterBadgeEnabled => $composableBuilder(
+    column: $table.supporterBadgeEnabled,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5331,6 +5822,31 @@ class $$SyncMetadataTableOrderingComposer
     column: $table.useAmoledBlack,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get biometricLockEnabled => $composableBuilder(
+    column: $table.biometricLockEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get biometricConfirmationMode => $composableBuilder(
+    column: $table.biometricConfirmationMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get biometricLockTimeoutSeconds => $composableBuilder(
+    column: $table.biometricLockTimeoutSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hideWidgetDetailsWhenLocked => $composableBuilder(
+    column: $table.hideWidgetDetailsWhenLocked,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get supporterBadgeEnabled => $composableBuilder(
+    column: $table.supporterBadgeEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncMetadataTableAnnotationComposer
@@ -5385,6 +5901,31 @@ class $$SyncMetadataTableAnnotationComposer
     column: $table.useAmoledBlack,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get biometricLockEnabled => $composableBuilder(
+    column: $table.biometricLockEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get biometricConfirmationMode => $composableBuilder(
+    column: $table.biometricConfirmationMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get biometricLockTimeoutSeconds => $composableBuilder(
+    column: $table.biometricLockTimeoutSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get hideWidgetDetailsWhenLocked => $composableBuilder(
+    column: $table.hideWidgetDetailsWhenLocked,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get supporterBadgeEnabled => $composableBuilder(
+    column: $table.supporterBadgeEnabled,
+    builder: (column) => column,
+  );
 }
 
 class $$SyncMetadataTableTableManager
@@ -5432,6 +5973,11 @@ class $$SyncMetadataTableTableManager
                 Value<bool> useDynamicColor = const Value.absent(),
                 Value<int> themeSeedColor = const Value.absent(),
                 Value<bool> useAmoledBlack = const Value.absent(),
+                Value<bool> biometricLockEnabled = const Value.absent(),
+                Value<String> biometricConfirmationMode = const Value.absent(),
+                Value<int> biometricLockTimeoutSeconds = const Value.absent(),
+                Value<bool> hideWidgetDetailsWhenLocked = const Value.absent(),
+                Value<bool> supporterBadgeEnabled = const Value.absent(),
               }) => SyncMetadataCompanion(
                 id: id,
                 syncToken: syncToken,
@@ -5443,6 +5989,11 @@ class $$SyncMetadataTableTableManager
                 useDynamicColor: useDynamicColor,
                 themeSeedColor: themeSeedColor,
                 useAmoledBlack: useAmoledBlack,
+                biometricLockEnabled: biometricLockEnabled,
+                biometricConfirmationMode: biometricConfirmationMode,
+                biometricLockTimeoutSeconds: biometricLockTimeoutSeconds,
+                hideWidgetDetailsWhenLocked: hideWidgetDetailsWhenLocked,
+                supporterBadgeEnabled: supporterBadgeEnabled,
               ),
           createCompanionCallback:
               ({
@@ -5456,6 +6007,11 @@ class $$SyncMetadataTableTableManager
                 Value<bool> useDynamicColor = const Value.absent(),
                 Value<int> themeSeedColor = const Value.absent(),
                 Value<bool> useAmoledBlack = const Value.absent(),
+                Value<bool> biometricLockEnabled = const Value.absent(),
+                Value<String> biometricConfirmationMode = const Value.absent(),
+                Value<int> biometricLockTimeoutSeconds = const Value.absent(),
+                Value<bool> hideWidgetDetailsWhenLocked = const Value.absent(),
+                Value<bool> supporterBadgeEnabled = const Value.absent(),
               }) => SyncMetadataCompanion.insert(
                 id: id,
                 syncToken: syncToken,
@@ -5467,6 +6023,11 @@ class $$SyncMetadataTableTableManager
                 useDynamicColor: useDynamicColor,
                 themeSeedColor: themeSeedColor,
                 useAmoledBlack: useAmoledBlack,
+                biometricLockEnabled: biometricLockEnabled,
+                biometricConfirmationMode: biometricConfirmationMode,
+                biometricLockTimeoutSeconds: biometricLockTimeoutSeconds,
+                hideWidgetDetailsWhenLocked: hideWidgetDetailsWhenLocked,
+                supporterBadgeEnabled: supporterBadgeEnabled,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -5507,6 +6068,9 @@ typedef $$ReminderTemplatesTableCreateCompanionBuilder =
       required String id,
       required String name,
       required String body,
+      Value<bool> isDefault,
+      Value<bool> deleted,
+      Value<int> sortOrder,
       required DateTime updatedAt,
       Value<int> rowid,
     });
@@ -5515,6 +6079,9 @@ typedef $$ReminderTemplatesTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> name,
       Value<String> body,
+      Value<bool> isDefault,
+      Value<bool> deleted,
+      Value<int> sortOrder,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -5540,6 +6107,21 @@ class $$ReminderTemplatesTableFilterComposer
 
   ColumnFilters<String> get body => $composableBuilder(
     column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDefault => $composableBuilder(
+    column: $table.isDefault,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5573,6 +6155,21 @@ class $$ReminderTemplatesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isDefault => $composableBuilder(
+    column: $table.isDefault,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -5596,6 +6193,15 @@ class $$ReminderTemplatesTableAnnotationComposer
 
   GeneratedColumn<String> get body =>
       $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDefault =>
+      $composableBuilder(column: $table.isDefault, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -5644,12 +6250,18 @@ class $$ReminderTemplatesTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> body = const Value.absent(),
+                Value<bool> isDefault = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ReminderTemplatesCompanion(
                 id: id,
                 name: name,
                 body: body,
+                isDefault: isDefault,
+                deleted: deleted,
+                sortOrder: sortOrder,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -5658,12 +6270,18 @@ class $$ReminderTemplatesTableTableManager
                 required String id,
                 required String name,
                 required String body,
+                Value<bool> isDefault = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
               }) => ReminderTemplatesCompanion.insert(
                 id: id,
                 name: name,
                 body: body,
+                isDefault: isDefault,
+                deleted: deleted,
+                sortOrder: sortOrder,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
@@ -10,13 +11,16 @@ import 'package:nudge/features/appointments/domain/entities/appointment_entity.d
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/reminders/domain/reminder_template.dart';
+import 'package:nudge/features/reminders/presentation/send_message_template_sheet.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
 /// Expressive bottom sheet listing all appointments for tomorrow so the user
-/// can dispatch WhatsApp confirmations or undo accidental confirmations.
-class TomorrowRemindersSheet extends ConsumerWidget {
+/// can dispatch WhatsApp confirmations using any template or undo accidental
+/// confirmations.
+class TomorrowRemindersSheet extends ConsumerStatefulWidget {
   const TomorrowRemindersSheet({super.key});
 
   static Future<void> show(BuildContext context) {
@@ -29,13 +33,51 @@ class TomorrowRemindersSheet extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TomorrowRemindersSheet> createState() =>
+      _TomorrowRemindersSheetState();
+}
+
+class _TomorrowRemindersSheetState
+    extends ConsumerState<TomorrowRemindersSheet> {
+  String? _selectedTemplateId;
+
+  String _templateDisplayName(
+    AppLocalizations l10n,
+    ReminderTemplateEntity tpl,
+  ) {
+    if (!tpl.isBuiltIn) {
+      return tpl.name;
+    }
+    return switch (tpl.id) {
+      AppConstants.tomorrowTemplateId => l10n.builtInTemplateNameTomorrow,
+      AppConstants.confirmationTemplateId =>
+        l10n.builtInTemplateNameConfirmation,
+      AppConstants.rescheduleTemplateId => l10n.builtInTemplateNameReschedule,
+      AppConstants.followUpTemplateId => l10n.builtInTemplateNameFollowUp,
+      AppConstants.thanksTemplateId => l10n.builtInTemplateNameThanks,
+      AppConstants.cancellationPolicyTemplateId =>
+        l10n.builtInTemplateNameCancellation,
+      _ => tpl.name,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final tomorrowAsync = ref.watch(tomorrowAppointmentsProvider);
     final prefs = ref.watch(appPreferencesProvider).valueOrNull;
-    final templateBody = ref.watch(responseTemplateBodyProvider);
+    final templates =
+        ref.watch(reminderTemplatesProvider).valueOrNull ??
+        const <ReminderTemplateEntity>[];
+    final activeTemplate =
+        (_selectedTemplateId != null
+            ? templates.where((t) => t.id == _selectedTemplateId).firstOrNull
+            : null) ??
+        ref.watch(defaultTemplateProvider);
+    final templateBody =
+        activeTemplate?.body ?? ref.watch(responseTemplateBodyProvider);
     final tomorrowDate = DateFormatters.tomorrowRange().start;
 
     return DraggableScrollableSheet(
@@ -79,6 +121,29 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (templates.length > 1)
+                SizedBox(
+                  height: 44,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: templates.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (BuildContext context, int i) {
+                      final tpl = templates[i];
+                      final selected = activeTemplate?.id == tpl.id;
+                      return ChoiceChip(
+                        label: Text(_templateDisplayName(l10n, tpl)),
+                        selected: selected,
+                        onSelected: (_) {
+                          HapticFeedback.lightImpact();
+                          setState(() => _selectedTemplateId = tpl.id);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 6),
               Expanded(
                 child: tomorrowAsync.when(
                   loading: () =>
@@ -208,17 +273,12 @@ class TomorrowRemindersSheet extends ConsumerWidget {
                                 reminderTemplateBody: templateBody,
                               ),
                           onSendTap: () async {
-                            final launched = await ref
-                                .read(appointmentsControllerProvider.notifier)
-                                .sendWhatsAppReminder(
-                                  appointment: appointment,
-                                  templateBody: templateBody,
-                                );
-                            if (!launched && context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(l10n.whatsappOpenError)),
-                              );
-                            }
+                            await SendMessageTemplateSheet.showForAppointment(
+                              context,
+                              appointment: appointment,
+                              workerName: assignedWorker?.name ?? '',
+                              initialTemplateId: activeTemplate?.id,
+                            );
                           },
                         );
                       },

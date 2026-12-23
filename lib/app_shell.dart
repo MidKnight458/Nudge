@@ -7,13 +7,19 @@ import 'package:nudge/core/constants/app_constants.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
+import 'package:nudge/core/utils/date_formatters.dart';
+import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/appointments/presentation/screens/agenda_screen.dart';
+import 'package:nudge/features/appointments/presentation/screens/appointment_form_sheet.dart';
 import 'package:nudge/features/appointments/presentation/screens/archive_screen.dart';
+import 'package:nudge/features/appointments/presentation/widgets/tomorrow_reminders_sheet.dart';
 import 'package:nudge/features/clients/presentation/screens/clients_screen.dart';
+import 'package:nudge/features/security/presentation/security_controller.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/presentation/screens/settings_screen.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
+import 'package:nudge/features/widgets/home_widget_sync_service.dart';
 
 /// Index of the currently active top-level navigation tab in [HomeShellScreen].
 final activeShellTabIndexProvider = StateProvider<int>((Ref ref) => 0);
@@ -53,6 +59,7 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
   double _backPreviewProgress = 0.0;
   SwipeEdge _backSwipeEdge = SwipeEdge.left;
   bool _backGestureActive = false;
+  HomeWidgetAction? _deferredWidgetAction;
 
   List<Widget> get _tabs => widget.tabsOverride ?? _defaultTabs;
 
@@ -61,12 +68,54 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
     super.initState();
     _selectedIndex = widget.initialIndex.clamp(0, _defaultTabs.length - 1);
     WidgetsBinding.instance.addObserver(this);
+    final widgetService = ref.read(homeWidgetSyncServiceProvider);
+    widgetService.listenForActions(_handleWidgetAction);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
       ref.read(activeShellTabIndexProvider.notifier).state = _selectedIndex;
       _maybeShowInstallPrompt();
+      unawaited(_checkInitialWidgetAction());
+    });
+  }
+
+  Future<void> _checkInitialWidgetAction() async {
+    final pending = await ref
+        .read(homeWidgetSyncServiceProvider)
+        .consumePendingAction();
+    if (pending != null && mounted) {
+      _handleWidgetAction(pending);
+    }
+  }
+
+  void _handleWidgetAction(HomeWidgetAction action) {
+    if (!mounted) {
+      return;
+    }
+    final isLocked = ref.read(securityLockControllerProvider).isLocked;
+    if (isLocked) {
+      _deferredWidgetAction = action;
+      return;
+    }
+    _deferredWidgetAction = null;
+    _selectTab(0, haptic: false);
+    final today = DateFormatters.startOfDay(DateTime.now());
+    ref.read(selectedDateProvider.notifier).state = today;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      switch (action) {
+        case HomeWidgetAction.openAgenda:
+          break;
+        case HomeWidgetAction.newAppointment:
+          unawaited(AppointmentFormSheet.show(context, initialDate: today));
+          break;
+        case HomeWidgetAction.tomorrowReminders:
+          unawaited(TomorrowRemindersSheet.show(context));
+          break;
+      }
     });
   }
 
@@ -167,6 +216,19 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(homeWidgetAutoSyncProvider);
+    ref.listen<bool>(
+      securityLockControllerProvider.select(
+        (SecurityLockState s) => s.isLocked,
+      ),
+      (bool? previous, bool next) {
+        if (previous == true && !next && _deferredWidgetAction != null) {
+          final pending = _deferredWidgetAction!;
+          _deferredWidgetAction = null;
+          _handleWidgetAction(pending);
+        }
+      },
+    );
     ref.listen<String?>(
       appUpdateControllerProvider.select(
         (AppUpdateState s) => s.pendingInstallPromptTag,

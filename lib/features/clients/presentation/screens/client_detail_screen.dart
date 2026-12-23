@@ -21,8 +21,10 @@ import 'package:nudge/features/contacts/domain/entities/contact_entity.dart';
 import 'package:nudge/features/contacts/presentation/contacts_controller.dart';
 import 'package:nudge/features/contacts/presentation/widgets/country_code_picker_sheet.dart';
 import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
-import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/exports/presentation/export_report_sheet.dart';
+import 'package:nudge/features/reminders/presentation/send_message_template_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
+import 'package:nudge/features/settings/domain/app_preferences.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
@@ -678,6 +680,33 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
         actions: [
           if (clientAsync.valueOrNull != null) ...[
             IconButton(
+              tooltip: l10n.exportClientHistoryTooltip,
+              onPressed: () {
+                final client = clientAsync.valueOrNull!;
+                final appts =
+                    appointmentsAsync.valueOrNull ??
+                    const <AppointmentEntity>[];
+                HapticFeedback.lightImpact();
+                ExportReportSheet.show(
+                  context,
+                  fileSlug: 'cliente-${client.name}',
+                  reportTitle: client.name,
+                  reportSubtitle: l10n.appointmentHistoryTitle(appts.length),
+                  appointments: appts,
+                  preferences:
+                      prefs ??
+                      AppPreferencesEntity(
+                        updatedAt: DateTime.fromMillisecondsSinceEpoch(
+                          0,
+                          isUtc: true,
+                        ),
+                      ),
+                  client: client,
+                );
+              },
+              icon: const Icon(Icons.file_download_outlined),
+            ),
+            IconButton(
               tooltip: l10n.edit,
               onPressed: () =>
                   _editClientDialog(clientAsync.valueOrNull!, singularLabel),
@@ -795,14 +824,11 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                             OutlinedButton.icon(
                               onPressed: () async {
                                 HapticFeedback.lightImpact();
-                                await ref
-                                    .read(whatsappLauncherServiceProvider)
-                                    .launchMessage(
-                                      phoneE164Digits: client.phoneE164,
-                                      message: l10n.whatsappGreeting(
-                                        client.name,
-                                      ),
-                                    );
+                                await SendMessageTemplateSheet.showForClient(
+                                  context,
+                                  clientName: client.name,
+                                  phoneE164: client.phoneE164,
+                                );
                               },
                               icon: const Icon(Icons.chat_outlined, size: 18),
                               label: Text(l10n.whatsappAction),

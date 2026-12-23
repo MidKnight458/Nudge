@@ -390,6 +390,24 @@ class _InMemoryFirestoreSyncDatasource implements FirestoreSyncDatasource {
   }
 
   @override
+  Future<void> markTemplateDeleted(
+    String userId, {
+    required String templateId,
+    required DateTime deletedAt,
+  }) async {
+    final store = _userTemplates(userId);
+    store[templateId] = CloudTemplateDocument(
+      id: templateId,
+      name: store[templateId]?.name ?? templateId,
+      body: store[templateId]?.body ?? '',
+      isDefault: false,
+      deleted: true,
+      updatedAt: deletedAt.toUtc(),
+    );
+    _templateController(userId).add(store.values.toList(growable: false));
+  }
+
+  @override
   Stream<List<CloudAppointmentDocument>> watchAppointments(String userId) {
     return _appointmentController(userId).stream;
   }
@@ -1131,9 +1149,12 @@ void main() {
           final templates = await v2MigratedDb
               .select(v2MigratedDb.reminderTemplates)
               .get();
-          expect(templates, hasLength(1));
-          expect(templates.single.id, AppConstants.tomorrowTemplateId);
-          expect(templates.single.name, AppConstants.tomorrowTemplateName);
+          expect(templates, hasLength(AppConstants.builtInTemplateIds.length));
+          final tomorrowTpl = templates.firstWhere(
+            (t) => t.id == AppConstants.tomorrowTemplateId,
+          );
+          expect(tomorrowTpl.name, AppConstants.tomorrowTemplateName);
+          expect(tomorrowTpl.isDefault, isTrue);
 
           final settingsRows = await v2MigratedDb
               .select(v2MigratedDb.appSettings)
@@ -1844,7 +1865,10 @@ void main() {
       final prefsB = await switchSettings.getPreferences();
       expect(prefsB.clientLabelPlural, 'Alumnos B');
       final templatesB = await switchTemplates.watchTemplates().first;
-      expect(templatesB.single.body, isNot(contains('Plantilla exclusiva A')));
+      expect(
+        templatesB.every((t) => !t.body.contains('Plantilla exclusiva A')),
+        isTrue,
+      );
       expect(calA.eventsById.length, 1);
       expect(calB.eventsById.length, 1);
 

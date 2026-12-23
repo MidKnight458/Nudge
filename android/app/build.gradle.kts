@@ -48,6 +48,10 @@ flutter {
     source = "../.."
 }
 
+dependencies {
+    implementation("androidx.biometric:biometric:1.1.0")
+}
+
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }

@@ -57,6 +57,13 @@ class _InMemorySettingsFirestore implements FirestoreSyncDatasource {
   }) async {}
 
   @override
+  Future<void> markTemplateDeleted(
+    String userId, {
+    required String templateId,
+    required DateTime deletedAt,
+  }) async {}
+
+  @override
   Future<List<CloudTemplateDocument>> fetchTemplates(String userId) async =>
       const <CloudTemplateDocument>[];
 

@@ -121,6 +121,16 @@ class SyncMetadata extends Table {
   )();
   BoolColumn get useAmoledBlack =>
       boolean().withDefault(const Constant(false))();
+  BoolColumn get biometricLockEnabled =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get biometricConfirmationMode =>
+      text().withDefault(const Constant('instant'))();
+  IntColumn get biometricLockTimeoutSeconds =>
+      integer().withDefault(const Constant(0))();
+  BoolColumn get hideWidgetDetailsWhenLocked =>
+      boolean().withDefault(const Constant(true))();
+  BoolColumn get supporterBadgeEnabled =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -131,6 +141,9 @@ class ReminderTemplates extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
   TextColumn get body => text()();
+  BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
@@ -153,7 +166,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -294,6 +307,53 @@ class AppDatabase extends _$AppDatabase {
           'INTEGER NOT NULL DEFAULT 0',
         );
       }
+
+      if (from < 10) {
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'biometric_lock_enabled',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'biometric_confirmation_mode',
+          "TEXT NOT NULL DEFAULT 'instant'",
+        );
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'biometric_lock_timeout_seconds',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'hide_widget_details_when_locked',
+          'INTEGER NOT NULL DEFAULT 1',
+        );
+        await _addColumnIfMissing(
+          'sync_metadata',
+          'supporter_badge_enabled',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _addColumnIfMissing(
+          'reminder_templates',
+          'is_default',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _addColumnIfMissing(
+          'reminder_templates',
+          'deleted',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _addColumnIfMissing(
+          'reminder_templates',
+          'sort_order',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await customStatement(
+          "UPDATE reminder_templates SET is_default = 1 "
+          "WHERE id = '${AppConstants.tomorrowTemplateId}'",
+        );
+      }
     },
     beforeOpen: (OpeningDetails details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -330,15 +390,76 @@ class AppDatabase extends _$AppDatabase {
       mode: InsertMode.insertOrIgnore,
     );
 
-    await into(reminderTemplates).insert(
-      ReminderTemplatesCompanion.insert(
-        id: AppConstants.tomorrowTemplateId,
-        name: AppConstants.tomorrowTemplateName,
-        body: AppConstants.defaultTomorrowReminderBody,
-        updatedAt: epoch,
-      ),
-      mode: InsertMode.insertOrIgnore,
-    );
+    final builtIns =
+        <({String id, String name, String body, bool isDefault, int order})>[
+          (
+            id: AppConstants.tomorrowTemplateId,
+            name: AppConstants.tomorrowTemplateName,
+            body: AppConstants.defaultTomorrowReminderBody,
+            isDefault: true,
+            order: 0,
+          ),
+          (
+            id: AppConstants.confirmationTemplateId,
+            name: AppConstants.confirmationTemplateName,
+            body: AppConstants.defaultConfirmationBody,
+            isDefault: false,
+            order: 1,
+          ),
+          (
+            id: AppConstants.rescheduleTemplateId,
+            name: AppConstants.rescheduleTemplateName,
+            body: AppConstants.defaultRescheduleBody,
+            isDefault: false,
+            order: 2,
+          ),
+          (
+            id: AppConstants.followUpTemplateId,
+            name: AppConstants.followUpTemplateName,
+            body: AppConstants.defaultFollowUpBody,
+            isDefault: false,
+            order: 3,
+          ),
+          (
+            id: AppConstants.thanksTemplateId,
+            name: AppConstants.thanksTemplateName,
+            body: AppConstants.defaultThanksBody,
+            isDefault: false,
+            order: 4,
+          ),
+          (
+            id: AppConstants.cancellationPolicyTemplateId,
+            name: AppConstants.cancellationPolicyTemplateName,
+            body: AppConstants.defaultCancellationPolicyBody,
+            isDefault: false,
+            order: 5,
+          ),
+        ];
+
+    for (final item in builtIns) {
+      await into(reminderTemplates).insert(
+        ReminderTemplatesCompanion.insert(
+          id: item.id,
+          name: item.name,
+          body: item.body,
+          isDefault: Value(item.isDefault),
+          sortOrder: Value(item.order),
+          updatedAt: epoch,
+        ),
+        mode: InsertMode.insertOrIgnore,
+      );
+    }
+
+    final existingDefault =
+        await (select(reminderTemplates)
+              ..where((t) => t.isDefault.equals(true) & t.deleted.equals(false))
+              ..limit(1))
+            .getSingleOrNull();
+    if (existingDefault == null) {
+      await (update(reminderTemplates)
+            ..where((t) => t.id.equals(AppConstants.tomorrowTemplateId)))
+          .write(const ReminderTemplatesCompanion(isDefault: Value(true)));
+    }
   }
 }
 

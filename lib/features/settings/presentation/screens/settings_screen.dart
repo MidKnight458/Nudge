@@ -14,6 +14,7 @@ import 'package:nudge/features/clients/data/clients_repository.dart';
 import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 import 'package:nudge/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nudge/features/reminders/presentation/template_editor_sheet.dart';
+import 'package:nudge/features/security/presentation/security_controller.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
@@ -30,6 +31,10 @@ enum SettingsSection {
   nonWorkingDays,
   integrations,
   personalization,
+  security,
+  widgets,
+  webCompanion,
+  support,
   updates,
 }
 
@@ -70,9 +75,45 @@ class SettingsScreen extends ConsumerWidget {
     final updateState = ref.watch(appUpdateControllerProvider);
     final availableUpdate = updateState.availableUpdate;
     final appearance = ref.watch(appearanceControllerProvider);
+    final security = ref.watch(securityLockControllerProvider).prefs;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsTitle)),
+      appBar: AppBar(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.settingsTitle),
+            if (security.supporterBadgeEnabled) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colorScheme.tertiaryContainer,
+                  borderRadius: PixelShapes.pillBorderRadius,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.workspace_premium_rounded,
+                      size: 13,
+                      color: colorScheme.onTertiaryContainer,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      l10n.supporterBadgeLabel,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onTertiaryContainer,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
       body: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final horizontalPadding = PixelShapes.centeredHorizontalPadding(
@@ -188,12 +229,23 @@ class SettingsScreen extends ConsumerWidget {
                     icon: Icons.chat_bubble_outline_rounded,
                     iconBackground: colorScheme.tertiaryContainer,
                     iconColor: colorScheme.onTertiaryContainer,
-                    title: l10n.responseTemplateTitle,
-                    subtitle: l10n.responseTemplateCardSubtitle,
+                    title: l10n.templatesTitle,
+                    subtitle: l10n.templatesSubtitle,
                     onTap: () {
                       HapticFeedback.lightImpact();
                       TemplateEditorSheet.show(context);
                     },
+                  ),
+                  _SettingsHubTile(
+                    icon: Icons.laptop_mac_rounded,
+                    iconBackground: colorScheme.secondaryContainer,
+                    iconColor: colorScheme.onSecondaryContainer,
+                    title: l10n.webCompanionSectionTitle,
+                    subtitle: l10n.webCompanionSectionSubtitle,
+                    onTap: () => SettingsSectionDetailScreen.push(
+                      context,
+                      SettingsSection.webCompanion,
+                    ),
                   ),
                 ],
               ),
@@ -210,6 +262,51 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () => SettingsSectionDetailScreen.push(
                       context,
                       SettingsSection.personalization,
+                    ),
+                  ),
+                  _SettingsHubTile(
+                    icon: Icons.lock_outline_rounded,
+                    iconBackground: colorScheme.secondaryContainer,
+                    iconColor: colorScheme.onSecondaryContainer,
+                    title: l10n.securitySectionTitle,
+                    subtitle: security.biometricLockEnabled
+                        ? '${l10n.securityEnabledShort} · '
+                              '${security.confirmationMode.requiresConfirmation ? l10n.biometricConfirmShort : l10n.biometricInstantShort}'
+                        : l10n.securityDisabledShort,
+                    onTap: () => SettingsSectionDetailScreen.push(
+                      context,
+                      SettingsSection.security,
+                    ),
+                  ),
+                  _SettingsHubTile(
+                    icon: Icons.widgets_outlined,
+                    iconBackground: colorScheme.tertiaryContainer,
+                    iconColor: colorScheme.onTertiaryContainer,
+                    title: l10n.widgetsSectionTitle,
+                    subtitle: l10n.widgetsSectionSubtitle,
+                    onTap: () => SettingsSectionDetailScreen.push(
+                      context,
+                      SettingsSection.widgets,
+                    ),
+                  ),
+                  _SettingsHubTile(
+                    icon: Icons.favorite_outline_rounded,
+                    iconBackground: security.supporterBadgeEnabled
+                        ? colorScheme.tertiaryContainer
+                        : colorScheme.secondaryContainer,
+                    iconColor: security.supporterBadgeEnabled
+                        ? colorScheme.onTertiaryContainer
+                        : colorScheme.onSecondaryContainer,
+                    title: l10n.supporterSectionTitle,
+                    subtitle: security.supporterBadgeEnabled
+                        ? l10n.supporterActiveSummary
+                        : l10n.supporterOptionalSummary,
+                    trailingBadge: security.supporterBadgeEnabled
+                        ? l10n.supporterBadgeLabel
+                        : null,
+                    onTap: () => SettingsSectionDetailScreen.push(
+                      context,
+                      SettingsSection.support,
                     ),
                   ),
                   _SettingsHubTile(
@@ -404,6 +501,10 @@ class _SettingsSectionDetailScreenState
       SettingsSection.nonWorkingDays => l10n.nonWorkingSectionTitle,
       SettingsSection.integrations => l10n.settingsIntegrationsTileTitle,
       SettingsSection.personalization => l10n.personalizationSectionTitle,
+      SettingsSection.security => l10n.securitySectionTitle,
+      SettingsSection.widgets => l10n.widgetsSectionTitle,
+      SettingsSection.webCompanion => l10n.webCompanionSectionTitle,
+      SettingsSection.support => l10n.supporterSectionTitle,
       SettingsSection.updates => l10n.appUpdatesSectionTitle,
     };
   }
@@ -417,6 +518,10 @@ class _SettingsSectionDetailScreenState
       SettingsSection.nonWorkingDays =>
         const NonWorkingPeriodsCustomizationCard(),
       SettingsSection.personalization => const AppearanceCustomizationCard(),
+      SettingsSection.security => const SecurityCustomizationCard(),
+      SettingsSection.widgets => const WidgetsCustomizationCard(),
+      SettingsSection.webCompanion => const WebCompanionCard(),
+      SettingsSection.support => const SupporterBadgeCard(),
       SettingsSection.updates => const AppUpdatesCustomizationCard(),
       SettingsSection.integrations => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

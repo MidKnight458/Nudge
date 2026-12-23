@@ -6,6 +6,7 @@ import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:nudge/features/appointments/data/firestore_appointments_datasource.dart';
 import 'package:nudge/features/appointments/domain/appointments_repository.dart';
 import 'package:nudge/features/appointments/domain/entities/appointment_entity.dart';
+import 'package:nudge/features/security/domain/security_preferences.dart';
 
 /// Result returned when applying a batch of Cloud Firestore appointment documents.
 class CloudApplyResult {
@@ -1054,10 +1055,45 @@ class LocalAppointmentsDatasource {
     );
   }
 
+  /// Reads device-local security & supporter preferences stored in `SyncMetadata`.
+  Future<SecurityPreferences> getSecurityPreferences() async {
+    final metadata = await getSyncMetadata();
+    return _mapSecurity(metadata);
+  }
+
+  /// Persists device-local security & supporter preferences in `SyncMetadata`.
+  Future<void> saveSecurityPreferences(SecurityPreferences prefs) async {
+    await getSyncMetadata();
+    await (_db.update(_db.syncMetadata)..where((m) => m.id.equals(1))).write(
+      SyncMetadataCompanion(
+        biometricLockEnabled: Value(prefs.biometricLockEnabled),
+        biometricConfirmationMode: Value(prefs.confirmationMode.dbValue),
+        biometricLockTimeoutSeconds: Value(prefs.lockTimeoutSeconds),
+        hideWidgetDetailsWhenLocked: Value(prefs.hideWidgetDetailsWhenLocked),
+        supporterBadgeEnabled: Value(prefs.supporterBadgeEnabled),
+      ),
+    );
+  }
+
+  SecurityPreferences _mapSecurity(SyncMetadataRecord? row) {
+    if (row == null) {
+      return const SecurityPreferences();
+    }
+    return SecurityPreferences(
+      biometricLockEnabled: row.biometricLockEnabled,
+      confirmationMode: BiometricConfirmationMode.parse(
+        row.biometricConfirmationMode,
+      ),
+      lockTimeoutSeconds: row.biometricLockTimeoutSeconds,
+      hideWidgetDetailsWhenLocked: row.hideWidgetDetailsWhenLocked,
+      supporterBadgeEnabled: row.supporterBadgeEnabled,
+    );
+  }
+
   /// Clears user-scoped SQLite tables when switching to a different Google UID,
   /// preserving [SyncMetadata.onboardingCompleted],
-  /// [SyncMetadata.autoDownloadUpdates], and device appearance settings across
-  /// account changes.
+  /// [SyncMetadata.autoDownloadUpdates], device appearance settings, biometric
+  /// lock configuration, and supporter badge state across account changes.
   Future<void> clearAllLocalUserData() async {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
     await _db.transaction(() async {
@@ -1069,6 +1105,7 @@ class LocalAppointmentsDatasource {
       final preserveOnboarding = metadata?.onboardingCompleted ?? false;
       final preserveAutoUpdates = metadata?.autoDownloadUpdates ?? false;
       final preserveAppearance = _mapAppearance(metadata);
+      final preserveSecurity = _mapSecurity(metadata);
 
       await _db.delete(_db.clientAttachments).go();
       await _db.delete(_db.workerAttachments).go();
@@ -1090,6 +1127,21 @@ class LocalAppointmentsDatasource {
               useDynamicColor: Value(preserveAppearance.useDynamicColor),
               themeSeedColor: Value(preserveAppearance.seedColorValue),
               useAmoledBlack: Value(preserveAppearance.useAmoledBlack),
+              biometricLockEnabled: Value(
+                preserveSecurity.biometricLockEnabled,
+              ),
+              biometricConfirmationMode: Value(
+                preserveSecurity.confirmationMode.dbValue,
+              ),
+              biometricLockTimeoutSeconds: Value(
+                preserveSecurity.lockTimeoutSeconds,
+              ),
+              hideWidgetDetailsWhenLocked: Value(
+                preserveSecurity.hideWidgetDetailsWhenLocked,
+              ),
+              supporterBadgeEnabled: Value(
+                preserveSecurity.supporterBadgeEnabled,
+              ),
             ),
           );
       await _db
@@ -1098,17 +1150,66 @@ class LocalAppointmentsDatasource {
             AppSettingsCompanion.insert(updatedAt: epoch),
             mode: InsertMode.insertOrIgnore,
           );
-      await _db
-          .into(_db.reminderTemplates)
-          .insert(
-            ReminderTemplatesCompanion.insert(
+      final builtIns =
+          <({String id, String name, String body, bool isDefault, int order})>[
+            (
               id: AppConstants.tomorrowTemplateId,
               name: AppConstants.tomorrowTemplateName,
               body: AppConstants.defaultTomorrowReminderBody,
-              updatedAt: epoch,
+              isDefault: true,
+              order: 0,
             ),
-            mode: InsertMode.insertOrIgnore,
-          );
+            (
+              id: AppConstants.confirmationTemplateId,
+              name: AppConstants.confirmationTemplateName,
+              body: AppConstants.defaultConfirmationBody,
+              isDefault: false,
+              order: 1,
+            ),
+            (
+              id: AppConstants.rescheduleTemplateId,
+              name: AppConstants.rescheduleTemplateName,
+              body: AppConstants.defaultRescheduleBody,
+              isDefault: false,
+              order: 2,
+            ),
+            (
+              id: AppConstants.followUpTemplateId,
+              name: AppConstants.followUpTemplateName,
+              body: AppConstants.defaultFollowUpBody,
+              isDefault: false,
+              order: 3,
+            ),
+            (
+              id: AppConstants.thanksTemplateId,
+              name: AppConstants.thanksTemplateName,
+              body: AppConstants.defaultThanksBody,
+              isDefault: false,
+              order: 4,
+            ),
+            (
+              id: AppConstants.cancellationPolicyTemplateId,
+              name: AppConstants.cancellationPolicyTemplateName,
+              body: AppConstants.defaultCancellationPolicyBody,
+              isDefault: false,
+              order: 5,
+            ),
+          ];
+      for (final item in builtIns) {
+        await _db
+            .into(_db.reminderTemplates)
+            .insert(
+              ReminderTemplatesCompanion.insert(
+                id: item.id,
+                name: item.name,
+                body: item.body,
+                isDefault: Value(item.isDefault),
+                sortOrder: Value(item.order),
+                updatedAt: epoch,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
     });
   }
 }

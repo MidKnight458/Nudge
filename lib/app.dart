@@ -16,6 +16,7 @@ import 'package:nudge/core/theme/appearance_controller.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:nudge/features/security/presentation/biometric_lock_gate.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 
 /// Root application widget with Monet dynamic color theming, user-configurable
@@ -113,7 +114,7 @@ class _AppEntryGateState extends ConsumerState<_AppEntryGate> {
       loading: () => const Scaffold(
         body: Center(child: ExpressiveWavyCircularIndicator()),
       ),
-      error: (_, __) => const HomeShellScreen(),
+      error: (_, __) => const BiometricLockGate(child: HomeShellScreen()),
       data: (bool completed) {
         if (!completed) {
           return const OnboardingScreen();
@@ -130,7 +131,7 @@ class _AppEntryGateState extends ConsumerState<_AppEntryGate> {
             }
           });
         }
-        return const HomeShellScreen();
+        return const BiometricLockGate(child: HomeShellScreen());
       },
     );
   }

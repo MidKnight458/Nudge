@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_next_label">Siguiente cita</string>
+    <string name="widget_next_description">Muestra tu próxima cita de hoy y un botón rápido para agendar.</string>
+    <string name="widget_today_label">Agenda de hoy</string>
+    <string name="widget_today_description">Consulta hasta 5 citas de hoy con accesos rápidos.</string>
+    <string name="widget_summary_label">Resumen y recordatorios</string>
+    <string name="widget_summary_description">Contadores de hoy y confirmaciones pendientes de mañana.</string>
+</resources>

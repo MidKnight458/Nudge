@@ -11,6 +11,7 @@ import 'package:nudge/features/appointments/presentation/controllers/appointment
 import 'package:nudge/features/clients/presentation/screens/client_detail_screen.dart';
 import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/reminders/presentation/send_message_template_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
@@ -52,15 +53,15 @@ class AppointmentDetailSheet extends ConsumerWidget {
     WidgetRef ref,
     AppointmentEntity current,
   ) async {
-    final l10n = AppLocalizations.of(context);
-    final template = ref.read(responseTemplateBodyProvider);
-    final launched = await ref
-        .read(appointmentsControllerProvider.notifier)
-        .sendWhatsAppReminder(appointment: current, templateBody: template);
-    if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.whatsappOpenError)));
-    }
+    final prefs = ref.read(appPreferencesProvider).valueOrNull;
+    final workerName = (prefs != null && prefs.isMultiWorkerActive)
+        ? (prefs.workerById(current.workerId)?.name ?? '')
+        : '';
+    await SendMessageTemplateSheet.showForAppointment(
+      context,
+      appointment: current,
+      workerName: workerName,
+    );
   }
 
   Future<void> _toggleConfirmation(

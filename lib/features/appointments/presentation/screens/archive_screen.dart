@@ -17,7 +17,9 @@ import 'package:nudge/features/appointments/presentation/screens/appointment_for
 import 'package:nudge/features/appointments/presentation/widgets/appointment_card.dart';
 import 'package:nudge/features/appointments/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:nudge/features/contacts/presentation/widgets/normalize_contact_phone_dialog.dart';
+import 'package:nudge/features/exports/presentation/export_report_sheet.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
+import 'package:nudge/features/reminders/presentation/send_message_template_sheet.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
 
@@ -102,15 +104,15 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen>
     BuildContext context,
     AppointmentEntity appointment,
   ) async {
-    final l10n = AppLocalizations.of(context);
-    final template = ref.read(responseTemplateBodyProvider);
-    final launched = await ref
-        .read(appointmentsControllerProvider.notifier)
-        .sendWhatsAppReminder(appointment: appointment, templateBody: template);
-    if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.whatsappOpenError)));
-    }
+    final prefs = ref.read(appPreferencesProvider).valueOrNull;
+    final workerName = (prefs != null && prefs.isMultiWorkerActive)
+        ? (prefs.workerById(appointment.workerId)?.name ?? '')
+        : '';
+    await SendMessageTemplateSheet.showForAppointment(
+      context,
+      appointment: appointment,
+      workerName: workerName,
+    );
   }
 
   Future<void> _openAppointmentDetails(
@@ -195,7 +197,32 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen>
       appBar: AppBar(
         title: Text(l10n.archiveTitle),
         actions: [
-          if (appointmentsAsync.hasValue)
+          if (appointmentsAsync.hasValue) ...[
+            IconButton(
+              tooltip: l10n.exportReportTooltip,
+              onPressed: filtered.isEmpty
+                  ? null
+                  : () {
+                      HapticFeedback.lightImpact();
+                      final title = isBookedView
+                          ? l10n.archiveBookedTab
+                          : l10n.archivePastTab;
+                      final subtitle = isBookedView
+                          ? l10n.archiveTitle
+                          : _formatPeriodTitle(l10n, _mode, _anchorDate);
+                      ExportReportSheet.show(
+                        context,
+                        fileSlug: isBookedView
+                            ? 'archivo-citas'
+                            : 'pasadas-$subtitle',
+                        reportTitle: '${l10n.archiveTitle} · $title',
+                        reportSubtitle: subtitle,
+                        appointments: filtered,
+                        preferences: prefs,
+                      );
+                    },
+              icon: const Icon(Icons.file_download_outlined),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: Center(
@@ -218,6 +245,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen>
                 ),
               ),
             ),
+          ],
         ],
         bottom: TabBar(
           controller: _tabController,

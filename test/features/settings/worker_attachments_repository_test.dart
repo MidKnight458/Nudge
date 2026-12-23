@@ -220,6 +220,13 @@ class _FakeWorkerCloudFirestore implements FirestoreSyncDatasource {
   }
 
   @override
+  Future<void> markTemplateDeleted(
+    String userId, {
+    required String templateId,
+    required DateTime deletedAt,
+  }) async {}
+
+  @override
   Stream<CloudSettingsDocument?> watchSettings(String userId) =>
       const Stream<CloudSettingsDocument?>.empty();
 

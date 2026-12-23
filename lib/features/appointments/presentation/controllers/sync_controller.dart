@@ -12,6 +12,7 @@ import 'package:nudge/features/clients/data/google_drive_files_datasource.dart';
 import 'package:nudge/features/reminders/data/whatsapp_launcher_service.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
+import 'package:nudge/features/widgets/home_widget_sync_service.dart';
 
 /// UI state reflecting connectivity and cloud synchronization status.
 class SyncUiState {
@@ -191,6 +192,7 @@ class SyncController extends Notifier<SyncUiState> {
         ref.read(googleCalendarDatasourceProvider).clearCachedCalendar();
         ref.read(googleDriveFilesDatasourceProvider).clearFolderCache();
         ref.read(selectedWorkerFilterProvider.notifier).state = null;
+        await ref.read(homeWidgetSyncServiceProvider).clearWidgets();
         await _clientsRepository.clearLocalAttachmentFiles();
         await _workerAttachmentsRepository.clearLocalAttachmentFiles();
         await local.clearAllLocalUserData();

@@ -17,6 +17,9 @@ import 'package:nudge/features/appointments/domain/entities/appointment_entity.d
 import 'package:nudge/features/appointments/presentation/controllers/appointments_controller.dart';
 import 'package:nudge/features/appointments/presentation/controllers/sync_controller.dart';
 import 'package:nudge/features/auth/presentation/auth_controller.dart';
+import 'package:nudge/features/security/data/biometric_auth_service.dart';
+import 'package:nudge/features/security/domain/security_preferences.dart';
+import 'package:nudge/features/security/presentation/security_controller.dart';
 import 'package:nudge/features/settings/data/settings_repository.dart';
 import 'package:nudge/features/settings/data/worker_attachments_repository.dart';
 import 'package:nudge/features/settings/domain/app_preferences.dart';
@@ -25,6 +28,8 @@ import 'package:nudge/features/settings/presentation/widgets/break_editor_sheet.
 import 'package:nudge/features/updates/domain/app_update_info.dart';
 import 'package:nudge/features/updates/presentation/app_update_controller.dart';
 import 'package:nudge/features/updates/presentation/widgets/app_update_dialog.dart';
+import 'package:nudge/features/widgets/home_widget_sync_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Shared Pixel Material 3 customization section cards used by BOTH
 /// [SettingsScreen] and [OnboardingScreen] so new features and setting changes
@@ -2232,6 +2237,436 @@ class _ThemeColorSwatch extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Shared biometric app lock card allowing Mercado Pago-style instant face
+/// unlock (default) or explicit touch confirmation, fallback PIN, re-lock delay,
+/// and widget privacy protection.
+class SecurityCustomizationCard extends ConsumerWidget {
+  const SecurityCustomizationCard({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final lockState = ref.watch(securityLockControllerProvider);
+    final controller = ref.read(securityLockControllerProvider.notifier);
+    final prefs = lockState.prefs;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return SettingsSectionCard(
+      icon: Icons.lock_outline_rounded,
+      title: l10n.securitySectionTitle,
+      subtitle: l10n.securitySectionSubtitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ExpressiveGroupedSection(
+            itemColor: colorScheme.surfaceContainerHighest.withValues(
+              alpha: isDark ? 0.55 : 0.45,
+            ),
+            children: [
+              SwitchListTile(
+                secondary: Icon(
+                  prefs.biometricLockEnabled
+                      ? Icons.verified_user_rounded
+                      : Icons.shield_outlined,
+                  color: prefs.biometricLockEnabled
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                ),
+                title: Text(
+                  l10n.biometricLockToggleTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(l10n.biometricLockToggleSubtitle),
+                value: prefs.biometricLockEnabled,
+                onChanged: lockState.isAuthenticating
+                    ? null
+                    : (bool enable) async {
+                        await HapticFeedback.lightImpact();
+                        final result = await controller.setBiometricLockEnabled(
+                          enable,
+                          l10n: l10n,
+                        );
+                        if (!context.mounted) {
+                          return;
+                        }
+                        if (enable &&
+                            (result.status == BiometricAuthStatus.notEnrolled ||
+                                result.status ==
+                                    BiometricAuthStatus.unavailable)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(l10n.biometricUnavailableError),
+                            ),
+                          );
+                        } else if (enable && !result.succeeded) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(l10n.biometricAuthFailedMessage),
+                            ),
+                          );
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                enable
+                                    ? l10n.biometricLockEnabledMessage
+                                    : l10n.biometricLockDisabledMessage,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+              ),
+              if (prefs.biometricLockEnabled)
+                SwitchListTile(
+                  secondary: Icon(
+                    Icons.visibility_off_outlined,
+                    color: prefs.hideWidgetDetailsWhenLocked
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text(
+                    l10n.hideWidgetsWhenLockedTitle,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(l10n.hideWidgetsWhenLockedSubtitle),
+                  value: prefs.hideWidgetDetailsWhenLocked,
+                  onChanged: (bool value) {
+                    HapticFeedback.lightImpact();
+                    controller.setHideWidgetDetailsWhenLocked(value);
+                  },
+                ),
+            ],
+          ),
+          if (prefs.biometricLockEnabled || !compact) ...[
+            const SizedBox(height: 14),
+            Text(
+              l10n.biometricModeLabel,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            RadioGroup<BiometricConfirmationMode>(
+              groupValue: prefs.confirmationMode,
+              onChanged: (BiometricConfirmationMode? value) {
+                if (value == null) {
+                  return;
+                }
+                HapticFeedback.lightImpact();
+                controller.setConfirmationMode(value);
+              },
+              child: ExpressiveGroupedSection(
+                itemColor: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: isDark ? 0.5 : 0.4,
+                ),
+                children: [
+                  RadioListTile<BiometricConfirmationMode>(
+                    value: BiometricConfirmationMode.instant,
+                    title: Text(
+                      l10n.biometricModeInstantTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(l10n.biometricModeInstantSubtitle),
+                  ),
+                  RadioListTile<BiometricConfirmationMode>(
+                    value: BiometricConfirmationMode.confirmButton,
+                    title: Text(
+                      l10n.biometricModeConfirmTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(l10n.biometricModeConfirmSubtitle),
+                  ),
+                ],
+              ),
+            ),
+            if (!compact) ...[
+              const SizedBox(height: 14),
+              Text(
+                l10n.biometricTimeoutLabel,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final sec in SecurityPreferences.timeoutOptionsSeconds)
+                    ChoiceChip(
+                      label: Text(l10n.biometricTimeoutSecondsLabel(sec)),
+                      selected: prefs.lockTimeoutSeconds == sec,
+                      onSelected: (_) {
+                        HapticFeedback.lightImpact();
+                        controller.setLockTimeoutSeconds(sec);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shared card allowing users to pin Nudge's Android home screen widgets.
+class WidgetsCustomizationCard extends ConsumerWidget {
+  const WidgetsCustomizationCard({super.key});
+
+  Future<void> _pin(
+    BuildContext context,
+    WidgetRef ref,
+    NudgeHomeWidgetKind kind,
+  ) async {
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    final requested = await ref
+        .read(homeWidgetSyncServiceProvider)
+        .requestPinWidget(kind);
+    if (!context.mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          requested
+              ? l10n.widgetPinRequestedMessage
+              : l10n.widgetPinUnsupportedMessage,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return SettingsSectionCard(
+      icon: Icons.widgets_outlined,
+      title: l10n.widgetsSectionTitle,
+      subtitle: l10n.widgetsSectionSubtitle,
+      child: ExpressiveGroupedSection(
+        children: [
+          ListTile(
+            leading: ExpressiveIconBadge(
+              icon: Icons.schedule_rounded,
+              backgroundColor: colorScheme.primaryContainer,
+              foregroundColor: colorScheme.onPrimaryContainer,
+            ),
+            title: Text(
+              l10n.widgetNextTitle,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            subtitle: Text(l10n.widgetNextSubtitle),
+            trailing: FilledButton.tonal(
+              onPressed: () =>
+                  _pin(context, ref, NudgeHomeWidgetKind.nextAppointment),
+              child: Text(l10n.addWidgetButton),
+            ),
+          ),
+          ListTile(
+            leading: ExpressiveIconBadge(
+              icon: Icons.view_agenda_outlined,
+              backgroundColor: colorScheme.secondaryContainer,
+              foregroundColor: colorScheme.onSecondaryContainer,
+            ),
+            title: Text(
+              l10n.widgetTodayTitle,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            subtitle: Text(l10n.widgetTodaySubtitle),
+            trailing: FilledButton.tonal(
+              onPressed: () =>
+                  _pin(context, ref, NudgeHomeWidgetKind.todayAgenda),
+              child: Text(l10n.addWidgetButton),
+            ),
+          ),
+          ListTile(
+            leading: ExpressiveIconBadge(
+              icon: Icons.dashboard_outlined,
+              backgroundColor: colorScheme.tertiaryContainer,
+              foregroundColor: colorScheme.onTertiaryContainer,
+            ),
+            title: Text(
+              l10n.widgetSummaryTitle,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            subtitle: Text(l10n.widgetSummarySubtitle),
+            trailing: FilledButton.tonal(
+              onPressed: () =>
+                  _pin(context, ref, NudgeHomeWidgetKind.remindersSummary),
+              child: Text(l10n.addWidgetButton),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Voluntary PayPal supporter badge card linking strictly to the configured
+/// HTTPS PayPal QR URL.
+class SupporterBadgeCard extends ConsumerWidget {
+  const SupporterBadgeCard({super.key});
+
+  Future<void> _openPayPal(BuildContext context) async {
+    final l10n = context.l10n;
+    await HapticFeedback.lightImpact();
+    final uri = Uri.parse(AppConstants.supportPayPalUrl);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.supporterOpenError)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final lockState = ref.watch(securityLockControllerProvider);
+    final badgeActive = lockState.prefs.supporterBadgeEnabled;
+    final controller = ref.read(securityLockControllerProvider.notifier);
+
+    return SettingsSectionCard(
+      icon: Icons.favorite_outline_rounded,
+      title: l10n.supporterSectionTitle,
+      subtitle: l10n.supporterSectionSubtitle,
+      trailing: badgeActive
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: colorScheme.tertiaryContainer,
+                borderRadius: PixelShapes.pillBorderRadius,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.workspace_premium_rounded,
+                    size: 14,
+                    color: colorScheme.onTertiaryContainer,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    l10n.supporterBadgeLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onTertiaryContainer,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            onPressed: () => _openPayPal(context),
+            icon: const Icon(Icons.volunteer_activism_rounded, size: 18),
+            label: Text(l10n.supporterPayPalButton),
+          ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(
+              Icons.workspace_premium_outlined,
+              color: badgeActive
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+            ),
+            title: Text(
+              l10n.supporterToggleTitle,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: Text(l10n.supporterToggleSubtitle),
+            value: badgeActive,
+            onChanged: (bool value) {
+              HapticFeedback.lightImpact();
+              controller.setSupporterBadgeEnabled(value);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Companion Web overview card describing how the desktop web app connects to
+/// the exact same Firestore workspace.
+class WebCompanionCard extends StatelessWidget {
+  const WebCompanionCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return SettingsSectionCard(
+      icon: Icons.laptop_mac_rounded,
+      title: l10n.webCompanionSectionTitle,
+      subtitle: l10n.webCompanionSectionSubtitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              borderRadius: PixelShapes.inputBorderRadius,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.webCompanionHowItWorks,
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.webCompanionFolderHint,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

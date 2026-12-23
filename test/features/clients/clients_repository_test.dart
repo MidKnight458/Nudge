@@ -295,6 +295,13 @@ class _InMemoryClientsFirestore implements FirestoreSyncDatasource {
   }
 
   @override
+  Future<void> markTemplateDeleted(
+    String userId, {
+    required String templateId,
+    required DateTime deletedAt,
+  }) async {}
+
+  @override
   Future<List<CloudAttachmentDocument>> fetchClientAttachments(
     String userId,
   ) async => _attachments.values.toList(growable: false);

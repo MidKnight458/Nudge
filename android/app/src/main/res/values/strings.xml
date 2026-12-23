@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_next_label">Next appointment</string>
+    <string name="widget_next_description">Shows your next appointment today with a quick add button.</string>
+    <string name="widget_today_label">Today\'s agenda</string>
+    <string name="widget_today_description">View up to 5 appointments for today with quick actions.</string>
+    <string name="widget_summary_label">Summary &amp; reminders</string>
+    <string name="widget_summary_description">Track today\'s appointments and pending reminders for tomorrow.</string>
+</resources>
