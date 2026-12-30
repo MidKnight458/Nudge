@@ -28,7 +28,7 @@ class AppointmentDetailSheet extends ConsumerWidget {
     BuildContext context, {
     required AppointmentEntity appointment,
   }) {
-    return showExpressiveGlassBottomSheet<AppointmentEntity?>(
+    return showModalBottomSheet<AppointmentEntity?>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

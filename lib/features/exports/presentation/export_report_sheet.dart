@@ -46,7 +46,7 @@ class ExportReportSheet extends ConsumerStatefulWidget {
           .showSnackBar(SnackBar(content: Text(l10n.exportEmptyError)));
       return Future<void>.value();
     }
-    return showExpressiveGlassBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

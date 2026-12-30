@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
-import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/utils/phone_sanitizer.dart';
 import 'package:nudge/core/utils/text_normalizer.dart';
 import 'package:phone_numbers_parser/phone_numbers_parser.dart';
@@ -16,11 +15,10 @@ class CountryCodePickerSheet extends StatefulWidget {
     BuildContext context, {
     required IsoCode selectedCountry,
   }) {
-    return showExpressiveGlassBottomSheet<IsoCode>(
+    return showModalBottomSheet<IsoCode>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      wrapInContainer: false,
       builder: (_) => CountryCodePickerSheet(selectedCountry: selectedCountry),
     );
   }
@@ -86,94 +84,91 @@ class _CountryCodePickerSheetState extends State<CountryCodePickerSheet> {
         minChildSize: 0.45,
         maxChildSize: 0.92,
         builder: (BuildContext context, ScrollController scrollController) {
-          return ExpressiveGlassSheetContainer(
-            expand: true,
-            child: SafeArea(
-              top: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                    child: Text(
-                      l10n.selectCountryTitle,
-                      style: theme.textTheme.titleLarge,
+          return SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  child: Text(
+                    l10n.selectCountryTitle,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: TextField(
+                    controller: _searchController,
+                    autofocus: true,
+                    onChanged: (String value) {
+                      setState(() => _query = value);
+                    },
+                    decoration: InputDecoration(
+                      hintText: l10n.searchCountryHint,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _query.isNotEmpty
+                          ? IconButton(
+                              tooltip: l10n.clearSearchTooltip,
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                              icon: const Icon(Icons.close_rounded),
+                            )
+                          : null,
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: TextField(
-                      controller: _searchController,
-                      autofocus: true,
-                      onChanged: (String value) {
-                        setState(() => _query = value);
-                      },
-                      decoration: InputDecoration(
-                        hintText: l10n.searchCountryHint,
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: _query.isNotEmpty
-                            ? IconButton(
-                                tooltip: l10n.clearSearchTooltip,
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
-                                icon: const Icon(Icons.close_rounded),
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: filtered.isEmpty
-                        ? Center(
-                            child: Text(
-                              l10n.noCountriesFound,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                ),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? Center(
+                          child: Text(
+                            l10n.noCountriesFound,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
                             ),
-                          )
-                        : ListView.builder(
-                            controller: scrollController,
-                            itemCount: filtered.length,
-                            itemBuilder: (BuildContext context, int index) {
-                              final option = filtered[index];
-                              final selected =
-                                  option.isoCode == widget.selectedCountry;
-                              final flag = PhoneSanitizer.flagEmojiFor(
-                                option.isoCode,
-                              );
-                              final name = option.localizedName(
-                                isEnglish: l10n.isEnglish,
-                              );
-
-                              return ListTile(
-                                selected: selected,
-                                leading: Text(
-                                  flag,
-                                  style: const TextStyle(fontSize: 22),
-                                ),
-                                title: Text('$name (${option.isoCode.name})'),
-                                trailing: Text(
-                                  option.dialCode,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: selected
-                                        ? colorScheme.primary
-                                        : colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                onTap: () {
-                                  HapticFeedback.lightImpact();
-                                  Navigator.of(context).pop(option.isoCode);
-                                },
-                              );
-                            },
                           ),
-                  ),
-                ],
-              ),
+                        )
+                      : ListView.builder(
+                          controller: scrollController,
+                          itemCount: filtered.length,
+                          itemBuilder: (BuildContext context, int index) {
+                            final option = filtered[index];
+                            final selected =
+                                option.isoCode == widget.selectedCountry;
+                            final flag = PhoneSanitizer.flagEmojiFor(
+                              option.isoCode,
+                            );
+                            final name = option.localizedName(
+                              isEnglish: l10n.isEnglish,
+                            );
+
+                            return ListTile(
+                              selected: selected,
+                              leading: Text(
+                                flag,
+                                style: const TextStyle(fontSize: 22),
+                              ),
+                              title: Text('$name (${option.isoCode.name})'),
+                              trailing: Text(
+                                option.dialCode,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: selected
+                                      ? colorScheme.primary
+                                      : colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                Navigator.of(context).pop(option.isoCode);
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
           );
         },

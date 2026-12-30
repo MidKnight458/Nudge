@@ -16,11 +16,10 @@ class DuplicatesReviewSheet extends ConsumerStatefulWidget {
   const DuplicatesReviewSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showExpressiveGlassBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      wrapInContainer: false,
       builder: (_) => const DuplicatesReviewSheet(),
     );
   }
@@ -236,151 +235,145 @@ class _DuplicatesReviewSheetState extends ConsumerState<DuplicatesReviewSheet> {
       minChildSize: 0.45,
       maxChildSize: 0.94,
       builder: (BuildContext context, ScrollController scrollController) {
-        return ExpressiveGlassSheetContainer(
-          expand: true,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.duplicatesSheetTitle,
-                              style: theme.textTheme.titleLarge,
-                            ),
+        return SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.duplicatesSheetTitle,
+                            style: theme.textTheme.titleLarge,
                           ),
-                          if (totalGroups > 0)
-                            FilledButton.tonalIcon(
-                              onPressed: _isBusy
-                                  ? null
-                                  : () => _cleanAll(clientGroups, deviceGroups),
-                              icon: _isBusy
-                                  ? const ExpressiveWavyCircularIndicator.compact(
-                                      size: 18,
-                                    )
-                                  : const Icon(
-                                      Icons.cleaning_services_outlined,
-                                    ),
-                              label: Text(l10n.cleanAllButton),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        l10n.duplicatesSheetSubtitle,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: totalGroups == 0
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircleAvatar(
-                                  radius: 28,
-                                  backgroundColor: colorScheme.primaryContainer,
-                                  foregroundColor:
-                                      colorScheme.onPrimaryContainer,
-                                  child: const Icon(
-                                    Icons.check_circle_outline_rounded,
-                                    size: 28,
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                Text(
-                                  l10n.noDuplicatesFoundTitle,
-                                  style: theme.textTheme.titleMedium,
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  l10n.noDuplicatesFoundSubtitle,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            ),
+                        if (totalGroups > 0)
+                          FilledButton.tonalIcon(
+                            onPressed: _isBusy
+                                ? null
+                                : () => _cleanAll(clientGroups, deviceGroups),
+                            icon: _isBusy
+                                ? const ExpressiveWavyCircularIndicator.compact(
+                                    size: 18,
+                                  )
+                                : const Icon(Icons.cleaning_services_outlined),
+                            label: Text(l10n.cleanAllButton),
                           ),
-                        )
-                      : ListView(
-                          controller: scrollController,
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          children: [
-                            if (clientGroups.isNotEmpty) ...[
-                              _SectionHeader(label: l10n.directorySectionLabel),
-                              for (final group in clientGroups) ...[
-                                _DuplicateGroupCard(
-                                  title: group.recommendedKeep.name,
-                                  phoneLabel: PhoneSanitizer.formatForDisplay(
-                                    group.recommendedKeep.phoneE164,
-                                  ),
-                                  subtitle:
-                                      '${l10n.appointmentsCount(group.recommendedKeep.appointmentCount)} · ${l10n.attachmentsCount(group.recommendedKeep.attachmentCount)}',
-                                  copiesCount: group.duplicatesToRemove.length,
-                                  keepLabel: l10n.keepContactLabel,
-                                  copiesLabel: l10n.copiesToRemoveLabel(
-                                    group.duplicatesToRemove.length,
-                                  ),
-                                  actionLabel: l10n.mergeAction,
-                                  actionIcon: Icons.merge_type_rounded,
-                                  onAction: _isBusy
-                                      ? null
-                                      : () => _mergeClientGroup(group),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.duplicatesSheetSubtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: totalGroups == 0
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircleAvatar(
+                                radius: 28,
+                                backgroundColor: colorScheme.primaryContainer,
+                                foregroundColor: colorScheme.onPrimaryContainer,
+                                child: const Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  size: 28,
                                 ),
-                                const SizedBox(height: 10),
-                              ],
-                            ],
-                            if (deviceGroups.isNotEmpty) ...[
-                              if (clientGroups.isNotEmpty)
-                                const SizedBox(height: 6),
-                              _SectionHeader(
-                                label: l10n.deviceContactsSectionLabel,
                               ),
-                              for (final group in deviceGroups) ...[
-                                _DuplicateGroupCard(
-                                  title: group.recommendedKeep.displayName,
-                                  phoneLabel: PhoneSanitizer.formatForDisplay(
-                                    group.recommendedKeep.phoneE164,
-                                  ),
-                                  subtitle:
-                                      group.recommendedKeep.accountName ??
-                                      (group.recommendedKeep.isGoogleAccount
-                                          ? 'Google'
-                                          : null),
-                                  copiesCount: group.duplicatesToRemove.length,
-                                  keepLabel: l10n.keepContactLabel,
-                                  copiesLabel: l10n.copiesToRemoveLabel(
-                                    group.duplicatesToRemove.length,
-                                  ),
-                                  actionLabel: l10n.cleanAction,
-                                  actionIcon: Icons.delete_sweep_outlined,
-                                  onAction: _isBusy
-                                      ? null
-                                      : () => _cleanDeviceGroup(group),
+                              const SizedBox(height: 14),
+                              Text(
+                                l10n.noDuplicatesFoundTitle,
+                                style: theme.textTheme.titleMedium,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                l10n.noDuplicatesFoundSubtitle,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
-                                const SizedBox(height: 10),
-                              ],
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        children: [
+                          if (clientGroups.isNotEmpty) ...[
+                            _SectionHeader(label: l10n.directorySectionLabel),
+                            for (final group in clientGroups) ...[
+                              _DuplicateGroupCard(
+                                title: group.recommendedKeep.name,
+                                phoneLabel: PhoneSanitizer.formatForDisplay(
+                                  group.recommendedKeep.phoneE164,
+                                ),
+                                subtitle:
+                                    '${l10n.appointmentsCount(group.recommendedKeep.appointmentCount)} · ${l10n.attachmentsCount(group.recommendedKeep.attachmentCount)}',
+                                copiesCount: group.duplicatesToRemove.length,
+                                keepLabel: l10n.keepContactLabel,
+                                copiesLabel: l10n.copiesToRemoveLabel(
+                                  group.duplicatesToRemove.length,
+                                ),
+                                actionLabel: l10n.mergeAction,
+                                actionIcon: Icons.merge_type_rounded,
+                                onAction: _isBusy
+                                    ? null
+                                    : () => _mergeClientGroup(group),
+                              ),
+                              const SizedBox(height: 10),
                             ],
                           ],
-                        ),
-                ),
-              ],
-            ),
+                          if (deviceGroups.isNotEmpty) ...[
+                            if (clientGroups.isNotEmpty)
+                              const SizedBox(height: 6),
+                            _SectionHeader(
+                              label: l10n.deviceContactsSectionLabel,
+                            ),
+                            for (final group in deviceGroups) ...[
+                              _DuplicateGroupCard(
+                                title: group.recommendedKeep.displayName,
+                                phoneLabel: PhoneSanitizer.formatForDisplay(
+                                  group.recommendedKeep.phoneE164,
+                                ),
+                                subtitle:
+                                    group.recommendedKeep.accountName ??
+                                    (group.recommendedKeep.isGoogleAccount
+                                        ? 'Google'
+                                        : null),
+                                copiesCount: group.duplicatesToRemove.length,
+                                keepLabel: l10n.keepContactLabel,
+                                copiesLabel: l10n.copiesToRemoveLabel(
+                                  group.duplicatesToRemove.length,
+                                ),
+                                actionLabel: l10n.cleanAction,
+                                actionIcon: Icons.delete_sweep_outlined,
+                                onAction: _isBusy
+                                    ? null
+                                    : () => _cleanDeviceGroup(group),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                          ],
+                        ],
+                      ),
+              ),
+            ],
           ),
         );
       },

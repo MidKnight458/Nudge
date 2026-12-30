@@ -49,7 +49,7 @@ class AppointmentFormSheet extends ConsumerStatefulWidget {
     TimeOfDay? initialStartTime,
     int? initialDurationMinutes,
   }) {
-    return showExpressiveGlassBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

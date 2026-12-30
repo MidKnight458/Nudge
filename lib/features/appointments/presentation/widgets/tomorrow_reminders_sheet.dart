@@ -24,11 +24,10 @@ class TomorrowRemindersSheet extends ConsumerStatefulWidget {
   const TomorrowRemindersSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showExpressiveGlassBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      wrapInContainer: false,
       builder: (_) => const TomorrowRemindersSheet(),
     );
   }
@@ -87,214 +86,207 @@ class _TomorrowRemindersSheetState
       minChildSize: 0.45,
       maxChildSize: 0.92,
       builder: (BuildContext context, ScrollController scrollController) {
-        return ExpressiveGlassSheetContainer(
-          expand: true,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.tomorrowSheetTitle,
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              DateFormatters.formatFullDate(tomorrowDate),
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ],
-                        ),
+        return SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.tomorrowSheetTitle,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            DateFormatters.formatFullDate(tomorrowDate),
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ],
                       ),
-                      IconButton.filledTonal(
-                        tooltip: l10n.editResponseTemplateTooltip,
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          TemplateEditorSheet.show(context);
-                        },
-                        icon: const Icon(Icons.edit_note_rounded),
-                      ),
-                    ],
-                  ),
-                ),
-                if (templates.length > 1)
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: templates.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (BuildContext context, int i) {
-                        final tpl = templates[i];
-                        final selected = activeTemplate?.id == tpl.id;
-                        return ChoiceChip(
-                          label: Text(_templateDisplayName(l10n, tpl)),
-                          selected: selected,
-                          onSelected: (_) {
-                            HapticFeedback.lightImpact();
-                            setState(() => _selectedTemplateId = tpl.id);
-                          },
-                        );
-                      },
                     ),
-                  ),
-                const SizedBox(height: 6),
-                Expanded(
-                  child: tomorrowAsync.when(
-                    loading: () =>
-                        const Center(child: ExpressiveWavyCircularIndicator()),
-                    error: (_, __) =>
-                        Center(child: Text(l10n.tomorrowLoadError)),
-                    data: (List<AppointmentEntity> appointments) {
-                      if (appointments.isEmpty) {
-                        return ListView(
-                          controller: scrollController,
-                          padding: const EdgeInsets.all(24),
-                          children: [
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      Icons.event_available_rounded,
-                                      size: 48,
-                                      color: colorScheme.primary,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      l10n.noAppointmentsTomorrowTitle,
-                                      style: theme.textTheme.titleMedium,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      l10n.noAppointmentsTomorrowBody,
-                                      style: theme.textTheme.bodyMedium,
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-
-                      final sentCount = appointments
-                          .where((AppointmentEntity a) => a.reminderSent)
-                          .length;
-                      final total = appointments.length;
-                      final progress = total == 0 ? 0.0 : sentCount / total;
-
-                      return ListView.separated(
-                        controller: scrollController,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                        itemCount: appointments.length + 1,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (BuildContext context, int index) {
-                          if (index == 0) {
-                            return Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: colorScheme.primaryContainer.withValues(
-                                  alpha: 0.55,
-                                ),
-                                borderRadius: PixelShapes.cardBorderRadius,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.send_rounded,
-                                        size: 18,
-                                        color: colorScheme.onPrimaryContainer,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          l10n.confirmationsProgress(
-                                            sentCount,
-                                            total,
-                                          ),
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                                color: colorScheme
-                                                    .onPrimaryContainer,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  ExpressiveWavyProgressIndicator(
-                                    value: progress,
-                                    height: 12,
-                                    strokeWidth: 4,
-                                    trackColor: colorScheme.surface.withValues(
-                                      alpha: 0.55,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
-
-                          final appointment = appointments[index - 1];
-                          final assignedWorker =
-                              (prefs != null && prefs.isMultiWorkerActive)
-                              ? prefs.workerById(appointment.workerId)
-                              : null;
-                          return _TomorrowConfirmationItem(
-                            appointment: appointment,
-                            worker: assignedWorker,
-                            onUnconfirmTap: () async {
-                              await HapticFeedback.lightImpact();
-                              await ref
-                                  .read(appointmentsControllerProvider.notifier)
-                                  .markReminderSent(
-                                    appointment.id,
-                                    sent: false,
-                                  );
-                            },
-                            onMissingPhoneTap: () =>
-                                NormalizeContactPhoneDialog.show(
-                                  context,
-                                  clientId: appointment.clientId,
-                                  clientName: appointment.clientName,
-                                  clientGoogleContactId:
-                                      appointment.clientGoogleContactId,
-                                  initialRawPhone: appointment.clientRawPhone,
-                                  initialPhoneE164: appointment.clientPhoneE164,
-                                  appointment: appointment,
-                                  reminderTemplateBody: templateBody,
-                                ),
-                            onSendTap: () async {
-                              await SendMessageTemplateSheet.showForAppointment(
-                                context,
-                                appointment: appointment,
-                                workerName: assignedWorker?.name ?? '',
-                                initialTemplateId: activeTemplate?.id,
-                              );
-                            },
-                          );
+                    IconButton.filledTonal(
+                      tooltip: l10n.editResponseTemplateTooltip,
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        TemplateEditorSheet.show(context);
+                      },
+                      icon: const Icon(Icons.edit_note_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              if (templates.length > 1)
+                SizedBox(
+                  height: 44,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: templates.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (BuildContext context, int i) {
+                      final tpl = templates[i];
+                      final selected = activeTemplate?.id == tpl.id;
+                      return ChoiceChip(
+                        label: Text(_templateDisplayName(l10n, tpl)),
+                        selected: selected,
+                        onSelected: (_) {
+                          HapticFeedback.lightImpact();
+                          setState(() => _selectedTemplateId = tpl.id);
                         },
                       );
                     },
                   ),
                 ),
-              ],
-            ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: tomorrowAsync.when(
+                  loading: () =>
+                      const Center(child: ExpressiveWavyCircularIndicator()),
+                  error: (_, __) => Center(child: Text(l10n.tomorrowLoadError)),
+                  data: (List<AppointmentEntity> appointments) {
+                    if (appointments.isEmpty) {
+                      return ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Icons.event_available_rounded,
+                                    size: 48,
+                                    color: colorScheme.primary,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    l10n.noAppointmentsTomorrowTitle,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    l10n.noAppointmentsTomorrowBody,
+                                    style: theme.textTheme.bodyMedium,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+
+                    final sentCount = appointments
+                        .where((AppointmentEntity a) => a.reminderSent)
+                        .length;
+                    final total = appointments.length;
+                    final progress = total == 0 ? 0.0 : sentCount / total;
+
+                    return ListView.separated(
+                      controller: scrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      itemCount: appointments.length + 1,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (BuildContext context, int index) {
+                        if (index == 0) {
+                          return Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primaryContainer.withValues(
+                                alpha: 0.55,
+                              ),
+                              borderRadius: PixelShapes.cardBorderRadius,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.send_rounded,
+                                      size: 18,
+                                      color: colorScheme.onPrimaryContainer,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.confirmationsProgress(
+                                          sentCount,
+                                          total,
+                                        ),
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              color: colorScheme
+                                                  .onPrimaryContainer,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                ExpressiveWavyProgressIndicator(
+                                  value: progress,
+                                  height: 12,
+                                  strokeWidth: 4,
+                                  trackColor: colorScheme.surface.withValues(
+                                    alpha: 0.55,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
+                        final appointment = appointments[index - 1];
+                        final assignedWorker =
+                            (prefs != null && prefs.isMultiWorkerActive)
+                            ? prefs.workerById(appointment.workerId)
+                            : null;
+                        return _TomorrowConfirmationItem(
+                          appointment: appointment,
+                          worker: assignedWorker,
+                          onUnconfirmTap: () async {
+                            await HapticFeedback.lightImpact();
+                            await ref
+                                .read(appointmentsControllerProvider.notifier)
+                                .markReminderSent(appointment.id, sent: false);
+                          },
+                          onMissingPhoneTap: () =>
+                              NormalizeContactPhoneDialog.show(
+                                context,
+                                clientId: appointment.clientId,
+                                clientName: appointment.clientName,
+                                clientGoogleContactId:
+                                    appointment.clientGoogleContactId,
+                                initialRawPhone: appointment.clientRawPhone,
+                                initialPhoneE164: appointment.clientPhoneE164,
+                                appointment: appointment,
+                                reminderTemplateBody: templateBody,
+                              ),
+                          onSendTap: () async {
+                            await SendMessageTemplateSheet.showForAppointment(
+                              context,
+                              appointment: appointment,
+                              workerName: assignedWorker?.name ?? '',
+                              initialTemplateId: activeTemplate?.id,
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         );
       },

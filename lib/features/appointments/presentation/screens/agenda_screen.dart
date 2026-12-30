@@ -1039,7 +1039,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen>
   }
 
   Future<void> _showAccountSheet(BuildContext screenContext) {
-    return showExpressiveGlassBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: screenContext,
       useSafeArea: true,
       builder: (BuildContext sheetContext) {

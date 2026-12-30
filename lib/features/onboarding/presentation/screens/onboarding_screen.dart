@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
+import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/expressive_motion.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
@@ -138,108 +139,84 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
           ),
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 640),
-                      child: PageView(
-                        controller: _pageController,
-                        onPageChanged: (int page) {
-                          setState(() => _currentPage = page);
-                        },
-                        children: const <Widget>[
-                          _WelcomeStepPage(),
-                          _AccountStepPage(),
-                          _WorkspaceStepPage(),
-                          _ScheduleAndServicesStepPage(),
-                          _VacationsStepPage(),
-                        ],
-                      ),
-                    ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: PageView(
+                  controller: _pageController,
+                  onPageChanged: (int page) {
+                    setState(() => _currentPage = page);
+                  },
+                  children: const <Widget>[
+                    _WelcomeStepPage(),
+                    _AccountStepPage(),
+                    _WorkspaceStepPage(),
+                    _ScheduleAndServicesStepPage(),
+                    _VacationsStepPage(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              decoration: BoxDecoration(
+                color: AppTheme.cardSurfaceColor(colorScheme),
+                border: Border(
+                  top: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.4),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 640),
-                          child: ExpressiveGlassSurface(
-                            preset: ExpressiveGlassPreset.chrome,
-                            borderRadius: PixelShapes.floatingDockBorderRadius,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            boxShadow: <BoxShadow>[
-                              BoxShadow(
-                                color: colorScheme.shadow.withValues(
-                                  alpha: theme.brightness == Brightness.dark
-                                      ? 0.40
-                                      : 0.14,
-                                ),
-                                blurRadius: 22,
-                                offset: const Offset(0, 8),
+              ),
+              child: Center(
+                widthFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Row(
+                    children: [
+                      if (_currentPage > 0)
+                        OutlinedButton.icon(
+                          onPressed: _finishing
+                              ? null
+                              : () => _goToPage(_currentPage - 1),
+                          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                          label: Text(l10n.onboardingBack),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      const Spacer(),
+                      FilledButton.icon(
+                        onPressed: _finishing
+                            ? null
+                            : () {
+                                if (_currentPage < _totalSteps - 1) {
+                                  _goToPage(_currentPage + 1);
+                                } else {
+                                  _finish();
+                                }
+                              },
+                        icon: _finishing
+                            ? const ExpressiveWavyCircularIndicator.compact(
+                                size: 18,
+                              )
+                            : Icon(
+                                _currentPage < _totalSteps - 1
+                                    ? Icons.arrow_forward_rounded
+                                    : Icons.check_rounded,
+                                size: 18,
                               ),
-                            ],
-                            child: Row(
-                              children: [
-                                if (_currentPage > 0)
-                                  OutlinedButton.icon(
-                                    onPressed: _finishing
-                                        ? null
-                                        : () => _goToPage(_currentPage - 1),
-                                    icon: const Icon(
-                                      Icons.arrow_back_rounded,
-                                      size: 18,
-                                    ),
-                                    label: Text(l10n.onboardingBack),
-                                  )
-                                else
-                                  const SizedBox.shrink(),
-                                const Spacer(),
-                                FilledButton.icon(
-                                  onPressed: _finishing
-                                      ? null
-                                      : () {
-                                          if (_currentPage < _totalSteps - 1) {
-                                            _goToPage(_currentPage + 1);
-                                          } else {
-                                            _finish();
-                                          }
-                                        },
-                                  icon: _finishing
-                                      ? const ExpressiveWavyCircularIndicator.compact(
-                                          size: 18,
-                                        )
-                                      : Icon(
-                                          _currentPage < _totalSteps - 1
-                                              ? Icons.arrow_forward_rounded
-                                              : Icons.check_rounded,
-                                          size: 18,
-                                        ),
-                                  label: Text(
-                                    _currentPage < _totalSteps - 1
-                                        ? l10n.onboardingNext
-                                        : l10n.onboardingFinish,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        label: Text(
+                          _currentPage < _totalSteps - 1
+                              ? l10n.onboardingNext
+                              : l10n.onboardingFinish,
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -258,7 +235,7 @@ class _WelcomeStepPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 108),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
         Center(
           child: Container(
@@ -419,7 +396,7 @@ class _AccountStepPage extends ConsumerWidget {
     final user = auth.user;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 108),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
         Center(
           child: CircleAvatar(
@@ -595,7 +572,7 @@ class _WorkspaceStepPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -637,7 +614,7 @@ class _ScheduleAndServicesStepPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -679,7 +656,7 @@ class _VacationsStepPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),

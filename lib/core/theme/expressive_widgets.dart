@@ -171,435 +171,6 @@ class ExpressiveFloatingNavItem {
   final String label;
 }
 
-/// Visual intensity preset for Material 3 Haze-style frosted glass surfaces.
-enum ExpressiveGlassPreset {
-  /// Floating chrome such as bottom navigation bars and action docks.
-  chrome,
-
-  /// Compact floating pills and pull-to-refresh badges.
-  badge,
-
-  /// Modal sheets and dialogs layered over live app content.
-  overlay,
-
-  /// High-blur, high-opacity privacy veil that keeps sensitive data illegible.
-  privacy,
-}
-
-/// Reusable Material 3 frosted-glass surface backed by `BackdropFilter`
-/// (`ImageFilter.blur`), calibrated for Light, Dark, and AMOLED pitch-black
-/// themes, with an automatic opaque fallback under OS high-contrast settings.
-///
-/// Apply only to floating chrome, badges, sheets, dialogs, and privacy veils—
-/// never inside repeating scrolling list items.
-class ExpressiveGlassSurface extends StatelessWidget {
-  const ExpressiveGlassSurface({
-    super.key,
-    required this.child,
-    this.preset = ExpressiveGlassPreset.chrome,
-    this.borderRadius,
-    this.shape = BoxShape.rectangle,
-    this.border,
-    this.boxShadow,
-    this.padding,
-    this.showTopHighlight,
-    this.blurSigmaOverride,
-    this.clipBehavior = Clip.antiAlias,
-  });
-
-  final Widget child;
-  final ExpressiveGlassPreset preset;
-  final BorderRadius? borderRadius;
-  final BoxShape shape;
-  final BoxBorder? border;
-  final List<BoxShadow>? boxShadow;
-  final EdgeInsetsGeometry? padding;
-  final bool? showTopHighlight;
-  final double? blurSigmaOverride;
-  final Clip clipBehavior;
-
-  static bool isAmoledScheme(ColorScheme colorScheme) =>
-      colorScheme.brightness == Brightness.dark &&
-      colorScheme.surface.toARGB32() == 0xFF000000;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final isAmoled = isAmoledScheme(colorScheme);
-    final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
-
-    final resolvedRadius = shape == BoxShape.circle ? null : borderRadius;
-    final config = _resolvePreset(
-      preset: preset,
-      colorScheme: colorScheme,
-      isDark: isDark,
-      isAmoled: isAmoled,
-    );
-    final sigma = blurSigmaOverride ?? config.sigma;
-    final effectiveTopHighlight = showTopHighlight ?? config.showTopHighlight;
-    final effectiveBorder = border ?? config.defaultBorder;
-
-    final Widget paddedChild = padding == null
-        ? child
-        : Padding(padding: padding!, child: child);
-
-    if (highContrast || sigma <= 0) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: preset == ExpressiveGlassPreset.privacy
-              ? AppTheme.canvasColor(colorScheme)
-              : (isDark
-                    ? colorScheme.surfaceContainerHigh
-                    : colorScheme.surfaceContainerLowest),
-          shape: shape,
-          borderRadius: resolvedRadius,
-          border:
-              border ??
-              (preset == ExpressiveGlassPreset.privacy
-                  ? null
-                  : Border.all(color: colorScheme.outline)),
-          boxShadow: boxShadow,
-        ),
-        child: _clip(
-          shape: shape,
-          borderRadius: resolvedRadius,
-          clipBehavior: clipBehavior,
-          child: paddedChild,
-        ),
-      );
-    }
-
-    final BoxDecoration glassDecoration = BoxDecoration(
-      color: config.tintColor,
-      gradient: effectiveTopHighlight
-          ? LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const <double>[0.0, 0.45, 1.0],
-              colors: <Color>[
-                Colors.white.withValues(alpha: config.topSheenAlpha),
-                Colors.white.withValues(alpha: config.topSheenAlpha * 0.18),
-                Colors.transparent,
-              ],
-            )
-          : null,
-      shape: shape,
-      borderRadius: resolvedRadius,
-      border: effectiveBorder,
-    );
-
-    final Widget filtered = BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-      child: DecoratedBox(decoration: glassDecoration, child: paddedChild),
-    );
-
-    final Widget clipped = _clip(
-      shape: shape,
-      borderRadius: resolvedRadius,
-      clipBehavior: clipBehavior,
-      child: filtered,
-    );
-
-    if (boxShadow == null || boxShadow!.isEmpty) {
-      return clipped;
-    }
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        shape: shape,
-        borderRadius: resolvedRadius,
-        boxShadow: boxShadow,
-      ),
-      child: clipped,
-    );
-  }
-
-  Widget _clip({
-    required BoxShape shape,
-    required BorderRadius? borderRadius,
-    required Clip clipBehavior,
-    required Widget child,
-  }) {
-    if (shape == BoxShape.circle) {
-      return ClipOval(clipBehavior: clipBehavior, child: child);
-    }
-    if (borderRadius != null) {
-      return ClipRRect(
-        borderRadius: borderRadius,
-        clipBehavior: clipBehavior,
-        child: child,
-      );
-    }
-    return ClipRect(clipBehavior: clipBehavior, child: child);
-  }
-
-  _GlassPresetSpec _resolvePreset({
-    required ExpressiveGlassPreset preset,
-    required ColorScheme colorScheme,
-    required bool isDark,
-    required bool isAmoled,
-  }) {
-    final rimColor = isAmoled
-        ? Colors.white.withValues(alpha: 0.14)
-        : (isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : colorScheme.outlineVariant.withValues(alpha: 0.48));
-
-    switch (preset) {
-      case ExpressiveGlassPreset.chrome:
-        return _GlassPresetSpec(
-          sigma: 18,
-          tintColor: isAmoled
-              ? const Color(0xFF14141B).withValues(alpha: 0.80)
-              : (isDark
-                    ? colorScheme.surfaceContainerHigh.withValues(alpha: 0.78)
-                    : colorScheme.surfaceContainerLowest.withValues(
-                        alpha: 0.78,
-                      )),
-          topSheenAlpha: isDark ? 0.08 : 0.36,
-          showTopHighlight: true,
-          defaultBorder: Border.all(color: rimColor),
-        );
-      case ExpressiveGlassPreset.badge:
-        return _GlassPresetSpec(
-          sigma: 16,
-          tintColor: isAmoled
-              ? const Color(0xFF16161E).withValues(alpha: 0.82)
-              : (isDark
-                    ? colorScheme.surfaceContainerHigh.withValues(alpha: 0.78)
-                    : colorScheme.surfaceContainerLowest.withValues(
-                        alpha: 0.80,
-                      )),
-          topSheenAlpha: isDark ? 0.10 : 0.40,
-          showTopHighlight: true,
-          defaultBorder: Border.all(color: rimColor),
-        );
-      case ExpressiveGlassPreset.overlay:
-        return _GlassPresetSpec(
-          sigma: 22,
-          tintColor: isAmoled
-              ? const Color(0xFF0F0F15).withValues(alpha: 0.86)
-              : (isDark
-                    ? colorScheme.surfaceContainerLow.withValues(alpha: 0.84)
-                    : colorScheme.surfaceContainerLowest.withValues(
-                        alpha: 0.86,
-                      )),
-          topSheenAlpha: isDark ? 0.06 : 0.32,
-          showTopHighlight: true,
-          defaultBorder: Border.all(color: rimColor),
-        );
-      case ExpressiveGlassPreset.privacy:
-        return _GlassPresetSpec(
-          sigma: 30,
-          tintColor: isAmoled
-              ? const Color(0xFF030305).withValues(alpha: 0.88)
-              : (isDark
-                    ? colorScheme.surface.withValues(alpha: 0.86)
-                    : colorScheme.surfaceContainerLowest.withValues(
-                        alpha: 0.88,
-                      )),
-          topSheenAlpha: 0.0,
-          showTopHighlight: false,
-          defaultBorder: null,
-        );
-    }
-  }
-}
-
-class _GlassPresetSpec {
-  const _GlassPresetSpec({
-    required this.sigma,
-    required this.tintColor,
-    required this.topSheenAlpha,
-    required this.showTopHighlight,
-    required this.defaultBorder,
-  });
-
-  final double sigma;
-  final Color tintColor;
-  final double topSheenAlpha;
-  final bool showTopHighlight;
-  final BoxBorder? defaultBorder;
-}
-
-/// Frosted Material 3 bottom-sheet chrome with rounded `28dp` top corners,
-/// specular hairline rim, and optional drag handle pill.
-///
-/// Set [expand] to `true` when used directly inside a
-/// [DraggableScrollableSheet]'s builder so the sheet stretches cleanly while
-/// resizing.
-class ExpressiveGlassSheetContainer extends StatelessWidget {
-  const ExpressiveGlassSheetContainer({
-    super.key,
-    required this.child,
-    this.showDragHandle = true,
-    this.expand = false,
-  });
-
-  final Widget child;
-  final bool showDragHandle;
-  final bool expand;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final isAmoled = ExpressiveGlassSurface.isAmoledScheme(colorScheme);
-
-    return ExpressiveGlassSurface(
-      preset: ExpressiveGlassPreset.overlay,
-      borderRadius: PixelShapes.bottomSheetBorderRadius,
-      border: Border.all(
-        color: isAmoled
-            ? Colors.white.withValues(alpha: 0.14)
-            : (isDark
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : colorScheme.outlineVariant.withValues(alpha: 0.45)),
-      ),
-      boxShadow: <BoxShadow>[
-        BoxShadow(
-          color: colorScheme.shadow.withValues(alpha: isDark ? 0.42 : 0.14),
-          blurRadius: 28,
-          offset: const Offset(0, -6),
-        ),
-      ],
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showDragHandle)
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 8),
-                child: Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.40,
-                      ),
-                      borderRadius: PixelShapes.pillBorderRadius,
-                    ),
-                  ),
-                ),
-              ),
-            if (expand)
-              Expanded(child: child)
-            else
-              Flexible(fit: FlexFit.loose, child: child),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Frosted Material 3 dialog container wrapping custom `Dialog` content or a
-/// transparent `AlertDialog`.
-class ExpressiveGlassDialogFrame extends StatelessWidget {
-  const ExpressiveGlassDialogFrame({
-    super.key,
-    required this.child,
-    this.borderRadius = PixelShapes.dialogBorderRadius,
-  });
-
-  final Widget child;
-  final BorderRadius borderRadius;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    return ExpressiveGlassSurface(
-      preset: ExpressiveGlassPreset.overlay,
-      borderRadius: borderRadius,
-      boxShadow: <BoxShadow>[
-        BoxShadow(
-          color: colorScheme.shadow.withValues(alpha: isDark ? 0.46 : 0.18),
-          blurRadius: 28,
-          offset: const Offset(0, 10),
-        ),
-        BoxShadow(
-          color: colorScheme.shadow.withValues(alpha: isDark ? 0.24 : 0.08),
-          blurRadius: 8,
-          offset: const Offset(0, 2),
-        ),
-      ],
-      child: Material(type: MaterialType.transparency, child: child),
-    );
-  }
-}
-
-/// Opens a modal bottom sheet styled with [ExpressiveGlassSurface] and a
-/// lighter translucent barrier scrim so blurred app content remains subtly
-/// visible underneath.
-///
-/// Set [wrapInContainer] to `false` when [builder] returns a
-/// [DraggableScrollableSheet], and place [ExpressiveGlassSheetContainer]
-/// with `expand: true` inside its builder instead.
-Future<T?> showExpressiveGlassBottomSheet<T>({
-  required BuildContext context,
-  required WidgetBuilder builder,
-  bool isScrollControlled = false,
-  bool useSafeArea = true,
-  bool showDragHandle = true,
-  bool wrapInContainer = true,
-  bool isDismissible = true,
-  bool enableDrag = true,
-  bool useRootNavigator = false,
-}) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: isScrollControlled,
-    useSafeArea: useSafeArea,
-    isDismissible: isDismissible,
-    enableDrag: enableDrag,
-    useRootNavigator: useRootNavigator,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    showDragHandle: false,
-    barrierColor: Colors.black.withValues(alpha: isDark ? 0.46 : 0.28),
-    builder: (BuildContext sheetContext) {
-      final content = builder(sheetContext);
-      if (!wrapInContainer) {
-        return content;
-      }
-      return ExpressiveGlassSheetContainer(
-        showDragHandle: showDragHandle,
-        child: content,
-      );
-    },
-  );
-}
-
-/// Opens a dialog with a calibrated translucent barrier scrim suited for
-/// [ExpressiveGlassDialogFrame] surfaces.
-Future<T?> showExpressiveGlassDialog<T>({
-  required BuildContext context,
-  required WidgetBuilder builder,
-  bool barrierDismissible = true,
-  bool useRootNavigator = true,
-  RouteSettings? routeSettings,
-}) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return showDialog<T>(
-    context: context,
-    barrierDismissible: barrierDismissible,
-    useRootNavigator: useRootNavigator,
-    routeSettings: routeSettings,
-    barrierColor: Colors.black.withValues(alpha: isDark ? 0.44 : 0.26),
-    builder: builder,
-  );
-}
-
 /// Google Photos / Instagram-inspired floating frosted navigation pill that
 /// hovers over scrollable content while preserving Material 3 roles, spring
 /// feedback, and screen-reader semantics.
@@ -621,33 +192,55 @@ class ExpressiveFloatingNavBar extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    return ExpressiveGlassSurface(
-      preset: ExpressiveGlassPreset.chrome,
-      borderRadius: PixelShapes.pillBorderRadius,
-      boxShadow: <BoxShadow>[
-        BoxShadow(
-          color: colorScheme.shadow.withValues(alpha: isDark ? 0.40 : 0.16),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
-        ),
-        BoxShadow(
-          color: colorScheme.shadow.withValues(alpha: isDark ? 0.22 : 0.08),
-          blurRadius: 6,
-          offset: const Offset(0, 2),
-        ),
-      ],
-      padding: const EdgeInsets.all(5),
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Expanded(
-              child: _FloatingNavSlot(
-                item: items[i],
-                isSelected: i == selectedIndex,
-                onTap: () => onDestinationSelected(i),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: PixelShapes.pillBorderRadius,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: isDark ? 0.38 : 0.16),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: isDark ? 0.22 : 0.08),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: PixelShapes.pillBorderRadius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: isDark
+                  ? colorScheme.surfaceContainerHigh.withValues(alpha: 0.84)
+                  : colorScheme.surfaceContainerLowest.withValues(alpha: 0.86),
+              borderRadius: PixelShapes.pillBorderRadius,
+              border: Border.all(
+                color: colorScheme.outlineVariant.withValues(
+                  alpha: isDark ? 0.34 : 0.45,
+                ),
               ),
             ),
-        ],
+            child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: Row(
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Expanded(
+                      child: _FloatingNavSlot(
+                        item: items[i],
+                        isSelected: i == selectedIndex,
+                        onTap: () => onDestinationSelected(i),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1254,41 +847,45 @@ class _ExpressiveRefreshIndicatorState
                     opacity: opacity,
                     child: Transform.scale(
                       scale: scale,
-                      child: SizedBox(
+                      child: Container(
                         key: const ValueKey<String>('expressive_refresh_badge'),
                         width: 44,
                         height: 44,
-                        child: ExpressiveGlassSurface(
-                          preset: ExpressiveGlassPreset.badge,
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHigh,
                           shape: BoxShape.circle,
+                          border: Border.all(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
                           boxShadow: <BoxShadow>[
                             BoxShadow(
-                              color: colorScheme.shadow.withValues(alpha: 0.18),
-                              blurRadius: 14,
+                              color: colorScheme.shadow.withValues(alpha: 0.16),
+                              blurRadius: 12,
                               offset: const Offset(0, 4),
                             ),
                           ],
-                          child: Center(
-                            child: _isRefreshing
-                                ? ExpressiveWavyCircularIndicator(
-                                    size: 28,
-                                    strokeWidth: 3.0,
-                                    amplitude: 1.5,
-                                    waveCount: 7,
-                                    semanticsLabel: widget.semanticsLabel,
-                                  )
-                                : ExpressiveWavyCircularIndicator(
-                                    size: 28,
-                                    value: clampedPull,
-                                    rotationOffset: clampedPull * math.pi,
-                                    strokeWidth: 3.0,
-                                    amplitude: 1.5,
-                                    waveCount: 7,
-                                    animateWave: false,
-                                    semanticsLabel: widget.semanticsLabel,
-                                  ),
-                          ),
                         ),
+                        alignment: Alignment.center,
+                        child: _isRefreshing
+                            ? ExpressiveWavyCircularIndicator(
+                                size: 28,
+                                strokeWidth: 3.0,
+                                amplitude: 1.5,
+                                waveCount: 7,
+                                semanticsLabel: widget.semanticsLabel,
+                              )
+                            : ExpressiveWavyCircularIndicator(
+                                size: 28,
+                                value: clampedPull,
+                                rotationOffset: clampedPull * math.pi,
+                                strokeWidth: 3.0,
+                                amplitude: 1.5,
+                                waveCount: 7,
+                                animateWave: false,
+                                semanticsLabel: widget.semanticsLabel,
+                              ),
                       ),
                     ),
                   ),

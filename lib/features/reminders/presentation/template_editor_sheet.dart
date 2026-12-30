@@ -18,11 +18,10 @@ class TemplateEditorSheet extends ConsumerStatefulWidget {
   final String? initialTemplateId;
 
   static Future<void> show(BuildContext context, {String? initialTemplateId}) {
-    return showExpressiveGlassBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      wrapInContainer: false,
       builder: (_) => TemplateEditorSheet(initialTemplateId: initialTemplateId),
     );
   }
@@ -280,21 +279,18 @@ class _TemplateEditorSheetState extends ConsumerState<TemplateEditorSheet> {
         minChildSize: 0.45,
         maxChildSize: 0.94,
         builder: (BuildContext context, ScrollController scrollController) {
-          return ExpressiveGlassSheetContainer(
-            expand: true,
-            child: SafeArea(
-              top: false,
-              child: _isEditing
-                  ? _buildEditorView(l10n, theme, colorScheme, scrollController)
-                  : _buildListView(
-                      l10n,
-                      theme,
-                      colorScheme,
-                      templatesAsync,
-                      templates,
-                      scrollController,
-                    ),
-            ),
+          return SafeArea(
+            top: false,
+            child: _isEditing
+                ? _buildEditorView(l10n, theme, colorScheme, scrollController)
+                : _buildListView(
+                    l10n,
+                    theme,
+                    colorScheme,
+                    templatesAsync,
+                    templates,
+                    scrollController,
+                  ),
           );
         },
       ),
