@@ -54,7 +54,7 @@ class NormalizeContactPhoneDialog extends ConsumerStatefulWidget {
     AppointmentEntity? appointment,
     String? reminderTemplateBody,
   }) {
-    return showDialog<ClientEntity>(
+    return showExpressiveGlassDialog<ClientEntity>(
       context: context,
       builder: (_) => NormalizeContactPhoneDialog(
         clientId: clientId,
@@ -321,181 +321,225 @@ class _NormalizeContactPhoneDialogState
     final dialCode = PhoneSanitizer.dialCodeFor(activeCountry);
     final flag = PhoneSanitizer.flagEmojiFor(activeCountry);
 
-    return AlertDialog(
-      title: Row(
-        children: [
-          Icon(Icons.contact_phone_outlined, color: colorScheme.primary),
-          const SizedBox(width: 10),
-          Expanded(child: Text(l10n.normalizeContactTitle)),
-        ],
-      ),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.normalizeContactBody(widget.clientName),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Tooltip(
-                    message: l10n.countryCodeTooltip,
-                    child: OutlinedButton(
-                      onPressed: _isSaving
-                          ? null
-                          : () => _pickCountry(activeCountry),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 52),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: PixelShapes.inputBorderRadius,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(flag, style: const TextStyle(fontSize: 18)),
-                          const SizedBox(width: 4),
-                          Text(
-                            dialCode,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
+    return AnimatedPadding(
+      padding:
+          MediaQuery.viewInsetsOf(context) +
+          const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      duration: const Duration(milliseconds: 100),
+      curve: Curves.decelerate,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: ExpressiveGlassDialogFrame(
+            child: MediaQuery.removeViewInsets(
+              context: context,
+              removeBottom: true,
+              child: AlertDialog(
+                insetPadding: EdgeInsets.zero,
+                backgroundColor: Colors.transparent,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                title: Row(
+                  children: [
+                    Icon(
+                      Icons.contact_phone_outlined,
+                      color: colorScheme.primary,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextFormField(
-                      key: const ValueKey<String>('normalize_phone_field'),
-                      controller: _phoneController,
-                      autofocus: true,
-                      enabled: !_isSaving,
-                      keyboardType: TextInputType.phone,
-                      onChanged: (String value) => _onPhoneChanged(
-                        value,
-                        contactsState.inferredDefaultCountry,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: l10n.whatsappPhoneFieldLabel,
-                        hintText: '461 123 4567',
-                        prefixIcon: const Icon(Icons.phone_outlined),
-                      ),
-                      validator: (String? value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return l10n.phoneRequiredError;
-                        }
-                        if (PhoneSanitizer.sanitizeToE164Digits(
-                              value,
-                              callerCountry: activeCountry,
-                            ) ==
-                            null) {
-                          return l10n.invalidPhoneWithCodeError;
-                        }
-                        return null;
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              AnimatedSwitcher(
-                duration: ExpressiveMotion.duration(
-                  context,
-                  ExpressiveMotion.fastDuration,
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(l10n.normalizeContactTitle)),
+                  ],
                 ),
-                child: _phonePreview == null
-                    ? const SizedBox.shrink()
-                    : Container(
-                        key: ValueKey<String>(_phonePreview!),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer.withValues(
-                            alpha: 0.6,
+                content: SingleChildScrollView(
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          l10n.normalizeContactBody(widget.clientName),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
                           ),
-                          borderRadius: PixelShapes.inputBorderRadius,
                         ),
-                        child: Row(
+                        const SizedBox(height: 14),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Icons.check_circle_outline_rounded,
-                              size: 18,
-                              color: colorScheme.onPrimaryContainer,
+                            Tooltip(
+                              message: l10n.countryCodeTooltip,
+                              child: OutlinedButton(
+                                onPressed: _isSaving
+                                    ? null
+                                    : () => _pickCountry(activeCountry),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 52),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  shape: const RoundedRectangleBorder(
+                                    borderRadius: PixelShapes.inputBorderRadius,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      flag,
+                                      style: const TextStyle(fontSize: 18),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      dialCode,
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text(
-                                '${l10n.readyLabel} · ${PhoneSanitizer.formatForDisplay(_phonePreview!, callerCountry: activeCountry)}',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: colorScheme.onPrimaryContainer,
+                              child: TextFormField(
+                                key: const ValueKey<String>(
+                                  'normalize_phone_field',
                                 ),
+                                controller: _phoneController,
+                                autofocus: true,
+                                enabled: !_isSaving,
+                                keyboardType: TextInputType.phone,
+                                onChanged: (String value) => _onPhoneChanged(
+                                  value,
+                                  contactsState.inferredDefaultCountry,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: l10n.whatsappPhoneFieldLabel,
+                                  hintText: '461 123 4567',
+                                  prefixIcon: const Icon(Icons.phone_outlined),
+                                ),
+                                validator: (String? value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return l10n.phoneRequiredError;
+                                  }
+                                  if (PhoneSanitizer.sanitizeToE164Digits(
+                                        value,
+                                        callerCountry: activeCountry,
+                                      ) ==
+                                      null) {
+                                    return l10n.invalidPhoneWithCodeError;
+                                  }
+                                  return null;
+                                },
                               ),
                             ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                        AnimatedSwitcher(
+                          duration: ExpressiveMotion.duration(
+                            context,
+                            ExpressiveMotion.fastDuration,
+                          ),
+                          child: _phonePreview == null
+                              ? const SizedBox.shrink()
+                              : Container(
+                                  key: ValueKey<String>(_phonePreview!),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.primaryContainer
+                                        .withValues(alpha: 0.6),
+                                    borderRadius: PixelShapes.inputBorderRadius,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle_outline_rounded,
+                                        size: 18,
+                                        color: colorScheme.onPrimaryContainer,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          '${l10n.readyLabel} · ${PhoneSanitizer.formatForDisplay(_phonePreview!, callerCountry: activeCountry)}',
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                                color: colorScheme
+                                                    .onPrimaryContainer,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _syncToContacts,
+                          onChanged: _isSaving
+                              ? null
+                              : (bool value) =>
+                                    setState(() => _syncToContacts = value),
+                          title: Text(
+                            _hasLinkedOrMatchedDeviceContact
+                                ? l10n.alsoUpdateContactsTitle
+                                : l10n.alsoSaveToGoogleContactsTitle,
+                          ),
+                          subtitle: Text(
+                            _hasLinkedOrMatchedDeviceContact
+                                ? l10n.alsoUpdateContactsSubtitle
+                                : l10n.alsoSaveToGoogleContactsSubtitle,
+                          ),
+                        ),
+                        if (widget.appointment != null)
+                          SwitchListTile(
+                            key: const ValueKey<String>(
+                              'normalize_send_after_switch',
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                            value: _sendReminderAfterSaving,
+                            onChanged: _isSaving
+                                ? null
+                                : (bool value) => setState(
+                                    () => _sendReminderAfterSaving = value,
+                                  ),
+                            title: Text(l10n.sendReminderAfterSavingTitle),
+                            subtitle: Text(
+                              l10n.sendReminderAfterSavingSubtitle,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: _isSaving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Text(l10n.cancel),
+                  ),
+                  FilledButton.icon(
+                    key: const ValueKey<String>('normalize_save_button'),
+                    onPressed: _isSaving ? null : () => _save(activeCountry),
+                    icon: _isSaving
+                        ? const ExpressiveWavyCircularIndicator.compact(
+                            size: 16,
+                          )
+                        : const Icon(Icons.check_rounded, size: 18),
+                    label: Text(l10n.savePhoneButton),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _syncToContacts,
-                onChanged: _isSaving
-                    ? null
-                    : (bool value) => setState(() => _syncToContacts = value),
-                title: Text(
-                  _hasLinkedOrMatchedDeviceContact
-                      ? l10n.alsoUpdateContactsTitle
-                      : l10n.alsoSaveToGoogleContactsTitle,
-                ),
-                subtitle: Text(
-                  _hasLinkedOrMatchedDeviceContact
-                      ? l10n.alsoUpdateContactsSubtitle
-                      : l10n.alsoSaveToGoogleContactsSubtitle,
-                ),
-              ),
-              if (widget.appointment != null)
-                SwitchListTile(
-                  key: const ValueKey<String>('normalize_send_after_switch'),
-                  contentPadding: EdgeInsets.zero,
-                  value: _sendReminderAfterSaving,
-                  onChanged: _isSaving
-                      ? null
-                      : (bool value) =>
-                            setState(() => _sendReminderAfterSaving = value),
-                  title: Text(l10n.sendReminderAfterSavingTitle),
-                  subtitle: Text(l10n.sendReminderAfterSavingSubtitle),
-                ),
-            ],
+            ),
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton.icon(
-          key: const ValueKey<String>('normalize_save_button'),
-          onPressed: _isSaving ? null : () => _save(activeCountry),
-          icon: _isSaving
-              ? const ExpressiveWavyCircularIndicator.compact(size: 16)
-              : const Icon(Icons.check_rounded, size: 18),
-          label: Text(l10n.savePhoneButton),
-        ),
-      ],
     );
   }
 }

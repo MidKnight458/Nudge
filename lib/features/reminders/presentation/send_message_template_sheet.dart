@@ -44,7 +44,7 @@ class SendMessageTemplateSheet extends ConsumerStatefulWidget {
     String workerName = '',
     String? initialTemplateId,
   }) async {
-    final result = await showModalBottomSheet<bool>(
+    final result = await showExpressiveGlassBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -71,7 +71,7 @@ class SendMessageTemplateSheet extends ConsumerStatefulWidget {
     required String phoneE164,
     String? initialTemplateId,
   }) async {
-    final result = await showModalBottomSheet<bool>(
+    final result = await showExpressiveGlassBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

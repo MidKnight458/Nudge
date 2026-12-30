@@ -28,10 +28,11 @@ class ContactPickerSheet extends ConsumerStatefulWidget {
   const ContactPickerSheet({super.key});
 
   static Future<ContactEntity?> show(BuildContext context) {
-    return showModalBottomSheet<ContactEntity>(
+    return showExpressiveGlassBottomSheet<ContactEntity>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      wrapInContainer: false,
       builder: (_) => const ContactPickerSheet(),
     );
   }
@@ -273,144 +274,153 @@ class _ContactPickerSheetState extends ConsumerState<ContactPickerSheet> {
         minChildSize: 0.45,
         maxChildSize: 0.94,
         builder: (BuildContext context, ScrollController scrollController) {
-          return SafeArea(
-            top: false,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _manualMode
-                                  ? l10n.newEntityTitle(singularLower)
-                                  : l10n.selectEntityTitle(singularLower),
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            if (_manualMode) ...[
-                              const SizedBox(height: 2),
+          return ExpressiveGlassSheetContainer(
+            expand: true,
+            child: SafeArea(
+              top: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                l10n.manualContactSubtitle,
-                                style: theme.textTheme.bodyMedium,
+                                _manualMode
+                                    ? l10n.newEntityTitle(singularLower)
+                                    : l10n.selectEntityTitle(singularLower),
+                                style: theme.textTheme.titleLarge,
                               ),
+                              if (_manualMode) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  l10n.manualContactSubtitle,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      if (!_manualMode)
-                        IconButton(
-                          tooltip: l10n.syncContactsTooltip,
-                          onPressed: state.isLoading || state.isRefreshing
+                        if (!_manualMode)
+                          IconButton(
+                            tooltip: l10n.syncContactsTooltip,
+                            onPressed: state.isLoading || state.isRefreshing
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    ref
+                                        .read(
+                                          contactsControllerProvider.notifier,
+                                        )
+                                        .refreshContacts(
+                                          requestPermissionIfDenied: true,
+                                        );
+                                  },
+                            icon: state.isRefreshing
+                                ? const ExpressiveWavyCircularIndicator.compact(
+                                    size: 18,
+                                  )
+                                : const Icon(Icons.sync_rounded),
+                          ),
+                        TextButton.icon(
+                          onPressed: _isSavingManual
                               ? null
                               : () {
                                   HapticFeedback.lightImpact();
-                                  ref
-                                      .read(contactsControllerProvider.notifier)
-                                      .refreshContacts(
-                                        requestPermissionIfDenied: true,
-                                      );
+                                  setState(() {
+                                    _manualMode = !_manualMode;
+                                    if (_manualMode &&
+                                        _manualNameController.text.isEmpty &&
+                                        _searchController.text
+                                            .trim()
+                                            .isNotEmpty) {
+                                      _manualNameController.text =
+                                          _searchController.text.trim();
+                                    }
+                                  });
                                 },
-                          icon: state.isRefreshing
-                              ? const ExpressiveWavyCircularIndicator.compact(
-                                  size: 18,
-                                )
-                              : const Icon(Icons.sync_rounded),
+                          icon: Icon(
+                            _manualMode
+                                ? Icons.contacts_outlined
+                                : Icons.person_add_alt_1_rounded,
+                          ),
+                          label: Text(
+                            _manualMode
+                                ? l10n.contactsButton
+                                : l10n.manualButton,
+                          ),
                         ),
-                      TextButton.icon(
-                        onPressed: _isSavingManual
-                            ? null
-                            : () {
-                                HapticFeedback.lightImpact();
-                                setState(() {
-                                  _manualMode = !_manualMode;
-                                  if (_manualMode &&
-                                      _manualNameController.text.isEmpty &&
-                                      _searchController.text
-                                          .trim()
-                                          .isNotEmpty) {
-                                    _manualNameController.text =
-                                        _searchController.text.trim();
-                                  }
-                                });
-                              },
-                        icon: Icon(
-                          _manualMode
-                              ? Icons.contacts_outlined
-                              : Icons.person_add_alt_1_rounded,
-                        ),
-                        label: Text(
-                          _manualMode ? l10n.contactsButton : l10n.manualButton,
+                      ],
+                    ),
+                  ),
+                  if (_manualMode)
+                    Expanded(
+                      child: SingleChildScrollView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        child: _buildManualForm(
+                          l10n: l10n,
+                          theme: theme,
+                          colorScheme: colorScheme,
+                          state: state,
+                          savedClients: savedClients,
+                          singularLower: singularLower,
+                          activeCountry: activeCountry,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                if (_manualMode)
-                  Expanded(
-                    child: SingleChildScrollView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                      child: _buildManualForm(
+                    )
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                      child: TextField(
+                        controller: _searchController,
+                        textInputAction: TextInputAction.search,
+                        onChanged: (String value) {
+                          ref
+                              .read(contactsControllerProvider.notifier)
+                              .setSearchQuery(value);
+                        },
+                        decoration: InputDecoration(
+                          hintText: l10n.searchContactsHint,
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: state.searchQuery.isNotEmpty
+                              ? IconButton(
+                                  tooltip: l10n.clearSearchTooltip,
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    ref
+                                        .read(
+                                          contactsControllerProvider.notifier,
+                                        )
+                                        .setSearchQuery('');
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildContactsBody(
+                        context: context,
                         l10n: l10n,
                         theme: theme,
                         colorScheme: colorScheme,
                         state: state,
-                        savedClients: savedClients,
+                        savedContacts: savedContacts,
+                        filteredDeviceContacts: filtered,
+                        scrollController: scrollController,
+                        pluralLabel: pluralLabel,
+                        singularLabel: singularLabel,
                         singularLower: singularLower,
-                        activeCountry: activeCountry,
                       ),
                     ),
-                  )
-                else ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: TextField(
-                      controller: _searchController,
-                      textInputAction: TextInputAction.search,
-                      onChanged: (String value) {
-                        ref
-                            .read(contactsControllerProvider.notifier)
-                            .setSearchQuery(value);
-                      },
-                      decoration: InputDecoration(
-                        hintText: l10n.searchContactsHint,
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: state.searchQuery.isNotEmpty
-                            ? IconButton(
-                                tooltip: l10n.clearSearchTooltip,
-                                onPressed: () {
-                                  _searchController.clear();
-                                  ref
-                                      .read(contactsControllerProvider.notifier)
-                                      .setSearchQuery('');
-                                },
-                                icon: const Icon(Icons.close_rounded),
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: _buildContactsBody(
-                      context: context,
-                      l10n: l10n,
-                      theme: theme,
-                      colorScheme: colorScheme,
-                      state: state,
-                      savedContacts: savedContacts,
-                      filteredDeviceContacts: filtered,
-                      scrollController: scrollController,
-                      pluralLabel: pluralLabel,
-                      singularLabel: singularLabel,
-                      singularLower: singularLower,
-                    ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           );
         },

@@ -33,7 +33,7 @@ class BreakEditorSheet extends ConsumerStatefulWidget {
     DateTime? initialDate,
     String? initialWorkerId,
   }) {
-    return showModalBottomSheet<void>(
+    return showExpressiveGlassBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

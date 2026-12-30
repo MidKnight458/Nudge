@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudge/core/l10n/app_localizations.dart';
-import 'package:nudge/core/theme/app_theme.dart';
 import 'package:nudge/core/theme/expressive_widgets.dart';
 import 'package:nudge/core/theme/pixel_shapes.dart';
 import 'package:nudge/features/security/presentation/security_controller.dart';
@@ -128,72 +127,87 @@ class _LockScreenOverlay extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
-    return ColoredBox(
-      color: AppTheme.canvasColor(colorScheme),
+    return ExpressiveGlassSurface(
+      preset: ExpressiveGlassPreset.privacy,
       child: Material(
         color: Colors.transparent,
         child: SafeArea(
           child: Center(
             child: Padding(
-              padding: const EdgeInsets.all(28),
+              padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 360),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 82,
-                      height: 82,
-                      decoration: BoxDecoration(
-                        borderRadius: PixelShapes.dialogBorderRadius,
-                        color: colorScheme.primaryContainer,
+                child: ExpressiveGlassSurface(
+                  preset: ExpressiveGlassPreset.overlay,
+                  borderRadius: PixelShapes.dialogBorderRadius,
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: colorScheme.shadow.withValues(
+                        alpha: isDark ? 0.42 : 0.14,
                       ),
-                      child: Icon(
-                        Icons.lock_rounded,
-                        size: 38,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      l10n.biometricLockScreenTitle,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.biometricLockScreenSubtitle,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (lockState.lastError != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        lockState.lastError!,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.error,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: lockState.isAuthenticating
-                          ? null
-                          : onUnlockTap,
-                      icon: lockState.isAuthenticating
-                          ? const ExpressiveWavyCircularIndicator.compact(
-                              size: 18,
-                            )
-                          : const Icon(Icons.fingerprint_rounded),
-                      label: Text(l10n.biometricUnlockButton),
+                      blurRadius: 28,
+                      offset: const Offset(0, 12),
                     ),
                   ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 82,
+                        height: 82,
+                        decoration: BoxDecoration(
+                          borderRadius: PixelShapes.dialogBorderRadius,
+                          color: colorScheme.primaryContainer,
+                        ),
+                        child: Icon(
+                          Icons.lock_rounded,
+                          size: 38,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        l10n.biometricLockScreenTitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.biometricLockScreenSubtitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (lockState.lastError != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          lockState.lastError!,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.error,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: lockState.isAuthenticating
+                            ? null
+                            : onUnlockTap,
+                        icon: lockState.isAuthenticating
+                            ? const ExpressiveWavyCircularIndicator.compact(
+                                size: 18,
+                              )
+                            : const Icon(Icons.fingerprint_rounded),
+                        label: Text(l10n.biometricUnlockButton),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
